@@ -64,12 +64,18 @@ const OPTION_CARD_STYLES = [
   "bg-gradient-to-br from-violet-50 via-purple-50 to-white border-violet-500 text-violet-950 hover:-translate-y-0.5",
 ] as const;
 
+const SELECTED_BLUE_CARD_STYLE =
+  "bg-gradient-to-br from-blue-100 via-sky-100 to-blue-200 border-blue-600 text-blue-950 ring-4 ring-blue-500 scale-[1.01]";
+
 const OPTION_BADGE_STYLES = [
   "bg-gradient-to-br from-emerald-600 to-teal-700 text-white",
   "bg-gradient-to-br from-sky-600 to-blue-700 text-white",
   "bg-gradient-to-br from-amber-500 to-orange-600 text-white",
   "bg-gradient-to-br from-violet-600 to-purple-700 text-white",
 ] as const;
+
+const SELECTED_BLUE_BADGE_STYLE =
+  "bg-gradient-to-br from-blue-600 to-indigo-700 text-white ring-2 ring-blue-300";
 
 const UNIFIED_FONT_STYLE = {
   fontFamily: "'Noto Sans', 'Inter', 'Segoe UI', 'Roboto', 'Arial', sans-serif",
@@ -172,12 +178,14 @@ export default function PlayerBilimQuizPage() {
   });
   const [activeSeconds, setActiveSeconds] = useState(15);
 
+  const [syncedQuestions, setSyncedQuestions] = useState<QuestionRow[] | null>(null);
   const [dbQuestions, setDbQuestions] = useState<QuestionRow[]>([]);
   const [customQuestions, setCustomQuestions] = useState<QuestionRow[]>([]);
 
   const [room, setRoom] = useState<RoomRow | null>(null);
   const [player, setPlayer] = useState<PlayerRow | null>(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
+  const [selectedOptionByQ, setSelectedOptionByQ] = useState<Record<number, number>>({});
 
   const [joining, setJoining] = useState(false);
   const [submittingAns, setSubmittingAns] = useState(false);
@@ -188,7 +196,42 @@ export default function PlayerBilimQuizPage() {
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastBeepSecRef = useRef<number | null>(null);
-  const localQStartMapRef = useRef<Record<string, number>>({});
+  const syncChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  const applyRoomSyncPayload = useCallback(
+    (payload: {
+      room?: RoomRow;
+      questions?: QuestionRow[];
+      seconds?: number;
+      seed?: string;
+      sourceMode?: QuestionSourceMode;
+      selectedTour?: TourNumber;
+    }) => {
+      if (Array.isArray(payload.questions) && payload.questions.length > 0) {
+        setSyncedQuestions(payload.questions);
+      }
+      if (typeof payload.seconds === "number" && payload.seconds >= 5) {
+        setActiveSeconds(payload.seconds);
+      }
+      if (payload.seed) {
+        setSessionSeed(payload.seed);
+      }
+      if (payload.sourceMode === "custom_folder" || payload.sourceMode === "database") {
+        setSourceMode(payload.sourceMode);
+      }
+      if (
+        payload.selectedTour === 1 ||
+        payload.selectedTour === 2 ||
+        payload.selectedTour === 3
+      ) {
+        setSelectedTour(payload.selectedTour);
+      }
+      if (payload.room) {
+        setRoom(payload.room);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -205,7 +248,25 @@ export default function PlayerBilimQuizPage() {
     const c3 = Math.max(1, Number(params.get("c3")) || 5);
     const sec = Math.max(5, Number(params.get("sec")) || 15);
 
-    if (qPin) setPinInput(qPin);
+    if (qPin) {
+      setPinInput(qPin);
+      try {
+        const cachedRaw = window.localStorage.getItem(`bilim_arena_room_questions_${qPin}`);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (Array.isArray(cached.questions) && cached.questions.length > 0) {
+            setSyncedQuestions(cached.questions);
+          }
+          if (typeof cached.seconds === "number" && cached.seconds >= 5) {
+            setActiveSeconds(cached.seconds);
+            setTimeLeft(cached.seconds);
+          }
+          if (cached.seed) setSessionSeed(cached.seed);
+        }
+      } catch {
+        // ignore cache errors
+      }
+    }
     if (qMode === "board") setBoardOnlyMode(true);
     if (qSeed) setSessionSeed(qSeed);
     if (qSource === "custom_folder" || qSource === "database") setSourceMode(qSource);
@@ -323,7 +384,7 @@ export default function PlayerBilimQuizPage() {
     void loadPlayers(room.id, player?.id);
 
     const channel = supabase
-      .channel(`room-play-${room.id}`)
+      .channel(`room-host-${room.id}`)
       .on(
         "postgres_changes",
         {
@@ -334,13 +395,14 @@ export default function PlayerBilimQuizPage() {
         },
         (payload) => {
           const updatedRoom = payload.new as RoomRow;
-          const qKey = `${updatedRoom.id}:${updatedRoom.current_question_index}`;
-          if (!localQStartMapRef.current[qKey]) {
-            localQStartMapRef.current[qKey] = Date.now();
-          }
           setRoom(updatedRoom);
           setFeedbackMsg("");
           lastBeepSecRef.current = null;
+          void channel.send({
+            type: "broadcast",
+            event: "request_sync",
+            payload: { roomId: updatedRoom.id },
+          });
         }
       )
       .on(
@@ -355,14 +417,43 @@ export default function PlayerBilimQuizPage() {
           void loadPlayers(room.id, player?.id);
         }
       )
-      .subscribe();
+      .on("broadcast", { event: "room_sync" }, (msg) => {
+        if (msg?.payload) {
+          applyRoomSyncPayload(
+            msg.payload as {
+              room?: RoomRow;
+              questions?: QuestionRow[];
+              seconds?: number;
+              seed?: string;
+              sourceMode?: QuestionSourceMode;
+              selectedTour?: TourNumber;
+            }
+          );
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          void channel.send({
+            type: "broadcast",
+            event: "request_sync",
+            payload: { roomId: room.id },
+          });
+        }
+      });
+
+    syncChannelRef.current = channel;
 
     return () => {
+      syncChannelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [room?.id, player?.id, loadPlayers]);
+  }, [room?.id, player?.id, loadPlayers, applyRoomSyncPayload]);
 
   const tourQuestions = useMemo(() => {
+    if (syncedQuestions && syncedQuestions.length > 0) {
+      return syncedQuestions;
+    }
+
     const rawPool =
       sourceMode === "custom_folder" ? customQuestions : dbQuestions;
     if (rawPool.length === 0) return [];
@@ -381,46 +472,34 @@ export default function PlayerBilimQuizPage() {
     if (selectedTour === 1) return mixed.slice(0, c1);
     if (selectedTour === 2) return mixed.slice(c1, c1 + c2);
     return mixed.slice(c1 + c2, c1 + c2 + c3);
-  }, [sourceMode, customQuestions, dbQuestions, sessionSeed, selectedTour, tourCounts]);
+  }, [
+    syncedQuestions,
+    sourceMode,
+    customQuestions,
+    dbQuestions,
+    sessionSeed,
+    selectedTour,
+    tourCounts,
+  ]);
 
   const currentQuestion = useMemo(() => {
     if (!room || tourQuestions.length === 0) return null;
     return tourQuestions[room.current_question_index] ?? null;
   }, [room, tourQuestions]);
 
-  // Таймерди синхрондоштуруу: саат айырмасынан улам дароо 0 болуп калбашы үчүн
-  // эгер startedAt эски болсо же кечиксе, локалдык старт убактысын резерв катары колдонобуз.
+  // Алып баруучу менен бирдей саат (таймер)
   useEffect(() => {
     if (!room || room.status !== "active") {
       setTimeLeft(activeSeconds);
       return;
     }
 
-    const qKey = `${room.id}:${room.current_question_index}`;
-    const parsedStart = room.question_started_at
+    const startMs = room.question_started_at
       ? new Date(room.question_started_at).getTime()
-      : NaN;
-
-    let effectiveStartMs = Date.now();
-    if (!Number.isNaN(parsedStart)) {
-      const diffSec = Math.floor((Date.now() - parsedStart) / 1000);
-      if (diffSec >= 0 && diffSec <= activeSeconds) {
-        effectiveStartMs = parsedStart;
-      } else {
-        if (!localQStartMapRef.current[qKey]) {
-          localQStartMapRef.current[qKey] = Date.now();
-        }
-        effectiveStartMs = localQStartMapRef.current[qKey];
-      }
-    } else {
-      if (!localQStartMapRef.current[qKey]) {
-        localQStartMapRef.current[qKey] = Date.now();
-      }
-      effectiveStartMs = localQStartMapRef.current[qKey];
-    }
+      : Date.now();
 
     const tick = () => {
-      const elapsed = Math.max(0, Math.floor((Date.now() - effectiveStartMs) / 1000));
+      const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
       const rem = Math.max(0, activeSeconds - elapsed);
       setTimeLeft(rem);
       if (rem > 0 && rem <= 3 && lastBeepSecRef.current !== rem) {
@@ -466,9 +545,26 @@ export default function PlayerBilimQuizPage() {
     }
 
     const targetRoom = foundRoom as RoomRow;
-    const qKey = `${targetRoom.id}:${targetRoom.current_question_index}`;
-    localQStartMapRef.current[qKey] = Date.now();
-    setTimeLeft(activeSeconds);
+
+    if (typeof window !== "undefined") {
+      try {
+        const cachedRaw = window.localStorage.getItem(
+          `bilim_arena_room_questions_${targetRoom.pin_code}`
+        );
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (Array.isArray(cached.questions) && cached.questions.length > 0) {
+            setSyncedQuestions(cached.questions);
+          }
+          if (typeof cached.seconds === "number" && cached.seconds >= 5) {
+            setActiveSeconds(cached.seconds);
+          }
+          if (cached.seed) setSessionSeed(cached.seed);
+        }
+      } catch {
+        // ignore cache errors
+      }
+    }
 
     const formattedNickname = `${selectedAvatar} ${
       cleanName.replace(/^[^\p{L}\p{N}_-]+/u, "").trim() || cleanName
@@ -563,6 +659,10 @@ export default function PlayerBilimQuizPage() {
     room && player && player.last_answered_q === room.current_question_index
   );
 
+  const selectedOptionForCurrentQ = room
+    ? selectedOptionByQ[room.current_question_index]
+    : undefined;
+
   const handleChooseAnswer = async (optionIdx: number) => {
     if (!room || !player || !currentQuestion) return;
     if (room.status !== "active" || alreadyAnsweredThisQ || submittingAns) {
@@ -570,6 +670,10 @@ export default function PlayerBilimQuizPage() {
     }
 
     ensureAudioContext();
+    setSelectedOptionByQ((prev) => ({
+      ...prev,
+      [room.current_question_index]: optionIdx,
+    }));
     setSubmittingAns(true);
 
     const isCorrect = optionIdx === currentQuestion.correct_index;
@@ -778,34 +882,45 @@ export default function PlayerBilimQuizPage() {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {currentQuestion.options.map((opt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={alreadyAnsweredThisQ || submittingAns}
-                  onClick={() => void handleChooseAnswer(idx)}
-                  className={`${OPTION_CARD_STYLES[idx % 4]} border-2 rounded-3xl p-4 min-h-[78px] flex items-center justify-between gap-3 text-left shadow-md disabled:opacity-60 transition cursor-pointer`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-10 h-10 rounded-2xl ${
-                        OPTION_BADGE_STYLES[idx % 4]
-                      } flex items-center justify-center font-extrabold text-base shrink-0`}
-                    >
-                      {OPTION_LABELS[idx]}
+              {currentQuestion.options.map((opt, idx) => {
+                const isSelectedBlue = selectedOptionForCurrentQ === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={alreadyAnsweredThisQ || submittingAns}
+                    onClick={() => void handleChooseAnswer(idx)}
+                    className={`${
+                      isSelectedBlue
+                        ? SELECTED_BLUE_CARD_STYLE
+                        : OPTION_CARD_STYLES[idx % 4]
+                    } border-2 rounded-3xl p-4 min-h-[78px] flex items-center justify-between gap-3 text-left shadow-md disabled:opacity-95 transition cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-2xl ${
+                          isSelectedBlue
+                            ? SELECTED_BLUE_BADGE_STYLE
+                            : OPTION_BADGE_STYLES[idx % 4]
+                        } flex items-center justify-center font-extrabold text-base shrink-0`}
+                      >
+                        {OPTION_LABELS[idx]}
+                      </span>
+                      <span className="text-sm sm:text-base font-extrabold break-words">
+                        {boardOnlyMode ? `${OPTION_LABELS[idx]} вариантын белгилөө` : opt}
+                      </span>
+                    </div>
+                    <span className="text-lg shrink-0">
+                      {isSelectedBlue ? "🔵" : OPTION_ICONS[idx % 4]}
                     </span>
-                    <span className="text-sm sm:text-base font-bold break-words">
-                      {boardOnlyMode ? `${OPTION_LABELS[idx]} вариантын белгилөө` : opt}
-                    </span>
-                  </div>
-                  <span className="text-lg shrink-0">{OPTION_ICONS[idx % 4]}</span>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
 
             {alreadyAnsweredThisQ && (
-              <p className="text-center text-xs sm:text-sm font-bold text-indigo-950 bg-indigo-50 border border-indigo-200 rounded-2xl py-2.5">
-                ✓ Жообуңуз кабыл алынды. Кийинки суроону күтүңүз...
+              <p className="text-center text-xs sm:text-sm font-bold text-blue-950 bg-blue-50 border border-blue-300 rounded-2xl py-2.5">
+                🔵 Жообуңуз белгиленди ({selectedOptionForCurrentQ !== undefined ? OPTION_LABELS[selectedOptionForCurrentQ] : ""}). Кийинки суроону күтүңүз...
               </p>
             )}
           </div>

@@ -258,6 +258,7 @@ export default function TeacherBilimQuizPage() {
   const [dbQuestions, setDbQuestions] = useState<QuestionRow[]>([]);
   const [customQuestions, setCustomQuestions] = useState<QuestionRow[]>([]);
   const [usedQuestionIds, setUsedQuestionIds] = useState<string[]>([]);
+  const [sessionShownIds, setSessionShownIds] = useState<string[]>([]);
   const [sessionSeed, setSessionSeed] = useState<string>("bilim-arena-init-seed");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [mounted, setMounted] = useState(false);
@@ -280,6 +281,7 @@ export default function TeacherBilimQuizPage() {
   const revealTimeoutRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastBeepSecRef = useRef<number | null>(null);
+  const syncChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const [selectedTour, setSelectedTour] = useState<TourNumber>(1);
   const [tourConfig, setTourConfig] = useState<
@@ -462,9 +464,116 @@ export default function TeacherBilimQuizPage() {
     void loadDbQuestions();
   }, [loadDbQuestions]);
 
+  const effectiveSeed = useMemo(() => {
+    if (room) {
+      return `${sessionSeed}-${room.pin_code}`;
+    }
+    return sessionSeed;
+  }, [sessionSeed, room]);
+
+  const shuffledPoolQuestions = useMemo(() => {
+    const rawPool =
+      sourceMode === "custom_folder" ? readCustomFolderQuestions() : dbQuestions;
+    if (rawPool.length === 0) return [];
+
+    const combinedUsed = new Set<string>([
+      ...usedQuestionIds.map(String),
+      ...sessionShownIds.map(String),
+    ]);
+    const unusedPool = rawPool.filter((q) => !combinedUsed.has(String(q.id)));
+    const candidatePool = unusedPool.length > 0 ? unusedPool : rawPool;
+
+    const sortedPool = [...candidatePool].sort((a, b) =>
+      String(a.id).localeCompare(String(b.id))
+    );
+    const mixedQuestions = shuffleArray(sortedPool, `pool-${effectiveSeed}-${sourceMode}`);
+    return mixedQuestions.map((q, idx) =>
+      shuffleQuestionOptions(q, `opt-${effectiveSeed}-${idx}-${q.id}`)
+    );
+  }, [
+    sourceMode,
+    customQuestions,
+    dbQuestions,
+    usedQuestionIds,
+    sessionShownIds,
+    effectiveSeed,
+  ]);
+
+  const remainingUnusedCount = useMemo(() => {
+    const rawPool =
+      sourceMode === "custom_folder" ? customQuestions : dbQuestions;
+    if (rawPool.length === 0) return 0;
+    const combinedUsed = new Set<string>([
+      ...usedQuestionIds.map(String),
+      ...sessionShownIds.map(String),
+    ]);
+    const unused = rawPool.filter((q) => !combinedUsed.has(String(q.id))).length;
+    return unused === 0 ? rawPool.length : unused;
+  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds, sessionShownIds]);
+
+  const tourQuestions = useMemo(() => {
+    if (shuffledPoolQuestions.length === 0) return [];
+    if (sourceMode === "custom_folder") {
+      return shuffledPoolQuestions;
+    }
+    const desiredCount = Math.max(1, tourConfig[selectedTour].count);
+    return shuffledPoolQuestions.slice(0, desiredCount);
+  }, [shuffledPoolQuestions, sourceMode, selectedTour, tourConfig]);
+
+  const currentQuestion = useMemo(() => {
+    if (!room || tourQuestions.length === 0) return null;
+    return tourQuestions[room.current_question_index] ?? null;
+  }, [room, tourQuestions]);
+
+  const activeSeconds = tourConfig[selectedTour].seconds;
+
+  const broadcastRoomSync = useCallback(
+    (
+      targetRoom: RoomRow,
+      questionsList: QuestionRow[],
+      secondsVal: number,
+      seedVal: string
+    ) => {
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(
+            `bilim_arena_room_questions_${targetRoom.pin_code}`,
+            JSON.stringify({
+              questions: questionsList,
+              seconds: secondsVal,
+              seed: seedVal,
+              sourceMode,
+              selectedTour,
+              updatedAt: Date.now(),
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      if (syncChannelRef.current) {
+        void syncChannelRef.current.send({
+          type: "broadcast",
+          event: "room_sync",
+          payload: {
+            room: targetRoom,
+            questions: questionsList,
+            seconds: secondsVal,
+            seed: seedVal,
+            sourceMode,
+            selectedTour,
+          },
+        });
+      }
+    },
+    [sourceMode, selectedTour]
+  );
+
   useEffect(() => {
     if (!room?.id) {
       setPlayers([]);
+      syncChannelRef.current = null;
       return;
     }
     void loadRoomPlayers(room.id);
@@ -493,16 +602,38 @@ export default function TeacherBilimQuizPage() {
         },
         (payload) => {
           if (skippingHistoryRef.current) return;
-          setRoom(payload.new as RoomRow);
+          const nextRoom = payload.new as RoomRow;
+          setRoom(nextRoom);
           setRevealAnswerAfterTime(false);
+          broadcastRoomSync(nextRoom, tourQuestions, activeSeconds, effectiveSeed);
         }
       )
-      .subscribe();
+      .on("broadcast", { event: "request_sync" }, () => {
+        broadcastRoomSync(room, tourQuestions, activeSeconds, effectiveSeed);
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          broadcastRoomSync(room, tourQuestions, activeSeconds, effectiveSeed);
+        }
+      });
+
+    syncChannelRef.current = channel;
 
     return () => {
+      syncChannelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [room?.id, loadRoomPlayers]);
+  }, [room?.id, loadRoomPlayers, broadcastRoomSync, tourQuestions, activeSeconds, effectiveSeed]);
+
+  useEffect(() => {
+    if (!room || room.status !== "active" || !currentQuestion) return;
+    markQuestionsAsUsed([currentQuestion.id]);
+    setSessionShownIds((prev) =>
+      prev.includes(String(currentQuestion.id))
+        ? prev
+        : [...prev, String(currentQuestion.id)]
+    );
+  }, [room?.id, room?.status, room?.current_question_index, currentQuestion?.id]);
 
   const recordStep = useCallback(() => {
     if (skippingHistoryRef.current) return;
@@ -517,62 +648,6 @@ export default function TeacherBilimQuizPage() {
       },
     ]);
   }, [tab, sourceMode, selectedTour, room]);
-
-  const effectiveSeed = useMemo(() => {
-    if (room) {
-      return `${sessionSeed}-${room.pin_code}`;
-    }
-    return sessionSeed;
-  }, [sessionSeed, room]);
-
-  const shuffledPoolQuestions = useMemo(() => {
-    const rawPool =
-      sourceMode === "custom_folder" ? readCustomFolderQuestions() : dbQuestions;
-    if (rawPool.length === 0) return [];
-
-    const usedSet = new Set(usedQuestionIds.map(String));
-    const unusedPool = rawPool.filter((q) => !usedSet.has(String(q.id)));
-    const candidatePool = unusedPool.length > 0 ? unusedPool : rawPool;
-
-    const sortedPool = [...candidatePool].sort((a, b) =>
-      String(a.id).localeCompare(String(b.id))
-    );
-    const mixedQuestions = shuffleArray(sortedPool, `pool-${effectiveSeed}-${sourceMode}`);
-    return mixedQuestions.map((q, idx) =>
-      shuffleQuestionOptions(q, `opt-${effectiveSeed}-${idx}-${q.id}`)
-    );
-  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds, effectiveSeed]);
-
-  const remainingUnusedCount = useMemo(() => {
-    const rawPool =
-      sourceMode === "custom_folder" ? customQuestions : dbQuestions;
-    if (rawPool.length === 0) return 0;
-    const usedSet = new Set(readUsedQuestionIds().map(String));
-    const unused = rawPool.filter((q) => !usedSet.has(String(q.id))).length;
-    return unused === 0 ? rawPool.length : unused;
-  }, [sourceMode, customQuestions, dbQuestions, room?.current_question_index]);
-
-  const tourQuestions = useMemo(() => {
-    if (shuffledPoolQuestions.length === 0) return [];
-    if (sourceMode === "custom_folder") {
-      return shuffledPoolQuestions;
-    }
-    const desiredCount = Math.max(1, tourConfig[selectedTour].count);
-    return shuffledPoolQuestions.slice(0, desiredCount);
-  }, [shuffledPoolQuestions, sourceMode, selectedTour, tourConfig]);
-
-  const currentQuestion = useMemo(() => {
-    if (!room || tourQuestions.length === 0) return null;
-    return tourQuestions[room.current_question_index] ?? null;
-  }, [room, tourQuestions]);
-
-  // Чексиз цикл болбошу үчүн setUsedQuestionIds чакырбай, localStorage'га гана жазат
-  useEffect(() => {
-    if (!room || room.status !== "active" || !currentQuestion) return;
-    markQuestionsAsUsed([currentQuestion.id]);
-  }, [room?.id, room?.status, room?.current_question_index, currentQuestion?.id]);
-
-  const activeSeconds = tourConfig[selectedTour].seconds;
 
   const advanceToIndex = useCallback(
     async (targetRoom: RoomRow, nextIdx: number, pushHistory = true) => {
@@ -591,7 +666,8 @@ export default function TeacherBilimQuizPage() {
       lastBeepSecRef.current = null;
 
       if (nextIdx >= tourQuestions.length) {
-        markQuestionsAsUsed(tourQuestions.map((q) => q.id));
+        const allIds = tourQuestions.map((q) => String(q.id));
+        markQuestionsAsUsed(allIds);
         const nextUsed = readUsedQuestionIds();
         setUsedQuestionIds(nextUsed);
         const totalPool =
@@ -599,6 +675,7 @@ export default function TeacherBilimQuizPage() {
         if (totalPool.length > 0 && nextUsed.length >= totalPool.length) {
           clearUsedQuestionIds();
           setUsedQuestionIds([]);
+          setSessionShownIds([]);
         }
         const { data } = await supabase
           .from("quiz_rooms")
@@ -606,26 +683,42 @@ export default function TeacherBilimQuizPage() {
           .eq("id", targetRoom.id)
           .select()
           .single();
-        if (data) setRoom(data as RoomRow);
+        if (data) {
+          const finishedRoom = data as RoomRow;
+          setRoom(finishedRoom);
+          broadcastRoomSync(finishedRoom, tourQuestions, activeSeconds, effectiveSeed);
+        }
         return;
       }
 
+      const startedAtIso = new Date().toISOString();
       const { data } = await supabase
         .from("quiz_rooms")
         .update({
           status: "active",
           current_question_index: nextIdx,
-          question_started_at: new Date().toISOString(),
+          question_started_at: startedAtIso,
         })
         .eq("id", targetRoom.id)
         .select()
         .single();
 
       if (data) {
-        setRoom(data as RoomRow);
+        const activeRoom = data as RoomRow;
+        setRoom(activeRoom);
+        broadcastRoomSync(activeRoom, tourQuestions, activeSeconds, effectiveSeed);
       }
     },
-    [tourQuestions, recordStep, sourceMode, customQuestions, dbQuestions]
+    [
+      tourQuestions,
+      recordStep,
+      sourceMode,
+      customQuestions,
+      dbQuestions,
+      broadcastRoomSync,
+      activeSeconds,
+      effectiveSeed,
+    ]
   );
 
   const triggerTimeExpiredRevealAndAdvance = useCallback(
@@ -655,7 +748,7 @@ export default function TeacherBilimQuizPage() {
       : Date.now();
 
     const tick = () => {
-      const elapsed = Math.floor((Date.now() - startMs) / 1000);
+      const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
       const rem = Math.max(0, activeSeconds - elapsed);
       setTimeLeft(rem);
 
@@ -719,10 +812,15 @@ export default function TeacherBilimQuizPage() {
     }
 
     let currentUsed = readUsedQuestionIds();
-    const unusedCount = pool.filter((q) => !currentUsed.includes(String(q.id))).length;
+    const combined = new Set<string>([
+      ...currentUsed.map(String),
+      ...sessionShownIds.map(String),
+    ]);
+    const unusedCount = pool.filter((q) => !combined.has(String(q.id))).length;
     if (unusedCount === 0) {
       clearUsedQuestionIds();
       currentUsed = [];
+      setSessionShownIds([]);
     }
     setUsedQuestionIds(currentUsed);
 
@@ -878,16 +976,6 @@ export default function TeacherBilimQuizPage() {
     if (room && room.status === "finished") {
       const targetIdx = Math.max(0, tourQuestions.length - 1);
       const nextStartedAt = new Date().toISOString();
-      setRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "active",
-              current_question_index: targetIdx,
-              question_started_at: nextStartedAt,
-            }
-          : prev
-      );
       const { data } = await supabase
         .from("quiz_rooms")
         .update({
@@ -898,7 +986,11 @@ export default function TeacherBilimQuizPage() {
         .eq("id", room.id)
         .select()
         .single();
-      if (data) setRoom(data as RoomRow);
+      if (data) {
+        const nextR = data as RoomRow;
+        setRoom(nextR);
+        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
+      }
       window.setTimeout(() => {
         skippingHistoryRef.current = false;
       }, 250);
@@ -908,16 +1000,6 @@ export default function TeacherBilimQuizPage() {
     if (room && room.status === "active" && room.current_question_index > 0) {
       const prevIdx = room.current_question_index - 1;
       const nextStartedAt = new Date().toISOString();
-      setRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "active",
-              current_question_index: prevIdx,
-              question_started_at: nextStartedAt,
-            }
-          : prev
-      );
       const { data } = await supabase
         .from("quiz_rooms")
         .update({
@@ -928,7 +1010,11 @@ export default function TeacherBilimQuizPage() {
         .eq("id", room.id)
         .select()
         .single();
-      if (data) setRoom(data as RoomRow);
+      if (data) {
+        const nextR = data as RoomRow;
+        setRoom(nextR);
+        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
+      }
       window.setTimeout(() => {
         skippingHistoryRef.current = false;
       }, 250);
@@ -936,16 +1022,6 @@ export default function TeacherBilimQuizPage() {
     }
 
     if (room && room.status === "active" && room.current_question_index === 0) {
-      setRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "waiting",
-              current_question_index: 0,
-              question_started_at: null,
-            }
-          : prev
-      );
       const { data } = await supabase
         .from("quiz_rooms")
         .update({
@@ -956,7 +1032,11 @@ export default function TeacherBilimQuizPage() {
         .eq("id", room.id)
         .select()
         .single();
-      if (data) setRoom(data as RoomRow);
+      if (data) {
+        const nextR = data as RoomRow;
+        setRoom(nextR);
+        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
+      }
       window.setTimeout(() => {
         skippingHistoryRef.current = false;
       }, 250);
@@ -964,7 +1044,15 @@ export default function TeacherBilimQuizPage() {
     }
 
     router.push("/");
-  }, [tab, room, tourQuestions.length, router]);
+  }, [
+    tab,
+    room,
+    tourQuestions,
+    activeSeconds,
+    effectiveSeed,
+    broadcastRoomSync,
+    router,
+  ]);
 
   const joinUrl = useMemo(() => {
     const base =
