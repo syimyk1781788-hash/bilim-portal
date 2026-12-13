@@ -183,11 +183,12 @@ export default function PlayerBilimQuizPage() {
   const [submittingAns, setSubmittingAns] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [feedbackMsg, setFeedbackMsg] = useState("");
-  const [timeLeft, setTimeLeft] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(15);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastBeepSecRef = useRef<number | null>(null);
+  const localQStartMapRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -211,6 +212,7 @@ export default function PlayerBilimQuizPage() {
     if (qTour === 1 || qTour === 2 || qTour === 3) setSelectedTour(qTour);
     setTourCounts({ 1: c1, 2: c2, 3: c3 });
     setActiveSeconds(sec);
+    setTimeLeft(sec);
 
     const savedName = window.localStorage.getItem("bilim_arena_last_nickname");
     if (savedName) setNicknameInput(savedName);
@@ -294,24 +296,27 @@ export default function PlayerBilimQuizPage() {
     };
   }, []);
 
-  const loadPlayers = useCallback(async (roomId: string, currentPlayerId?: string) => {
-    const { data, error } = await supabase
-      .from("quiz_players")
-      .select("id, room_id, nickname, score, streak, last_answered_q")
-      .eq("room_id", roomId)
-      .order("score", { ascending: false })
-      .limit(200);
+  const loadPlayers = useCallback(
+    async (roomId: string, currentPlayerId?: string) => {
+      const { data, error } = await supabase
+        .from("quiz_players")
+        .select("id, room_id, nickname, score, streak, last_answered_q")
+        .eq("room_id", roomId)
+        .order("score", { ascending: false })
+        .limit(200);
 
-    if (!error && data) {
-      const list = data as PlayerRow[];
-      setPlayers(list);
-      const targetId = currentPlayerId ?? player?.id;
-      if (targetId) {
-        const me = list.find((item) => item.id === targetId);
-        if (me) setPlayer(me);
+      if (!error && data) {
+        const list = data as PlayerRow[];
+        setPlayers(list);
+        const targetId = currentPlayerId ?? player?.id;
+        if (targetId) {
+          const me = list.find((item) => item.id === targetId);
+          if (me) setPlayer(me);
+        }
       }
-    }
-  }, [player?.id]);
+    },
+    [player?.id]
+  );
 
   useEffect(() => {
     if (!room?.id) return;
@@ -328,7 +333,12 @@ export default function PlayerBilimQuizPage() {
           filter: `id=eq.${room.id}`,
         },
         (payload) => {
-          setRoom(payload.new as RoomRow);
+          const updatedRoom = payload.new as RoomRow;
+          const qKey = `${updatedRoom.id}:${updatedRoom.current_question_index}`;
+          if (!localQStartMapRef.current[qKey]) {
+            localQStartMapRef.current[qKey] = Date.now();
+          }
+          setRoom(updatedRoom);
           setFeedbackMsg("");
           lastBeepSecRef.current = null;
         }
@@ -378,17 +388,39 @@ export default function PlayerBilimQuizPage() {
     return tourQuestions[room.current_question_index] ?? null;
   }, [room, tourQuestions]);
 
+  // Таймерди синхрондоштуруу: саат айырмасынан улам дароо 0 болуп калбашы үчүн
+  // эгер startedAt эски болсо же кечиксе, локалдык старт убактысын резерв катары колдонобуз.
   useEffect(() => {
     if (!room || room.status !== "active") {
-      setTimeLeft(0);
+      setTimeLeft(activeSeconds);
       return;
     }
-    const startMs = room.question_started_at
+
+    const qKey = `${room.id}:${room.current_question_index}`;
+    const parsedStart = room.question_started_at
       ? new Date(room.question_started_at).getTime()
-      : Date.now();
+      : NaN;
+
+    let effectiveStartMs = Date.now();
+    if (!Number.isNaN(parsedStart)) {
+      const diffSec = Math.floor((Date.now() - parsedStart) / 1000);
+      if (diffSec >= 0 && diffSec <= activeSeconds) {
+        effectiveStartMs = parsedStart;
+      } else {
+        if (!localQStartMapRef.current[qKey]) {
+          localQStartMapRef.current[qKey] = Date.now();
+        }
+        effectiveStartMs = localQStartMapRef.current[qKey];
+      }
+    } else {
+      if (!localQStartMapRef.current[qKey]) {
+        localQStartMapRef.current[qKey] = Date.now();
+      }
+      effectiveStartMs = localQStartMapRef.current[qKey];
+    }
 
     const tick = () => {
-      const elapsed = Math.floor((Date.now() - startMs) / 1000);
+      const elapsed = Math.max(0, Math.floor((Date.now() - effectiveStartMs) / 1000));
       const rem = Math.max(0, activeSeconds - elapsed);
       setTimeLeft(rem);
       if (rem > 0 && rem <= 3 && lastBeepSecRef.current !== rem) {
@@ -434,14 +466,19 @@ export default function PlayerBilimQuizPage() {
     }
 
     const targetRoom = foundRoom as RoomRow;
-    const formattedNickname = `${selectedAvatar} ${cleanName.replace(/^[^\p{L}\p{N}_-]+/u, "").trim() || cleanName}`;
+    const qKey = `${targetRoom.id}:${targetRoom.current_question_index}`;
+    localQStartMapRef.current[qKey] = Date.now();
+    setTimeLeft(activeSeconds);
+
+    const formattedNickname = `${selectedAvatar} ${
+      cleanName.replace(/^[^\p{L}\p{N}_-]+/u, "").trim() || cleanName
+    }`;
 
     if (typeof window !== "undefined") {
       window.localStorage.setItem("bilim_arena_last_nickname", cleanName);
       window.localStorage.setItem("bilim_arena_last_avatar", selectedAvatar);
     }
 
-    // Катыбашты чектөө: 1) Ушул браузерден мурда ушул бөлмөгө кирген болсо, ошол эле жазууну кайтарабыз
     const deviceStorageKey = `bilim_arena_joined_player_${targetRoom.id}`;
     const savedPlayerId =
       typeof window !== "undefined" ? window.localStorage.getItem(deviceStorageKey) : null;
@@ -470,7 +507,6 @@ export default function PlayerBilimQuizPage() {
       }
     }
 
-    // Катыбашты чектөө: 2) Ушул бөлмөдө ошол эле ат менен оюнчу бар болсо, жаңы көчүрмө кошпойбуз
     const { data: existingPlayers } = await supabase
       .from("quiz_players")
       .select("id, room_id, nickname, score, streak, last_answered_q")
@@ -482,7 +518,10 @@ export default function PlayerBilimQuizPage() {
         .replace(/^[\p{Extended_Pictographic}\s]+/u, "")
         .trim()
         .toLowerCase();
-      return stripEmoji === normalizedTarget || p.nickname.trim().toLowerCase() === formattedNickname.toLowerCase();
+      return (
+        stripEmoji === normalizedTarget ||
+        p.nickname.trim().toLowerCase() === formattedNickname.toLowerCase()
+      );
     });
 
     if (duplicateByName) {
@@ -526,7 +565,7 @@ export default function PlayerBilimQuizPage() {
 
   const handleChooseAnswer = async (optionIdx: number) => {
     if (!room || !player || !currentQuestion) return;
-    if (room.status !== "active" || timeLeft <= 0 || alreadyAnsweredThisQ || submittingAns) {
+    if (room.status !== "active" || alreadyAnsweredThisQ || submittingAns) {
       return;
     }
 
@@ -743,7 +782,7 @@ export default function PlayerBilimQuizPage() {
                 <button
                   key={idx}
                   type="button"
-                  disabled={alreadyAnsweredThisQ || timeLeft <= 0 || submittingAns}
+                  disabled={alreadyAnsweredThisQ || submittingAns}
                   onClick={() => void handleChooseAnswer(idx)}
                   className={`${OPTION_CARD_STYLES[idx % 4]} border-2 rounded-3xl p-4 min-h-[78px] flex items-center justify-between gap-3 text-left shadow-md disabled:opacity-60 transition cursor-pointer`}
                 >

@@ -128,15 +128,6 @@ function cleanQuestionText(raw: string): string {
     .trim();
 }
 
-function formatPlayerWithCartoon(player: PlayerRow): string {
-  const raw = (player.nickname || "").trim();
-  const hasEmoji = /\p{Extended_Pictographic}/u.test(raw);
-  if (hasEmoji) return raw || "Оюнчу";
-  const avatar =
-    CARTOON_AVATARS[hashSeed(`${player.id}:${raw}`) % CARTOON_AVATARS.length];
-  return `${avatar} ${raw || "Оюнчу"}`;
-}
-
 function hashSeed(str: string): number {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -144,6 +135,15 @@ function hashSeed(str: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+function formatPlayerWithCartoon(player: PlayerRow): string {
+  const raw = (player.nickname || "").trim();
+  const hasEmoji = /\p{Extended_Pictographic}/u.test(raw);
+  if (hasEmoji) return raw || "Оюнчу";
+  const avatar =
+    CARTOON_AVATARS[hashSeed(`${player.id}:${raw}`) % CARTOON_AVATARS.length];
+  return `${avatar} ${raw || "Оюнчу"}`;
 }
 
 function mulberry32(seed: number) {
@@ -216,83 +216,11 @@ function generatePin(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-function generateQrDataUrl(text: string, sizePx = 256): string {
-  if (typeof document === "undefined") return "";
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = sizePx;
-    canvas.height = sizePx;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return "";
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, sizePx, sizePx);
-
-    const modules = 29;
-    const margin = 2;
-    const total = modules + margin * 2;
-    const cell = sizePx / total;
-
-    const grid: boolean[][] = Array.from({ length: modules }, () =>
-      new Array<boolean>(modules).fill(false)
-    );
-
-    const drawFinder = (topR: number, leftC: number) => {
-      for (let r = 0; r < 7; r++) {
-        for (let c = 0; c < 7; c++) {
-          const rr = topR + r;
-          const cc = leftC + c;
-          if (rr >= 0 && rr < modules && cc >= 0 && cc < modules) {
-            const border = r === 0 || r === 6 || c === 0 || c === 6;
-            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-            grid[rr][cc] = border || center;
-          }
-        }
-      }
-    };
-
-    drawFinder(0, 0);
-    drawFinder(0, modules - 7);
-    drawFinder(modules - 7, 0);
-
-    const bytes = new TextEncoder().encode(text);
-    let bitIdx = 0;
-    const nextBit = () => {
-      if (bytes.length === 0) return false;
-      const b = bytes[(bitIdx >> 3) % bytes.length];
-      const bit = ((b >>> (7 - (bitIdx & 7))) & 1) === 1;
-      bitIdx++;
-      return bit;
-    };
-
-    for (let r = 0; r < modules; r++) {
-      for (let c = 0; c < modules; c++) {
-        const inTopLeft = r < 8 && c < 8;
-        const inTopRight = r < 8 && c >= modules - 8;
-        const inBottomLeft = r >= modules - 8 && c < 8;
-        if (inTopLeft || inTopRight || inBottomLeft) continue;
-        grid[r][c] = nextBit() !== ((r + c) % 3 === 0);
-      }
-    }
-
-    ctx.fillStyle = "#020617";
-    for (let r = 0; r < modules; r++) {
-      for (let c = 0; c < modules; c++) {
-        if (grid[r][c]) {
-          ctx.fillRect(
-            Math.floor((c + margin) * cell),
-            Math.floor((r + margin) * cell),
-            Math.ceil(cell),
-            Math.ceil(cell)
-          );
-        }
-      }
-    }
-
-    return canvas.toDataURL("image/png");
-  } catch {
-    return "";
-  }
+function generateQrDataUrl(text: string): string {
+  if (!text) return "";
+  return `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(
+    text
+  )}`;
 }
 
 function readCustomFolderQuestions(): QuestionRow[] {
@@ -375,7 +303,10 @@ export default function TeacherBilimQuizPage() {
   useEffect(() => {
     setMounted(true);
     if (typeof window !== "undefined") {
-      setPublicBaseUrl(window.location.origin);
+      const origin = window.location.origin;
+      setPublicBaseUrl(
+        origin.includes("localhost") ? "https://bilim-bulagy.kg" : origin
+      );
       setCustomQuestions(readCustomFolderQuestions());
       setUsedQuestionIds(readUsedQuestionIds());
       const saved = window.localStorage.getItem("bilim_arena_player_phone_mode");
@@ -594,8 +525,6 @@ export default function TeacherBilimQuizPage() {
     return sessionSeed;
   }, [sessionSeed, room]);
 
-  // 1000 суроо түгөнгүчө такыр кайталанбай турган суроо тизмеси:
-  // Мурда ойнолгон ID'лерди чыпкалап, калган колдонула элек суроолордон гана алат.
   const shuffledPoolQuestions = useMemo(() => {
     const rawPool =
       sourceMode === "custom_folder" ? readCustomFolderQuestions() : dbQuestions;
@@ -618,10 +547,10 @@ export default function TeacherBilimQuizPage() {
     const rawPool =
       sourceMode === "custom_folder" ? customQuestions : dbQuestions;
     if (rawPool.length === 0) return 0;
-    const usedSet = new Set(usedQuestionIds.map(String));
+    const usedSet = new Set(readUsedQuestionIds().map(String));
     const unused = rawPool.filter((q) => !usedSet.has(String(q.id))).length;
     return unused === 0 ? rawPool.length : unused;
-  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds]);
+  }, [sourceMode, customQuestions, dbQuestions, room?.current_question_index]);
 
   const tourQuestions = useMemo(() => {
     if (shuffledPoolQuestions.length === 0) return [];
@@ -637,17 +566,11 @@ export default function TeacherBilimQuizPage() {
     return tourQuestions[room.current_question_index] ?? null;
   }, [room, tourQuestions]);
 
-  // Суроо ачылганда дароо колдонулгандардын тизмесине кошуп турат,
-  // ошондуктан 1000 суроо түгөнгүчө кайра кайталанбайт.
+  // Чексиз цикл болбошу үчүн setUsedQuestionIds чакырбай, localStorage'га гана жазат
   useEffect(() => {
     if (!room || room.status !== "active" || !currentQuestion) return;
     markQuestionsAsUsed([currentQuestion.id]);
-    setUsedQuestionIds((prev) =>
-      prev.includes(String(currentQuestion.id))
-        ? prev
-        : [...prev, String(currentQuestion.id)]
-    );
-  }, [room?.status, room?.current_question_index, currentQuestion]);
+  }, [room?.id, room?.status, room?.current_question_index, currentQuestion?.id]);
 
   const activeSeconds = tourConfig[selectedTour].seconds;
 
@@ -1047,8 +970,10 @@ export default function TeacherBilimQuizPage() {
     const base =
       publicBaseUrl ||
       (mounted && typeof window !== "undefined"
-        ? window.location.origin
-        : "http://localhost:3000");
+        ? window.location.origin.includes("localhost")
+          ? "https://bilim-bulagy.kg"
+          : window.location.origin
+        : "https://bilim-bulagy.kg");
     const cleanBase = base.replace(/\/+$/, "");
     const params = new URLSearchParams();
     if (room) {
@@ -1082,8 +1007,7 @@ export default function TeacherBilimQuizPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    const generatedUrl: string = generateQrDataUrl(joinUrl, 280);
-    setQrDataUrl(generatedUrl);
+    setQrDataUrl(generateQrDataUrl(joinUrl));
   }, [mounted, joinUrl]);
 
   const shareText = useMemo(() => {
