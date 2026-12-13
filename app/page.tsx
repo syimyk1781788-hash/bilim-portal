@@ -33,6 +33,8 @@ const RELIEF_3D_IMAGE =
 
 const BOZ_UY_3D_IMAGE = "/Gemini_Generated_Image_gitp1sgitp1sgitp.png";
 
+const FLAG_FIND_IMAGE = "/flag-find.png";
+
 const BILIM_QUIZ_IMAGE = "/bilim-quiz.png";
 
 const CLASSES_SHOWCASE_IMAGE =
@@ -62,20 +64,6 @@ type RegisteredUser = {
   provider: "google";
   permissionGranted: boolean;
   registeredAt: string;
-};
-
-type DbRegisteredRow = {
-  id?: string;
-  user_id?: string | null;
-  аты?: string | null;
-  full_name?: string | null;
-  email: string;
-  провайдер?: string | null;
-  уруксат_берилди?: boolean | null;
-  акылуу_статус?: boolean | null;
-  is_paid?: boolean | null;
-  paid_until?: string | null;
-  катталган_убакыт?: string | null;
 };
 
 type KnowledgeItem = {
@@ -135,6 +123,13 @@ const PAGE_KNOWLEDGE_BASE: KnowledgeItem[] = [
       "3D-игра по географии помогает находить на рельефе вершины, перевалы, долины, озёра и направления рек (/games/relief-3d).",
   },
   {
+    keys: ["желек", "мамлекет", "флаг", "flag-find"],
+    bodyKy:
+      "«Мамлекеттин желегин тап» — мамлекеттердин желегин табууга арналган интерактивдүү оюн (/games/flag-find).",
+    bodyRu:
+      "«Мамлекеттин желегин тап» — интерактивная игра по определению флагов государств (/games/flag-find).",
+  },
+  {
     keys: ["класс", "7-класс", "11", "12", "ресурс", "программа"],
     bodyKy:
       "1–11-класстардын (анын ичинде 7-класс(11) жана 7-класс(12)) бөлүмдөрү «Издөө» сабынан кийин эле жайгашкан. Каалаган классты басып, ошол баскычка кире аласыз.",
@@ -156,7 +151,7 @@ function getRichPageBotReply(query: string, lang: "ky" | "ru"): string {
     q.includes("обзор")
   ) {
     return lang === "ky"
-      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, Тоо өрөөн жана чокуларды тап, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
+      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, Тоо өрөөн жана чокуларды тап, Мамлекеттин желегин тап, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
       : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Bilim Quiz) и разделы материалов, тестов и AI.";
   }
 
@@ -244,16 +239,11 @@ export default function Home() {
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
 
-  // Чыныгы Google OAuth аркылуу кирүү, базага сактоо жана админ көрүнүшү
+  // Бир жолу катталгандан кийин өмүр бою кайра катталууга сүйрөбөө
   const [regModalOpen, setRegModalOpen] = useState(false);
-  const [googleConsentStep, setGoogleConsentStep] = useState(false);
-  const [googleEmail, setGoogleEmail] = useState("");
   const [regError, setRegError] = useState("");
   const [regLoading, setRegLoading] = useState(false);
   const [registeredUser, setRegisteredUser] = useState<RegisteredUser | null>(null);
-  const [adminListOpen, setAdminListOpen] = useState(false);
-  const [dbUsers, setDbUsers] = useState<DbRegisteredRow[]>([]);
-  const [dbLoading, setDbLoading] = useState(false);
 
   const [botOpen, setBotOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -269,22 +259,6 @@ export default function Home() {
 
   const { lang, toggleLang } = useLanguage();
 
-  const loadRegisteredFromDb = async () => {
-    setDbLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("катталгандар")
-        .select("*");
-      if (!error && data) {
-        setDbUsers(data as DbRegisteredRow[]);
-      }
-    } catch {
-      // ignore fetch errors
-    } finally {
-      setDbLoading(false);
-    }
-  };
-
   useEffect(() => {
     const savedScroll = sessionStorage.getItem("homeScrollY");
     if (savedScroll) {
@@ -298,6 +272,19 @@ export default function Home() {
     let isMounted = true;
 
     const syncAuthSession = async () => {
+      let cachedUser: RegisteredUser | null = null;
+      try {
+        const savedReg = localStorage.getItem("bilim_bulagy_user");
+        if (savedReg) {
+          cachedUser = JSON.parse(savedReg);
+          if (isMounted && cachedUser) {
+            setRegisteredUser(cachedUser);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+
       try {
         const { data } = await supabase.auth.getSession();
         const authUser = data.session?.user;
@@ -313,10 +300,9 @@ export default function Home() {
             email,
             provider: "google",
             permissionGranted: true,
-            registeredAt: new Date().toISOString(),
+            registeredAt: cachedUser?.registeredAt || new Date().toISOString(),
           };
           setRegisteredUser(userData);
-          setGoogleEmail(email);
           try {
             localStorage.setItem("bilim_bulagy_user", JSON.stringify(userData));
           } catch {
@@ -335,23 +321,31 @@ export default function Home() {
             ],
             { onConflict: "email" }
           );
-        } else if (isMounted) {
-          try {
-            const savedReg = localStorage.getItem("bilim_bulagy_user");
-            if (savedReg) {
-              const parsed: RegisteredUser = JSON.parse(savedReg);
-              setRegisteredUser(parsed);
-              setGoogleEmail(parsed.email || "");
+        } else if (cachedUser?.email && isMounted) {
+          const { data: dbRow } = await supabase
+            .from("катталгандар")
+            .select("email, full_name")
+            .eq("email", cachedUser.email)
+            .maybeSingle();
+
+          if (dbRow && isMounted) {
+            const restored: RegisteredUser = {
+              name: dbRow.full_name || cachedUser.name,
+              email: dbRow.email || cachedUser.email,
+              provider: "google",
+              permissionGranted: true,
+              registeredAt: cachedUser.registeredAt,
+            };
+            setRegisteredUser(restored);
+            try {
+              localStorage.setItem("bilim_bulagy_user", JSON.stringify(restored));
+            } catch {
+              // ignore storage errors
             }
-          } catch {
-            // ignore storage errors
           }
         }
       } catch {
         // ignore session check errors
-      }
-      if (isMounted) {
-        loadRegisteredFromDb();
       }
     };
 
@@ -374,13 +368,11 @@ export default function Home() {
           registeredAt: new Date().toISOString(),
         };
         setRegisteredUser(userData);
-        setGoogleEmail(email);
         try {
           localStorage.setItem("bilim_bulagy_user", JSON.stringify(userData));
         } catch {
           // ignore storage errors
         }
-        loadRegisteredFromDb();
       }
     });
 
@@ -391,15 +383,14 @@ export default function Home() {
   }, []);
 
   const handleOpenGoogleFlow = async () => {
+    if (regLoading) return;
     setRegError("");
     setRegLoading(true);
     try {
-      const trimmedHint = googleEmail.trim();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/`,
-          queryParams: trimmedHint ? { login_hint: trimmedHint } : undefined,
         },
       });
       if (error) {
@@ -416,36 +407,13 @@ export default function Home() {
     }
   };
 
-  const handleConfirmGoogleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    handleOpenGoogleFlow();
-  };
-
-  const handleTogglePaidFlag = async (row: DbRegisteredRow) => {
-    const currentPaid = Boolean(row.is_paid ?? row.акылуу_статус);
-    const nextVal = !currentPaid;
-    const nextPaidUntil = nextVal
-      ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-      : null;
-
-    try {
-      const { error } = await supabase
-        .from("катталгандар")
-        .update({ is_paid: nextVal, paid_until: nextPaidUntil })
-        .eq("email", row.email);
-      if (!error) {
-        setDbUsers((prev) =>
-          prev.map((item) =>
-            item.email === row.email
-              ? { ...item, is_paid: nextVal, paid_until: nextPaidUntil }
-              : item
-          )
-        );
-      }
-    } catch {
-      // ignore update error
-    }
-  };
+  useEffect(() => {
+    if (!regModalOpen || registeredUser) return;
+    const timer = setTimeout(() => {
+      handleOpenGoogleFlow();
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [regModalOpen, registeredUser]);
 
   const handleLogoutRegister = async () => {
     try {
@@ -459,8 +427,6 @@ export default function Home() {
       // ignore storage errors
     }
     setRegisteredUser(null);
-    setGoogleEmail("");
-    setGoogleConsentStep(false);
     setRegError("");
     setRegLoading(false);
   };
@@ -493,7 +459,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Bilim Quiz).\nСуроо: ${trimmed}`,
+          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Bilim Quiz).\nСуроо: ${trimmed}`,
           lang,
           detailed: true,
         }),
@@ -628,6 +594,15 @@ export default function Home() {
             href: "/games/relief-3d",
             image: RELIEF_3D_IMAGE,
           },
+          {
+            slug: "flag-find",
+            tag: "ГЕОГРАФИЯ • ОЮН",
+            title: "Мамлекеттин желегин тап",
+            desc: "Мамлекеттердин желегин таап, упай топтоңуз.",
+            badge: "🚩",
+            href: "/games/flag-find",
+            image: FLAG_FIND_IMAGE,
+          },
         ]
       : [
           {
@@ -683,6 +658,15 @@ export default function Home() {
             badge: "🏔️",
             href: "/games/relief-3d",
             image: RELIEF_3D_IMAGE,
+          },
+          {
+            slug: "flag-find",
+            tag: "ГЕОГРАФИЯ • ИГРА",
+            title: "Мамлекеттин желегин тап",
+            desc: "Найдите флаги государств и набирайте очки.",
+            badge: "🚩",
+            href: "/games/flag-find",
+            image: FLAG_FIND_IMAGE,
           },
         ];
 
@@ -1115,7 +1099,6 @@ export default function Home() {
                 type="button"
                 onClick={() => {
                   setRegModalOpen(false);
-                  setGoogleConsentStep(false);
                   setRegError("");
                   setRegLoading(false);
                 }}
@@ -1133,31 +1116,39 @@ export default function Home() {
 
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  {lang === "ky" ? "Кайра кош келиңиз" : "Добро пожаловать"}
+                  {lang === "ky" ? "Кош келиңиздер" : "Добро пожаловать"}
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  {lang === "ky"
-                    ? "Google аккаунтуңуз менен эки басып кириңиз"
-                    : "Войдите в пару нажатий через аккаунт Google"}
+                  {registeredUser
+                    ? lang === "ky"
+                      ? "Сиз мурунтан катталгансыз"
+                      : "Вы уже зарегистрированы"
+                    : lang === "ky"
+                    ? "Google аккаунтуңуз менен кирүүгө өтүүдө..."
+                    : "Переход ко входу через аккаунт Google..."}
                 </p>
               </div>
 
-              {registeredUser && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-semibold">
-                  ✓ {registeredUser.email}
-                </div>
-              )}
-
-              <form onSubmit={handleConfirmGoogleLogin} className="space-y-2.5 text-left">
-                <input
-                  type="email"
-                  value={googleEmail}
-                  onChange={(e) => setGoogleEmail(e.target.value)}
-                  placeholder="name@gmail.com (милдеттүү эмес)"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#123272] outline-none text-xs sm:text-sm text-slate-900"
-                />
+              {registeredUser ? (
+                <>
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs text-emerald-800 font-semibold space-y-0.5">
+                    <div>✓ {registeredUser.name}</div>
+                    <div className="text-[11px] font-normal">{registeredUser.email}</div>
+                  </div>
+                  <div className="pt-1 flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={handleLogoutRegister}
+                      className="text-xs font-bold text-slate-500 hover:text-red-600 cursor-pointer"
+                    >
+                      {lang === "ky" ? "Аккаунттан чыгуу" : "Выйти из аккаунта"}
+                    </button>
+                  </div>
+                </>
+              ) : (
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleOpenGoogleFlow}
                   disabled={regLoading}
                   className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer disabled:opacity-60"
                 >
@@ -1172,81 +1163,11 @@ export default function Home() {
                       : "Войти через Google"}
                   </span>
                 </button>
-              </form>
+              )}
 
               {regError && (
                 <div className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
                   {regError}
-                </div>
-              )}
-
-              <div className="pt-1 flex items-center justify-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminListOpen((prev) => !prev);
-                    loadRegisteredFromDb();
-                  }}
-                  className="text-xs font-extrabold text-blue-700 hover:underline cursor-pointer"
-                >
-                  {lang === "ky"
-                    ? `Базадагы катталгандар (${dbUsers.length})`
-                    : `Зарегистрированные в базе (${dbUsers.length})`}
-                </button>
-
-                {registeredUser && (
-                  <button
-                    type="button"
-                    onClick={handleLogoutRegister}
-                    className="text-xs font-bold text-slate-500 hover:text-red-600 cursor-pointer"
-                  >
-                    {lang === "ky" ? "Аккаунттан чыгуу" : "Выйти из аккаунта"}
-                  </button>
-                )}
-              </div>
-
-              {adminListOpen && (
-                <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left max-h-48 overflow-y-auto space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-700">
-                    <span>катталгандар</span>
-                    <button
-                      type="button"
-                      onClick={loadRegisteredFromDb}
-                      className="text-blue-700 hover:underline cursor-pointer"
-                    >
-                      {dbLoading ? "..." : "↻"}
-                    </button>
-                  </div>
-                  {dbUsers.length === 0 ? (
-                    <div className="text-xs text-slate-500">Азырынча жазуу жок</div>
-                  ) : (
-                    dbUsers.map((u) => {
-                      const isPaidRow = Boolean(u.is_paid ?? u.акылуу_статус);
-                      const displayName = u.full_name || u.аты || "-";
-                      return (
-                        <div
-                          key={u.email}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-2.5 py-1.5 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate">{u.email}</div>
-                            <div className="text-[10px] text-slate-500 truncate">{displayName}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleTogglePaidFlag(u)}
-                            className={`px-2 py-1 rounded-md text-[10px] font-extrabold shrink-0 cursor-pointer ${
-                              isPaidRow
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {isPaidRow ? "1 ай акылуу" : "Акысыз"}
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
                 </div>
               )}
             </div>
