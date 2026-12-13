@@ -134,8 +134,8 @@ const COUNTRIES: CountryItem[] = [
 const QUESTION_COUNTS = [10, 15, 20, 30] as const;
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 const FINISH_DISTANCE = 100;
-const SEEN_FLAGS_KEY = "bilim_bulagy_flag_find_seen_v4";
-const VISIT_COUNT_KEY = "bilim_bulagy_flag_find_visits_v3";
+const SEEN_FLAGS_KEY = "bilim_bulagy_flag_find_seen_v9";
+const VISIT_COUNT_KEY = "bilim_bulagy_flag_find_visits_v8";
 
 function createSeededRandom(seed: number): () => number {
   let state = (seed >>> 0) || 123456789;
@@ -246,84 +246,41 @@ function buildFlagQuestions(count: number, region: RegionGroup): FlagQuestion[] 
   return questions;
 }
 
-const FLAG_STYLES: Record<string, { top: string; mid: string; bot: string; accent: string }> = {
-  KW: { top: "#15803d", mid: "#ffffff", bot: "#dc2626", accent: "#0f172a" },
-  JO: { top: "#0f172a", mid: "#ffffff", bot: "#15803d", accent: "#dc2626" },
-  LB: { top: "#dc2626", mid: "#ffffff", bot: "#dc2626", accent: "#15803d" },
-  IQ: { top: "#dc2626", mid: "#ffffff", bot: "#0f172a", accent: "#15803d" },
-  OM: { top: "#ffffff", mid: "#dc2626", bot: "#15803d", accent: "#dc2626" },
-  BH: { top: "#ffffff", mid: "#dc2626", bot: "#dc2626", accent: "#ffffff" },
-  BD: { top: "#15803d", mid: "#15803d", bot: "#15803d", accent: "#dc2626" },
-  LK: { top: "#f59e0b", mid: "#15803d", bot: "#991b1b", accent: "#facc15" },
-  NP: { top: "#1d4ed8", mid: "#dc2626", bot: "#1d4ed8", accent: "#ffffff" },
-  MN: { top: "#dc2626", mid: "#1d4ed8", bot: "#dc2626", accent: "#facc15" },
-  TJ: { top: "#dc2626", mid: "#ffffff", bot: "#15803d", accent: "#facc15" },
-  CY: { top: "#ffffff", mid: "#ffffff", bot: "#ffffff", accent: "#ea580c" },
-  CZ: { top: "#ffffff", mid: "#ffffff", bot: "#dc2626", accent: "#1d4ed8" },
-  SK: { top: "#ffffff", mid: "#1d4ed8", bot: "#dc2626", accent: "#ffffff" },
-  HU: { top: "#dc2626", mid: "#ffffff", bot: "#15803d", accent: "#15803d" },
-  RO: { top: "#1d4ed8", mid: "#facc15", bot: "#dc2626", accent: "#1d4ed8" },
-  BG: { top: "#ffffff", mid: "#15803d", bot: "#dc2626", accent: "#15803d" },
-  HR: { top: "#dc2626", mid: "#ffffff", bot: "#1d4ed8", accent: "#dc2626" },
-  RS: { top: "#dc2626", mid: "#1d4ed8", bot: "#ffffff", accent: "#facc15" },
-  SI: { top: "#ffffff", mid: "#1d4ed8", bot: "#dc2626", accent: "#facc15" },
-  EE: { top: "#1d4ed8", mid: "#0f172a", bot: "#ffffff", accent: "#1d4ed8" },
-  LV: { top: "#881337", mid: "#ffffff", bot: "#881337", accent: "#881337" },
-  LT: { top: "#facc15", mid: "#15803d", bot: "#dc2626", accent: "#facc15" },
-  IS: { top: "#1d4ed8", mid: "#1d4ed8", bot: "#1d4ed8", accent: "#dc2626" },
-  LU: { top: "#dc2626", mid: "#ffffff", bot: "#38bdf8", accent: "#ffffff" },
-  MT: { top: "#ffffff", mid: "#dc2626", bot: "#dc2626", accent: "#94a3b8" },
-  PE: { top: "#dc2626", mid: "#ffffff", bot: "#dc2626", accent: "#dc2626" },
-  UY: { top: "#ffffff", mid: "#1d4ed8", bot: "#ffffff", accent: "#facc15" },
-  VE: { top: "#facc15", mid: "#1d4ed8", bot: "#dc2626", accent: "#ffffff" },
-  EC: { top: "#facc15", mid: "#1d4ed8", bot: "#dc2626", accent: "#facc15" },
-  BO: { top: "#dc2626", mid: "#facc15", bot: "#15803d", accent: "#facc15" },
-  PY: { top: "#dc2626", mid: "#ffffff", bot: "#1d4ed8", accent: "#facc15" },
-  CU: { top: "#1d4ed8", mid: "#ffffff", bot: "#1d4ed8", accent: "#dc2626" },
-  PA: { top: "#ffffff", mid: "#dc2626", bot: "#1d4ed8", accent: "#1d4ed8" },
-  CR: { top: "#1d4ed8", mid: "#dc2626", bot: "#1d4ed8", accent: "#ffffff" },
-  TN: { top: "#dc2626", mid: "#dc2626", bot: "#dc2626", accent: "#ffffff" },
-  DZ: { top: "#15803d", mid: "#ffffff", bot: "#ffffff", accent: "#dc2626" },
-  SN: { top: "#15803d", mid: "#facc15", bot: "#dc2626", accent: "#15803d" },
-  TZ: { top: "#16a34a", mid: "#facc15", bot: "#0284c7", accent: "#0f172a" },
-  CM: { top: "#15803d", mid: "#dc2626", bot: "#facc15", accent: "#facc15" },
-};
-
-function CountryFlagSvg({ code }: { code: string }) {
+function renderFlagBody(code: string): React.ReactNode {
   switch (code) {
     case "KG":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#e11d48" />
           <circle cx="60" cy="36" r="16" fill="#facc15" />
           <path
             d="M46 36 C52 28, 68 28, 74 36 M46 39 C53 33, 67 33, 74 39 M48 33 C55 41, 65 41, 72 33"
             stroke="#e11d48"
-            strokeWidth="2"
+            strokeWidth="2.2"
             fill="none"
           />
-        </svg>
+        </>
       );
     case "TR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <circle cx="48" cy="36" r="16" fill="#ffffff" />
           <circle cx="52" cy="36" r="12.8" fill="#dc2626" />
           <polygon points="74,36 66,38.8 68.5,31 68.5,41 66,33.2" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "KZ":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#0ea5e9" />
           <rect x="10" y="10" width="6" height="52" fill="#facc15" />
           <circle cx="64" cy="36" r="13" fill="#facc15" />
-        </svg>
+        </>
       );
     case "UZ":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="23" fill="#0284c7" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="49" width="120" height="23" fill="#16a34a" />
@@ -331,245 +288,336 @@ function CountryFlagSvg({ code }: { code: string }) {
           <rect y="47.5" width="120" height="2" fill="#dc2626" />
           <circle cx="26" cy="11.5" r="6.5" fill="#ffffff" />
           <circle cx="28.5" cy="11.5" r="5" fill="#0284c7" />
-        </svg>
+        </>
       );
     case "AZ":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#0284c7" />
           <rect y="24" width="120" height="24" fill="#dc2626" />
           <rect y="48" width="120" height="24" fill="#16a34a" />
           <circle cx="58" cy="36" r="8.5" fill="#ffffff" />
           <circle cx="60.5" cy="36" r="6.8" fill="#dc2626" />
           <circle cx="71" cy="36" r="4.5" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "TM":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#15803d" />
           <rect x="16" width="18" height="72" fill="#b91c1c" />
           <circle cx="74" cy="24" r="9" fill="#ffffff" />
           <circle cx="77" cy="24" r="7.2" fill="#15803d" />
           <circle cx="88" cy="22" r="2.5" fill="#ffffff" />
           <circle cx="93" cy="28" r="2.5" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "JP":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#ffffff" />
           <circle cx="60" cy="36" r="18" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "KR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#ffffff" />
           <circle cx="60" cy="36" r="15" fill="#dc2626" />
           <path d="M45 36 A15 15 0 0 0 75 36 A7.5 7.5 0 0 1 60 36 A7.5 7.5 0 0 0 45 36" fill="#2563eb" />
-        </svg>
+        </>
       );
     case "CN":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <polygon points="24,16 27,25 36,25 29,30 31.5,39 24,33.5 16.5,39 19,30 12,25 21,25" fill="#facc15" />
           <circle cx="44" cy="14" r="3" fill="#facc15" />
           <circle cx="49" cy="22" r="3" fill="#facc15" />
           <circle cx="49" cy="32" r="3" fill="#facc15" />
           <circle cx="44" cy="40" r="3" fill="#facc15" />
-        </svg>
+        </>
       );
     case "IN":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#f97316" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#16a34a" />
           <circle cx="60" cy="36" r="9.5" fill="none" stroke="#1d4ed8" strokeWidth="2.5" />
-        </svg>
+        </>
       );
     case "SA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#15803d" />
-          <rect x="26" y="24" width="68" height="5" rx="2" fill="#ffffff" />
-          <line x1="28" y1="45" x2="92" y2="45" stroke="#ffffff" strokeWidth="4" />
-        </svg>
+          <line x1="28" y1="30" x2="92" y2="30" stroke="#ffffff" strokeWidth="3.5" />
+          <line x1="28" y1="44" x2="92" y2="44" stroke="#ffffff" strokeWidth="3.5" />
+        </>
       );
     case "AE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect x="30" width="90" height="24" fill="#16a34a" />
           <rect x="30" y="24" width="90" height="24" fill="#ffffff" />
           <rect x="30" y="48" width="90" height="24" fill="#0f172a" />
           <rect width="30" height="72" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "TH":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="12" fill="#dc2626" />
           <rect y="12" width="120" height="12" fill="#ffffff" />
           <rect y="24" width="120" height="24" fill="#1e3a8a" />
           <rect y="48" width="120" height="12" fill="#ffffff" />
           <rect y="60" width="120" height="12" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "VN":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <polygon points="60,15 65,30 81,30 68,39 73,54 60,45 47,54 52,39 39,30 55,30" fill="#facc15" />
-        </svg>
+        </>
       );
     case "ID":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#dc2626" />
           <rect y="36" width="120" height="36" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "MY":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           {[0, 12, 24, 36, 48, 60].map((y, i) => (
             <rect key={y} y={y} width="120" height="6" fill={i % 2 === 0 ? "#dc2626" : "#ffffff"} />
           ))}
           <rect width="60" height="40" fill="#1e3a8a" />
           <circle cx="28" cy="20" r="11" fill="#facc15" />
           <circle cx="32" cy="20" r="9" fill="#1e3a8a" />
-        </svg>
+        </>
       );
     case "PK":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="30" height="72" fill="#ffffff" />
           <rect x="30" width="90" height="72" fill="#15803d" />
           <circle cx="76" cy="36" r="14" fill="#ffffff" />
           <circle cx="80" cy="33" r="12" fill="#15803d" />
-        </svg>
+          <polygon points="82,25 84,30 89,30 85,33 86.5,38 82,35 77.5,38 79,33 75,30 80,30" fill="#ffffff" />
+        </>
       );
     case "IR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#16a34a" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#dc2626" />
-          <circle cx="60" cy="36" r="7" fill="none" stroke="#dc2626" strokeWidth="2.5" />
-        </svg>
+        </>
       );
     case "IL":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#ffffff" />
           <rect y="10" width="120" height="9" fill="#1d4ed8" />
           <rect y="53" width="120" height="9" fill="#1d4ed8" />
           <polygon points="60,23 71,43 49,43" fill="none" stroke="#1d4ed8" strokeWidth="2.5" />
           <polygon points="60,49 71,29 49,29" fill="none" stroke="#1d4ed8" strokeWidth="2.5" />
-        </svg>
+        </>
       );
     case "SG":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#dc2626" />
           <rect y="36" width="120" height="36" fill="#ffffff" />
           <circle cx="34" cy="18" r="10" fill="#ffffff" />
           <circle cx="38" cy="18" r="8.5" fill="#dc2626" />
-          <circle cx="48" cy="15" r="2.5" fill="#ffffff" />
-          <circle cx="52" cy="21" r="2.5" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "PH":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#1d4ed8" />
           <rect y="36" width="120" height="36" fill="#dc2626" />
           <polygon points="0,0 56,36 0,72" fill="#ffffff" />
           <circle cx="20" cy="36" r="8" fill="#facc15" />
-        </svg>
+        </>
       );
     case "GE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#ffffff" />
           <rect x="54" width="12" height="72" fill="#dc2626" />
           <rect y="30" width="120" height="12" fill="#dc2626" />
-          <rect x="24" y="12" width="6" height="12" fill="#dc2626" />
-          <rect x="24" y="48" width="6" height="12" fill="#dc2626" />
-          <rect x="90" y="12" width="6" height="12" fill="#dc2626" />
-          <rect x="90" y="48" width="6" height="12" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "AM":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="24" width="120" height="24" fill="#1d4ed8" />
           <rect y="48" width="120" height="24" fill="#f97316" />
-        </svg>
+        </>
       );
     case "QA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="34" height="72" fill="#ffffff" />
           <rect x="34" width="86" height="72" fill="#7f1d1d" />
           <polygon points="34,0 42,8 34,16 42,24 34,36 42,48 34,56 42,64 34,72" fill="#ffffff" />
-        </svg>
+        </>
+      );
+    case "KW":
+      return (
+        <>
+          <rect width="120" height="24" fill="#15803d" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+          <polygon points="0,0 36,24 36,48 0,72" fill="#0f172a" />
+        </>
+      );
+    case "JO":
+      return (
+        <>
+          <rect width="120" height="24" fill="#0f172a" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#15803d" />
+          <polygon points="0,0 48,36 0,72" fill="#dc2626" />
+        </>
+      );
+    case "LB":
+      return (
+        <>
+          <rect width="120" height="18" fill="#dc2626" />
+          <rect y="18" width="120" height="36" fill="#ffffff" />
+          <rect y="54" width="120" height="18" fill="#dc2626" />
+          <polygon points="60,21 71,44 54,44 65,28 49,44 66,44" fill="#15803d" />
+        </>
+      );
+    case "IQ":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#0f172a" />
+        </>
+      );
+    case "OM":
+      return (
+        <>
+          <rect x="34" width="86" height="24" fill="#ffffff" />
+          <rect x="34" y="24" width="86" height="24" fill="#dc2626" />
+          <rect x="34" y="48" width="86" height="24" fill="#15803d" />
+          <rect width="34" height="72" fill="#dc2626" />
+        </>
+      );
+    case "BH":
+      return (
+        <>
+          <rect width="120" height="72" fill="#dc2626" />
+          <polygon points="0,0 32,0 44,9 32,18 44,27 32,36 44,45 32,54 44,63 32,72 0,72" fill="#ffffff" />
+        </>
+      );
+    case "BD":
+      return (
+        <>
+          <rect width="120" height="72" fill="#15803d" />
+          <circle cx="54" cy="36" r="18" fill="#dc2626" />
+        </>
+      );
+    case "LK":
+      return (
+        <>
+          <rect width="120" height="72" fill="#f59e0b" />
+          <rect x="8" y="8" width="22" height="56" fill="#15803d" />
+          <rect x="34" y="8" width="22" height="56" fill="#ea580c" />
+          <rect x="60" y="8" width="52" height="56" fill="#881337" />
+        </>
+      );
+    case "NP":
+      return (
+        <>
+          <rect width="120" height="72" fill="#ffffff" />
+          <polygon points="16,4 88,36 16,36" fill="#dc2626" stroke="#1d4ed8" strokeWidth="4" />
+          <polygon points="16,32 96,68 16,68" fill="#dc2626" stroke="#1d4ed8" strokeWidth="4" />
+        </>
+      );
+    case "MN":
+      return (
+        <>
+          <rect width="40" height="72" fill="#dc2626" />
+          <rect x="40" width="40" height="72" fill="#1d4ed8" />
+          <rect x="80" width="40" height="72" fill="#dc2626" />
+        </>
+      );
+    case "TJ":
+      return (
+        <>
+          <rect width="120" height="20" fill="#dc2626" />
+          <rect y="20" width="120" height="32" fill="#ffffff" />
+          <rect y="52" width="120" height="20" fill="#15803d" />
+        </>
+      );
+    case "CY":
+      return (
+        <>
+          <rect width="120" height="72" fill="#ffffff" />
+          <path d="M40 50 Q60 58 80 50" stroke="#15803d" strokeWidth="4" fill="none" />
+        </>
       );
     case "DE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#0f172a" />
           <rect y="24" width="120" height="24" fill="#dc2626" />
           <rect y="48" width="120" height="24" fill="#facc15" />
-        </svg>
+        </>
       );
     case "BE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#0f172a" />
           <rect x="40" width="40" height="72" fill="#facc15" />
           <rect x="80" width="40" height="72" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "FR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#1d4ed8" />
           <rect x="40" width="40" height="72" fill="#ffffff" />
           <rect x="80" width="40" height="72" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "IE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#16a34a" />
           <rect x="40" width="40" height="72" fill="#ffffff" />
           <rect x="80" width="40" height="72" fill="#f97316" />
-        </svg>
+        </>
       );
     case "IT":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#16a34a" />
           <rect x="40" width="40" height="72" fill="#ffffff" />
           <rect x="80" width="40" height="72" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "ES":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="18" fill="#dc2626" />
           <rect y="18" width="120" height="36" fill="#facc15" />
           <rect y="54" width="120" height="18" fill="#dc2626" />
-          <circle cx="36" cy="36" r="8" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "GB":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#1e3a8a" />
           <line x1="0" y1="0" x2="120" y2="72" stroke="#ffffff" strokeWidth="10" />
           <line x1="120" y1="0" x2="0" y2="72" stroke="#ffffff" strokeWidth="10" />
@@ -579,249 +627,488 @@ function CountryFlagSvg({ code }: { code: string }) {
           <rect y="26" width="120" height="20" fill="#ffffff" />
           <rect x="53" width="14" height="72" fill="#dc2626" />
           <rect y="29" width="120" height="14" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "UA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#2563eb" />
           <rect y="36" width="120" height="36" fill="#facc15" />
-        </svg>
+        </>
       );
     case "PL":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#ffffff" />
           <rect y="36" width="120" height="36" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "SE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#0284c7" />
           <rect x="34" width="12" height="72" fill="#facc15" />
           <rect y="30" width="120" height="12" fill="#facc15" />
-        </svg>
+        </>
       );
     case "NO":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <rect x="32" width="16" height="72" fill="#ffffff" />
           <rect y="28" width="120" height="16" fill="#ffffff" />
           <rect x="35" width="10" height="72" fill="#1e3a8a" />
           <rect y="31" width="120" height="10" fill="#1e3a8a" />
-        </svg>
+        </>
       );
     case "DK":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <rect x="34" width="12" height="72" fill="#ffffff" />
           <rect y="30" width="120" height="12" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "FI":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#ffffff" />
           <rect x="34" width="14" height="72" fill="#1d4ed8" />
           <rect y="29" width="120" height="14" fill="#1d4ed8" />
-        </svg>
+        </>
       );
     case "CH":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <rect x="54" y="16" width="12" height="40" fill="#ffffff" />
           <rect x="40" y="30" width="40" height="12" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "GR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           {[0, 8, 16, 24, 32, 40, 48, 56, 64].map((y, i) => (
             <rect key={y} y={y} width="120" height="8" fill={i % 2 === 0 ? "#1d4ed8" : "#ffffff"} />
           ))}
           <rect width="40" height="40" fill="#1d4ed8" />
           <rect x="16" width="8" height="40" fill="#ffffff" />
           <rect y="16" width="40" height="8" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "PT":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="48" height="72" fill="#15803d" />
           <rect x="48" width="72" height="72" fill="#dc2626" />
-          <circle cx="48" cy="36" r="14" fill="#facc15" stroke="#1d4ed8" strokeWidth="2.5" />
-        </svg>
+        </>
       );
     case "NL":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#1d4ed8" />
-        </svg>
+        </>
       );
     case "RU":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#ffffff" />
           <rect y="24" width="120" height="24" fill="#1d4ed8" />
           <rect y="48" width="120" height="24" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "BY":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect x="18" width="102" height="48" fill="#dc2626" />
           <rect x="18" y="48" width="102" height="24" fill="#16a34a" />
           <rect width="18" height="72" fill="#ffffff" />
-          <rect x="4" y="8" width="10" height="56" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "AT":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#dc2626" />
-        </svg>
+        </>
       );
-    case "US":
+    case "CZ":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
+          <rect width="120" height="36" fill="#ffffff" />
+          <rect y="36" width="120" height="36" fill="#dc2626" />
+          <polygon points="0,0 56,36 0,72" fill="#1d4ed8" />
+        </>
+      );
+    case "SK":
+      return (
+        <>
+          <rect width="120" height="24" fill="#ffffff" />
+          <rect y="24" width="120" height="24" fill="#1d4ed8" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+        </>
+      );
+    case "HU":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#15803d" />
+        </>
+      );
+    case "RO":
+      return (
+        <>
+          <rect width="40" height="72" fill="#1d4ed8" />
+          <rect x="40" width="40" height="72" fill="#facc15" />
+          <rect x="80" width="40" height="72" fill="#dc2626" />
+        </>
+      );
+    case "BG":
+      return (
+        <>
+          <rect width="120" height="24" fill="#ffffff" />
+          <rect y="24" width="120" height="24" fill="#15803d" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+        </>
+      );
+    case "HR":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#1d4ed8" />
+        </>
+      );
+    case "RS":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#1d4ed8" />
+          <rect y="48" width="120" height="24" fill="#ffffff" />
+        </>
+      );
+    case "SI":
+      return (
+        <>
+          <rect width="120" height="24" fill="#ffffff" />
+          <rect y="24" width="120" height="24" fill="#1d4ed8" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+        </>
+      );
+    case "EE":
+      return (
+        <>
+          <rect width="120" height="24" fill="#1d4ed8" />
+          <rect y="24" width="120" height="24" fill="#0f172a" />
+          <rect y="48" width="120" height="24" fill="#ffffff" />
+        </>
+      );
+    case "LV":
+      return (
+        <>
+          <rect width="120" height="28" fill="#881337" />
+          <rect y="28" width="120" height="16" fill="#ffffff" />
+          <rect y="44" width="120" height="28" fill="#881337" />
+        </>
+      );
+    case "LT":
+      return (
+        <>
+          <rect width="120" height="24" fill="#facc15" />
+          <rect y="24" width="120" height="24" fill="#15803d" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+        </>
+      );
+    case "IS":
+      return (
+        <>
+          <rect width="120" height="72" fill="#1d4ed8" />
+          <rect x="32" width="16" height="72" fill="#ffffff" />
+          <rect y="28" width="120" height="16" fill="#ffffff" />
+          <rect x="35" width="10" height="72" fill="#dc2626" />
+          <rect y="31" width="120" height="10" fill="#dc2626" />
+        </>
+      );
+    case "LU":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#38bdf8" />
+        </>
+      );
+    case "MT":
+      return (
+        <>
+          <rect width="60" height="72" fill="#ffffff" />
+          <rect x="60" width="60" height="72" fill="#dc2626" />
+        </>
+      );
+    case "US": {
+      const cols = [7, 16, 25, 34, 43, 48];
+      const rows = [5, 11, 17, 23, 29, 34];
+      return (
+        <>
           <rect width="120" height="72" fill="#ffffff" />
-          {[0, 11, 22, 33, 44, 55, 66].map((y, idx) =>
-            idx % 2 === 0 ? <rect key={y} y={y} width="120" height="6" fill="#dc2626" /> : null
+          {[0, 5.5, 11, 16.5, 22, 27.5, 33, 38.5, 44, 49.5, 55, 60.5, 66].map((y, idx) =>
+            idx % 2 === 0 ? (
+              <rect key={y} y={y} width="120" height="5.5" fill="#dc2626" />
+            ) : null
           )}
           <rect width="54" height="39" fill="#1e3a8a" />
-          <circle cx="18" cy="14" r="3" fill="#ffffff" />
-          <circle cx="36" cy="14" r="3" fill="#ffffff" />
-          <circle cx="27" cy="24" r="3" fill="#ffffff" />
-        </svg>
+          {rows.map((cy, rIdx) =>
+            cols.map((cx, cIdx) => {
+              if (cIdx === cols.length - 1 && rIdx % 2 === 1) return null;
+              return <circle key={`${rIdx}-${cIdx}`} cx={cx} cy={cy} r="1.45" fill="#ffffff" />;
+            })
+          )}
+        </>
       );
+    }
     case "CA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="30" height="72" fill="#dc2626" />
           <rect x="30" width="60" height="72" fill="#ffffff" />
           <rect x="90" width="30" height="72" fill="#dc2626" />
           <polygon points="60,16 66,30 76,26 70,38 78,42 62,44 62,56 58,56 58,44 42,42 50,38 44,26 54,30" fill="#dc2626" />
-        </svg>
+        </>
       );
     case "BR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#16a34a" />
           <polygon points="60,10 104,36 60,62 16,36" fill="#facc15" />
           <circle cx="60" cy="36" r="14" fill="#1d4ed8" />
           <path d="M47 35 Q60 31 73 39" stroke="#ffffff" strokeWidth="2.5" fill="none" />
-        </svg>
+        </>
       );
     case "AR":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#38bdf8" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#38bdf8" />
           <circle cx="60" cy="36" r="8.5" fill="#f59e0b" />
-        </svg>
+        </>
       );
     case "MX":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#15803d" />
           <rect x="40" width="40" height="72" fill="#ffffff" />
           <rect x="80" width="40" height="72" fill="#dc2626" />
-          <circle cx="60" cy="36" r="8" fill="#92400e" />
-        </svg>
+        </>
       );
     case "CL":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="42" height="36" fill="#1d4ed8" />
           <rect x="42" width="78" height="36" fill="#ffffff" />
           <rect y="36" width="120" height="36" fill="#dc2626" />
           <polygon points="21,8 24,16 32,16 26,21 28,29 21,24 14,29 16,21 10,16 18,16" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "CO":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="36" fill="#facc15" />
           <rect y="36" width="120" height="18" fill="#1d4ed8" />
           <rect y="54" width="120" height="18" fill="#dc2626" />
-        </svg>
+        </>
+      );
+    case "PE":
+      return (
+        <>
+          <rect width="40" height="72" fill="#dc2626" />
+          <rect x="40" width="40" height="72" fill="#ffffff" />
+          <rect x="80" width="40" height="72" fill="#dc2626" />
+        </>
+      );
+    case "UY":
+      return (
+        <>
+          {[0, 16, 32, 48, 64].map((y, i) => (
+            <rect key={y} y={y} width="120" height="8" fill={i % 2 === 0 ? "#ffffff" : "#1d4ed8"} />
+          ))}
+          <rect width="40" height="40" fill="#ffffff" />
+          <circle cx="20" cy="20" r="10" fill="#f59e0b" />
+        </>
+      );
+    case "VE":
+      return (
+        <>
+          <rect width="120" height="24" fill="#facc15" />
+          <rect y="24" width="120" height="24" fill="#1d4ed8" />
+          <rect y="48" width="120" height="24" fill="#dc2626" />
+        </>
+      );
+    case "EC":
+      return (
+        <>
+          <rect width="120" height="36" fill="#facc15" />
+          <rect y="36" width="120" height="18" fill="#1d4ed8" />
+          <rect y="54" width="120" height="18" fill="#dc2626" />
+        </>
+      );
+    case "BO":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#facc15" />
+          <rect y="48" width="120" height="24" fill="#15803d" />
+        </>
+      );
+    case "PY":
+      return (
+        <>
+          <rect width="120" height="24" fill="#dc2626" />
+          <rect y="24" width="120" height="24" fill="#ffffff" />
+          <rect y="48" width="120" height="24" fill="#1d4ed8" />
+        </>
+      );
+    case "CU":
+      return (
+        <>
+          {[0, 14.4, 28.8, 43.2, 57.6].map((y, i) => (
+            <rect key={y} y={y} width="120" height="14.4" fill={i % 2 === 0 ? "#1d4ed8" : "#ffffff"} />
+          ))}
+          <polygon points="0,0 54,36 0,72" fill="#dc2626" />
+          <polygon points="18,26 21,34 29,34 22.5,39 25,47 18,42 11,47 13.5,39 7,34 15,34" fill="#ffffff" />
+        </>
+      );
+    case "PA":
+      return (
+        <>
+          <rect width="60" height="36" fill="#ffffff" />
+          <rect x="60" width="60" height="36" fill="#dc2626" />
+          <rect y="36" width="60" height="36" fill="#1d4ed8" />
+          <rect x="60" y="36" width="60" height="36" fill="#ffffff" />
+        </>
+      );
+    case "CR":
+      return (
+        <>
+          <rect width="120" height="12" fill="#1d4ed8" />
+          <rect y="12" width="120" height="12" fill="#ffffff" />
+          <rect y="24" width="120" height="24" fill="#dc2626" />
+          <rect y="48" width="120" height="12" fill="#ffffff" />
+          <rect y="60" width="120" height="12" fill="#1d4ed8" />
+        </>
       );
     case "EG":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="24" width="120" height="24" fill="#ffffff" />
           <rect y="48" width="120" height="24" fill="#0f172a" />
-          <circle cx="60" cy="36" r="7" fill="#eab308" />
-        </svg>
+        </>
       );
     case "ZA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="48" width="120" height="24" fill="#1d4ed8" />
           <rect y="24" width="120" height="24" fill="#15803d" />
           <polygon points="0,0 52,36 0,72" fill="#0f172a" />
           <polyline points="0,8 42,36 0,64" fill="none" stroke="#facc15" strokeWidth="6" />
-        </svg>
+        </>
       );
     case "NG":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="40" height="72" fill="#15803d" />
           <rect x="40" width="40" height="72" fill="#ffffff" />
           <rect x="80" width="40" height="72" fill="#15803d" />
-        </svg>
+        </>
       );
     case "MA":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#dc2626" />
           <polygon points="60,18 72,50 44,30 76,30 48,50" fill="none" stroke="#15803d" strokeWidth="3" />
-        </svg>
+        </>
       );
     case "KE":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="20" fill="#0f172a" />
           <rect y="20" width="120" height="5" fill="#ffffff" />
           <rect y="25" width="120" height="22" fill="#dc2626" />
           <rect y="47" width="120" height="5" fill="#ffffff" />
           <rect y="52" width="120" height="20" fill="#15803d" />
-          <ellipse cx="60" cy="36" rx="10" ry="18" fill="#0f172a" stroke="#ffffff" strokeWidth="2" />
-        </svg>
+        </>
       );
     case "ET":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#16a34a" />
           <rect y="24" width="120" height="24" fill="#facc15" />
           <rect y="48" width="120" height="24" fill="#dc2626" />
-          <circle cx="60" cy="36" r="13" fill="#1d4ed8" />
-          <circle cx="60" cy="36" r="6" fill="none" stroke="#facc15" strokeWidth="2" />
-        </svg>
+        </>
       );
     case "GH":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="24" fill="#dc2626" />
           <rect y="24" width="120" height="24" fill="#facc15" />
           <rect y="48" width="120" height="24" fill="#15803d" />
           <polygon points="60,24 63,33 72,33 65,38 67,47 60,42 53,47 55,38 48,33 57,33" fill="#0f172a" />
-        </svg>
+        </>
+      );
+    case "TN":
+      return (
+        <>
+          <rect width="120" height="72" fill="#dc2626" />
+          <circle cx="60" cy="36" r="18" fill="#ffffff" />
+          <circle cx="58" cy="36" r="11" fill="#dc2626" />
+          <circle cx="61" cy="36" r="9" fill="#ffffff" />
+        </>
+      );
+    case "DZ":
+      return (
+        <>
+          <rect width="60" height="72" fill="#15803d" />
+          <rect x="60" width="60" height="72" fill="#ffffff" />
+          <circle cx="60" cy="36" r="14" fill="#dc2626" />
+          <circle cx="63" cy="36" r="11" fill="#ffffff" />
+          <polygon points="68,36 62,38 64,32 64,40 62,34" fill="#dc2626" />
+        </>
+      );
+    case "SN":
+      return (
+        <>
+          <rect width="40" height="72" fill="#15803d" />
+          <rect x="40" width="40" height="72" fill="#facc15" />
+          <rect x="80" width="40" height="72" fill="#dc2626" />
+          <polygon points="60,26 62.5,33 70,33 64,37.5 66,45 60,40.5 54,45 56,37.5 50,33 57.5,33" fill="#15803d" />
+        </>
+      );
+    case "TZ":
+      return (
+        <>
+          <polygon points="0,0 120,0 0,72" fill="#16a34a" />
+          <polygon points="120,0 120,72 0,72" fill="#0284c7" />
+          <line x1="0" y1="72" x2="120" y2="0" stroke="#facc15" strokeWidth="14" />
+          <line x1="0" y1="72" x2="120" y2="0" stroke="#0f172a" strokeWidth="8" />
+        </>
+      );
+    case "CM":
+      return (
+        <>
+          <rect width="40" height="72" fill="#15803d" />
+          <rect x="40" width="40" height="72" fill="#dc2626" />
+          <rect x="80" width="40" height="72" fill="#facc15" />
+          <polygon points="60,25 62.5,32 70,32 64,36.5 66,44 60,39.5 54,44 56,36.5 50,32 57.5,32" fill="#facc15" />
+        </>
       );
     case "AU":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#1e3a8a" />
           <rect width="54" height="34" fill="#1e3a8a" />
           <line x1="0" y1="0" x2="54" y2="34" stroke="#ffffff" strokeWidth="5" />
@@ -831,11 +1118,11 @@ function CountryFlagSvg({ code }: { code: string }) {
           <circle cx="86" cy="20" r="4" fill="#ffffff" />
           <circle cx="96" cy="36" r="4" fill="#ffffff" />
           <circle cx="84" cy="52" r="4" fill="#ffffff" />
-        </svg>
+        </>
       );
     case "NZ":
       return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
+        <>
           <rect width="120" height="72" fill="#172554" />
           <line x1="0" y1="0" x2="54" y2="34" stroke="#ffffff" strokeWidth="5" />
           <line x1="54" y1="0" x2="0" y2="34" stroke="#ffffff" strokeWidth="5" />
@@ -844,26 +1131,21 @@ function CountryFlagSvg({ code }: { code: string }) {
           <circle cx="88" cy="18" r="4" fill="#dc2626" stroke="#ffffff" strokeWidth="1.5" />
           <circle cx="98" cy="34" r="4" fill="#dc2626" stroke="#ffffff" strokeWidth="1.5" />
           <circle cx="86" cy="50" r="4" fill="#dc2626" stroke="#ffffff" strokeWidth="1.5" />
-        </svg>
+        </>
       );
-    default: {
-      const st = FLAG_STYLES[code] ?? {
-        top: "#0284c7",
-        mid: "#facc15",
-        bot: "#16a34a",
-        accent: "#ffffff",
-      };
-      return (
-        <svg viewBox="0 0 120 72" className="w-full h-full rounded-lg border border-slate-300">
-          <rect width="120" height="24" fill={st.top} />
-          <rect y="24" width="120" height="24" fill={st.mid} />
-          <rect y="48" width="120" height="24" fill={st.bot} />
-          <polygon points="0,0 40,36 0,72" fill={st.accent} />
-          <circle cx="76" cy="36" r="10" fill={st.accent} opacity="0.9" />
-        </svg>
-      );
-    }
+    default:
+      return <rect width="120" height="72" fill="#ffffff" />;
   }
+}
+
+function CountryFlagSvg({ code }: { code: string }) {
+  return (
+    <div className="w-36 sm:w-44 aspect-[5/3] mx-auto rounded-lg border border-slate-300 bg-white overflow-hidden shrink-0">
+      <svg viewBox="0 0 120 72" className="w-full h-full block">
+        {renderFlagBody(code)}
+      </svg>
+    </div>
+  );
 }
 
 export default function FlagFindGamePage() {
@@ -1194,7 +1476,7 @@ export default function FlagFindGamePage() {
             </span>
             {playMode === "two_teams" && (
               <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-950">
-                🏁 2-команда: {team2Score} упай ({team2Progress}%)
+                🏁 2-команда: {team2Score} упай (${team2Progress}%)
               </span>
             )}
           </div>
@@ -1270,7 +1552,7 @@ export default function FlagFindGamePage() {
                       </span>
                       <span>#{idx + 1}</span>
                     </div>
-                    <div className="w-full h-24 sm:h-28">
+                    <div className="w-full flex items-center justify-center py-0.5">
                       <CountryFlagSvg code={item.code} />
                     </div>
                   </button>
@@ -1317,7 +1599,7 @@ export default function FlagFindGamePage() {
                           </span>
                           <span>{isCorrectOption ? "✅ Туура" : `Желек #${idx + 1}`}</span>
                         </div>
-                        <div className="w-full h-20 sm:h-24">
+                        <div className="w-full flex items-center justify-center py-0.5">
                           <CountryFlagSvg code={item.code} />
                         </div>
                       </button>
@@ -1364,7 +1646,7 @@ export default function FlagFindGamePage() {
                           </span>
                           <span>{isCorrectOption ? "✅ Туура" : `Желек #${idx + 1}`}</span>
                         </div>
-                        <div className="w-full h-20 sm:h-24">
+                        <div className="w-full flex items-center justify-center py-0.5">
                           <CountryFlagSvg code={item.code} />
                         </div>
                       </button>
