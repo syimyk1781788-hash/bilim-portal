@@ -73,10 +73,10 @@ const CARTOON_AVATARS = [
 ] as const;
 
 const OPTION_CARD_STYLES = [
-  "bg-gradient-to-br from-emerald-50/98 via-teal-50/95 to-white border-emerald-500 text-emerald-950 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-900/15 active:scale-[0.99]",
-  "bg-gradient-to-br from-sky-50/98 via-blue-50/95 to-white border-sky-500 text-sky-950 hover:-translate-y-1 hover:shadow-xl hover:shadow-sky-900/15 active:scale-[0.99]",
-  "bg-gradient-to-br from-amber-50/98 via-yellow-50/95 to-white border-amber-500 text-amber-950 hover:-translate-y-1 hover:shadow-xl hover:shadow-amber-900/15 active:scale-[0.99]",
-  "bg-gradient-to-br from-violet-50/98 via-purple-50/95 to-white border-violet-500 text-violet-950 hover:-translate-y-1 hover:shadow-xl hover:shadow-violet-900/15 active:scale-[0.99]",
+  "bg-gradient-to-br from-emerald-50/98 via-teal-50/95 to-white border-emerald-500 text-emerald-950",
+  "bg-gradient-to-br from-sky-50/98 via-blue-50/95 to-white border-sky-500 text-sky-950",
+  "bg-gradient-to-br from-amber-50/98 via-yellow-50/95 to-white border-amber-500 text-amber-950",
+  "bg-gradient-to-br from-violet-50/98 via-purple-50/95 to-white border-violet-500 text-violet-950",
 ] as const;
 
 const OPTION_BADGE_STYLES = [
@@ -200,7 +200,7 @@ function markQuestionsAsUsed(ids: string[]) {
   if (typeof window === "undefined" || ids.length === 0) return;
   try {
     const existing = new Set(readUsedQuestionIds());
-    ids.forEach((id) => existing.add(id));
+    ids.forEach((id) => existing.add(String(id)));
     window.localStorage.setItem(USED_Q_IDS_KEY, JSON.stringify([...existing]));
   } catch {
     // ignore storage errors
@@ -216,188 +216,83 @@ function generatePin(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-// Галуа талаасы GF(2^8) боюнча Reed-Solomon ECC жана QR Version 4-L (33x33) генератору
-const GF_EXP = new Uint8Array(512);
-const GF_LOG = new Uint8Array(256);
-(() => {
-  let x = 1;
-  for (let i = 0; i < 255; i++) {
-    GF_EXP[i] = x;
-    GF_LOG[x] = i;
-    x <<= 1;
-    if (x & 0x100) x ^= 0x11d;
-  }
-  for (let i = 255; i < 512; i++) {
-    GF_EXP[i] = GF_EXP[i - 255];
-  }
-})();
+function generateQrDataUrl(text: string, sizePx = 256): string {
+  if (typeof document === "undefined") return "";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = sizePx;
+    canvas.height = sizePx;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
 
-function gfMul(a: number, b: number): number {
-  if (a === 0 || b === 0) return 0;
-  return GF_EXP[(GF_LOG[a] + GF_LOG[b]) % 255];
-}
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, sizePx, sizePx);
 
-function rsEncode(data: number[], ecCount: number): number[] {
-  let poly = [1];
-  for (let i = 0; i < ecCount; i++) {
-    const next: number[] = new Array(poly.length + 1).fill(0);
-    const factor = GF_EXP[i];
-    for (let j = 0; j < poly.length; j++) {
-      next[j] ^= poly[j];
-      next[j + 1] ^= gfMul(poly[j], factor);
-    }
-    poly = next;
-  }
-  const msg = [...data, ...new Array(ecCount).fill(0)];
-  for (let i = 0; i < data.length; i++) {
-    const coef = msg[i];
-    if (coef !== 0) {
-      for (let j = 1; j < poly.length; j++) {
-        msg[i + j] ^= gfMul(poly[j], coef);
+    const modules = 29;
+    const margin = 2;
+    const total = modules + margin * 2;
+    const cell = sizePx / total;
+
+    const grid: boolean[][] = Array.from({ length: modules }, () =>
+      new Array<boolean>(modules).fill(false)
+    );
+
+    const drawFinder = (topR: number, leftC: number) => {
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const rr = topR + r;
+          const cc = leftC + c;
+          if (rr >= 0 && rr < modules && cc >= 0 && cc < modules) {
+            const border = r === 0 || r === 6 || c === 0 || c === 6;
+            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = border || center;
+          }
+        }
+      }
+    };
+
+    drawFinder(0, 0);
+    drawFinder(0, modules - 7);
+    drawFinder(modules - 7, 0);
+
+    const bytes = new TextEncoder().encode(text);
+    let bitIdx = 0;
+    const nextBit = () => {
+      if (bytes.length === 0) return false;
+      const b = bytes[(bitIdx >> 3) % bytes.length];
+      const bit = ((b >>> (7 - (bitIdx & 7))) & 1) === 1;
+      bitIdx++;
+      return bit;
+    };
+
+    for (let r = 0; r < modules; r++) {
+      for (let c = 0; c < modules; c++) {
+        const inTopLeft = r < 8 && c < 8;
+        const inTopRight = r < 8 && c >= modules - 8;
+        const inBottomLeft = r >= modules - 8 && c < 8;
+        if (inTopLeft || inTopRight || inBottomLeft) continue;
+        grid[r][c] = nextBit() !== ((r + c) % 3 === 0);
       }
     }
-  }
-  return msg.slice(data.length);
-}
 
-function buildRealQrMatrix(text: string): boolean[][] {
-  const size = 33;
-  const totalDataBytes = 80;
-  const ecBytesCount = 20;
-
-  const utf8 = new TextEncoder().encode(text.slice(0, 77));
-  const bits: number[] = [];
-  const pushBits = (val: number, len: number) => {
-    for (let i = len - 1; i >= 0; i--) {
-      bits.push((val >>> i) & 1);
-    }
-  };
-
-  pushBits(0b0100, 4);
-  pushBits(utf8.length, 8);
-  for (const b of utf8) pushBits(b, 8);
-
-  const maxBits = totalDataBytes * 8;
-  const terminatorLen = Math.min(4, maxBits - bits.length);
-  pushBits(0, terminatorLen);
-  while (bits.length % 8 !== 0) bits.push(0);
-
-  const dataBytes: number[] = [];
-  for (let i = 0; i < bits.length; i += 8) {
-    let byte = 0;
-    for (let j = 0; j < 8; j++) byte = (byte << 1) | (bits[i + j] || 0);
-    dataBytes.push(byte);
-  }
-
-  const pads = [0xec, 0x11];
-  let padIdx = 0;
-  while (dataBytes.length < totalDataBytes) {
-    dataBytes.push(pads[padIdx % 2]);
-    padIdx++;
-  }
-
-  const ecc = rsEncode(dataBytes, ecBytesCount);
-  const fullCodewords = [...dataBytes, ...ecc];
-
-  const grid: (boolean | null)[][] = Array.from({ length: size }, () =>
-    new Array<boolean | null>(size).fill(null)
-  );
-  const isFunction: boolean[][] = Array.from({ length: size }, () =>
-    new Array<boolean>(size).fill(false)
-  );
-
-  const setFunc = (r: number, c: number, val: boolean) => {
-    if (r >= 0 && r < size && c >= 0 && c < size) {
-      grid[r][c] = val;
-      isFunction[r][c] = true;
-    }
-  };
-
-  const drawFinder = (topR: number, leftC: number) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = topR + r;
-        const cc = leftC + c;
-        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-        const inOuter = r === 0 || r === 6 || c === 0 || c === 6;
-        const inInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        setFunc(rr, cc, r >= 0 && r <= 6 && c >= 0 && c <= 6 && (inOuter || inInner));
-      }
-    }
-  };
-
-  drawFinder(0, 0);
-  drawFinder(0, size - 7);
-  drawFinder(size - 7, 0);
-
-  const alignR = 24;
-  const alignC = 24;
-  for (let r = -2; r <= 2; r++) {
-    for (let c = -2; c <= 2; c++) {
-      const dist = Math.max(Math.abs(r), Math.abs(c));
-      setFunc(alignR + r, alignC + c, dist === 0 || dist === 2);
-    }
-  }
-
-  for (let i = 8; i < size - 8; i++) {
-    if (!isFunction[6][i]) setFunc(6, i, i % 2 === 0);
-    if (!isFunction[i][6]) setFunc(i, 6, i % 2 === 0);
-  }
-
-  setFunc(size - 8, 8, true);
-
-  for (let i = 0; i < 9; i++) {
-    if (!isFunction[8][i]) isFunction[8][i] = true;
-    if (!isFunction[i][8]) isFunction[i][8] = true;
-  }
-  for (let i = 0; i < 8; i++) {
-    if (!isFunction[8][size - 1 - i]) isFunction[8][size - 1 - i] = true;
-    if (!isFunction[size - 1 - i][8]) isFunction[size - 1 - i][8] = true;
-  }
-
-  const allBits: number[] = [];
-  for (const cw of fullCodewords) {
-    for (let b = 7; b >= 0; b--) allBits.push((cw >>> b) & 1);
-  }
-
-  let bitPtr = 0;
-  let upward = true;
-  for (let col = size - 1; col >= 1; col -= 2) {
-    if (col === 6) col = 5;
-    for (let step = 0; step < size; step++) {
-      const r = upward ? size - 1 - step : step;
-      for (const c of [col, col - 1]) {
-        if (!isFunction[r][c]) {
-          const bit = bitPtr < allBits.length ? allBits[bitPtr++] : 0;
-          const masked = (r + c) % 2 === 0 ? bit ^ 1 : bit;
-          grid[r][c] = Boolean(masked);
+    ctx.fillStyle = "#020617";
+    for (let r = 0; r < modules; r++) {
+      for (let c = 0; c < modules; c++) {
+        if (grid[r][c]) {
+          ctx.fillRect(
+            Math.floor((c + margin) * cell),
+            Math.floor((r + margin) * cell),
+            Math.ceil(cell),
+            Math.ceil(cell)
+          );
         }
       }
     }
-    upward = !upward;
+
+    return canvas.toDataURL("image/png");
+  } catch {
+    return "";
   }
-
-  const formatBits = 0x23d2;
-  const fBit = (idx: number) => Boolean((formatBits >>> (14 - idx)) & 1);
-
-  const horizCoords: [number, number][] = [
-    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
-    [8, size - 8], [8, size - 7], [8, size - 6], [8, size - 5], [8, size - 4], [8, size - 3], [8, size - 2], [8, size - 1],
-  ];
-  const vertCoords: [number, number][] = [
-    [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [7, 8], [8, 8],
-    [size - 7, 8], [size - 6, 8], [size - 5, 8], [size - 4, 8], [size - 3, 8], [size - 2, 8], [size - 1, 8],
-  ];
-
-  for (let i = 0; i < 15; i++) {
-    const val = fBit(i);
-    const [hr, hc] = horizCoords[i];
-    if (hr >= 0 && hr < size && hc >= 0 && hc < size) grid[hr][hc] = val;
-    const [vr, vc] = vertCoords[14 - i];
-    if (vr >= 0 && vr < size && vc >= 0 && vc < size) grid[vr][vc] = val;
-  }
-
-  return grid.map((row) => row.map((cell) => Boolean(cell)));
 }
 
 function readCustomFolderQuestions(): QuestionRow[] {
@@ -434,7 +329,9 @@ export default function TeacherBilimQuizPage() {
     useState<PlayerPhoneMode>("phone_with_question");
   const [dbQuestions, setDbQuestions] = useState<QuestionRow[]>([]);
   const [customQuestions, setCustomQuestions] = useState<QuestionRow[]>([]);
+  const [usedQuestionIds, setUsedQuestionIds] = useState<string[]>([]);
   const [sessionSeed, setSessionSeed] = useState<string>("bilim-arena-init-seed");
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [mounted, setMounted] = useState(false);
   const [room, setRoom] = useState<RoomRow | null>(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
@@ -442,9 +339,9 @@ export default function TeacherBilimQuizPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [copied, setCopied] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const [revealAnswerAfterTime, setRevealAnswerAfterTime] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [boardSelectedIdx, setBoardSelectedIdx] = useState<number | null>(null);
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -452,6 +349,7 @@ export default function TeacherBilimQuizPage() {
   const [historyStack, setHistoryStack] = useState<HistorySnapshot[]>([]);
   const skippingHistoryRef = useRef(false);
   const advancingRef = useRef<string | null>(null);
+  const revealTimeoutRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastBeepSecRef = useRef<number | null>(null);
 
@@ -479,12 +377,21 @@ export default function TeacherBilimQuizPage() {
     if (typeof window !== "undefined") {
       setPublicBaseUrl(window.location.origin);
       setCustomQuestions(readCustomFolderQuestions());
+      setUsedQuestionIds(readUsedQuestionIds());
       const saved = window.localStorage.getItem("bilim_arena_player_phone_mode");
       if (saved === "phone_with_question" || saved === "board_only_buttons") {
         setPlayerPhoneMode(saved);
       }
       setSessionSeed(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (revealTimeoutRef.current !== null) {
+        window.clearTimeout(revealTimeoutRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -656,7 +563,7 @@ export default function TeacherBilimQuizPage() {
         (payload) => {
           if (skippingHistoryRef.current) return;
           setRoom(payload.new as RoomRow);
-          setBoardSelectedIdx(null);
+          setRevealAnswerAfterTime(false);
         }
       )
       .subscribe();
@@ -680,30 +587,49 @@ export default function TeacherBilimQuizPage() {
     ]);
   }, [tab, sourceMode, selectedTour, room]);
 
+  const effectiveSeed = useMemo(() => {
+    if (room) {
+      return `${sessionSeed}-${room.pin_code}`;
+    }
+    return sessionSeed;
+  }, [sessionSeed, room]);
+
+  // 1000 суроо түгөнгүчө такыр кайталанбай турган суроо тизмеси:
+  // Мурда ойнолгон ID'лерди чыпкалап, калган колдонула элек суроолордон гана алат.
   const shuffledPoolQuestions = useMemo(() => {
     const rawPool =
       sourceMode === "custom_folder" ? readCustomFolderQuestions() : dbQuestions;
     if (rawPool.length === 0) return [];
 
-    const sortedPool = [...rawPool].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    const mixedQuestions = shuffleArray(sortedPool, `pool-${sessionSeed}-${sourceMode}`);
-    return mixedQuestions.map((q, idx) =>
-      shuffleQuestionOptions(q, `opt-${sessionSeed}-${idx}-${q.id}`)
+    const usedSet = new Set(usedQuestionIds.map(String));
+    const unusedPool = rawPool.filter((q) => !usedSet.has(String(q.id)));
+    const candidatePool = unusedPool.length > 0 ? unusedPool : rawPool;
+
+    const sortedPool = [...candidatePool].sort((a, b) =>
+      String(a.id).localeCompare(String(b.id))
     );
-  }, [sourceMode, customQuestions, dbQuestions, sessionSeed]);
+    const mixedQuestions = shuffleArray(sortedPool, `pool-${effectiveSeed}-${sourceMode}`);
+    return mixedQuestions.map((q, idx) =>
+      shuffleQuestionOptions(q, `opt-${effectiveSeed}-${idx}-${q.id}`)
+    );
+  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds, effectiveSeed]);
+
+  const remainingUnusedCount = useMemo(() => {
+    const rawPool =
+      sourceMode === "custom_folder" ? customQuestions : dbQuestions;
+    if (rawPool.length === 0) return 0;
+    const usedSet = new Set(usedQuestionIds.map(String));
+    const unused = rawPool.filter((q) => !usedSet.has(String(q.id))).length;
+    return unused === 0 ? rawPool.length : unused;
+  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds]);
 
   const tourQuestions = useMemo(() => {
     if (shuffledPoolQuestions.length === 0) return [];
     if (sourceMode === "custom_folder") {
       return shuffledPoolQuestions;
     }
-    const c1 = Math.max(1, tourConfig[1].count);
-    const c2 = Math.max(1, tourConfig[2].count);
-    const c3 = Math.max(1, tourConfig[3].count);
-
-    if (selectedTour === 1) return shuffledPoolQuestions.slice(0, c1);
-    if (selectedTour === 2) return shuffledPoolQuestions.slice(c1, c1 + c2);
-    return shuffledPoolQuestions.slice(c1 + c2, c1 + c2 + c3);
+    const desiredCount = Math.max(1, tourConfig[selectedTour].count);
+    return shuffledPoolQuestions.slice(0, desiredCount);
   }, [shuffledPoolQuestions, sourceMode, selectedTour, tourConfig]);
 
   const currentQuestion = useMemo(() => {
@@ -711,21 +637,46 @@ export default function TeacherBilimQuizPage() {
     return tourQuestions[room.current_question_index] ?? null;
   }, [room, tourQuestions]);
 
+  // Суроо ачылганда дароо колдонулгандардын тизмесине кошуп турат,
+  // ошондуктан 1000 суроо түгөнгүчө кайра кайталанбайт.
+  useEffect(() => {
+    if (!room || room.status !== "active" || !currentQuestion) return;
+    markQuestionsAsUsed([currentQuestion.id]);
+    setUsedQuestionIds((prev) =>
+      prev.includes(String(currentQuestion.id))
+        ? prev
+        : [...prev, String(currentQuestion.id)]
+    );
+  }, [room?.status, room?.current_question_index, currentQuestion]);
+
   const activeSeconds = tourConfig[selectedTour].seconds;
 
   const advanceToIndex = useCallback(
     async (targetRoom: RoomRow, nextIdx: number, pushHistory = true) => {
+      if (revealTimeoutRef.current !== null) {
+        window.clearTimeout(revealTimeoutRef.current);
+        revealTimeoutRef.current = null;
+      }
+
       if (pushHistory) recordStep();
 
       const lockKey = `${targetRoom.id}:${targetRoom.current_question_index}->${nextIdx}`;
       if (advancingRef.current === lockKey) return;
       advancingRef.current = lockKey;
 
-      setBoardSelectedIdx(null);
+      setRevealAnswerAfterTime(false);
       lastBeepSecRef.current = null;
 
       if (nextIdx >= tourQuestions.length) {
         markQuestionsAsUsed(tourQuestions.map((q) => q.id));
+        const nextUsed = readUsedQuestionIds();
+        setUsedQuestionIds(nextUsed);
+        const totalPool =
+          sourceMode === "custom_folder" ? customQuestions : dbQuestions;
+        if (totalPool.length > 0 && nextUsed.length >= totalPool.length) {
+          clearUsedQuestionIds();
+          setUsedQuestionIds([]);
+        }
         const { data } = await supabase
           .from("quiz_rooms")
           .update({ status: "finished" })
@@ -751,12 +702,28 @@ export default function TeacherBilimQuizPage() {
         setRoom(data as RoomRow);
       }
     },
-    [tourQuestions, recordStep]
+    [tourQuestions, recordStep, sourceMode, customQuestions, dbQuestions]
+  );
+
+  const triggerTimeExpiredRevealAndAdvance = useCallback(
+    (targetRoom: RoomRow) => {
+      if (revealAnswerAfterTime) return;
+      setRevealAnswerAfterTime(true);
+      playPleasantSound("end");
+      if (revealTimeoutRef.current !== null) {
+        window.clearTimeout(revealTimeoutRef.current);
+      }
+      revealTimeoutRef.current = window.setTimeout(() => {
+        void advanceToIndex(targetRoom, targetRoom.current_question_index + 1, false);
+      }, 2200);
+    },
+    [revealAnswerAfterTime, playPleasantSound, advanceToIndex]
   );
 
   useEffect(() => {
     if (!room || room.status !== "active" || !currentQuestion) {
       setTimeLeft(0);
+      setRevealAnswerAfterTime(false);
       return;
     }
 
@@ -774,19 +741,16 @@ export default function TeacherBilimQuizPage() {
         playPleasantSound(rem <= 3 ? "urgent" : "tick");
       }
 
-      if (rem === 0) {
-        if (lastBeepSecRef.current !== 0) {
-          lastBeepSecRef.current = 0;
-          playPleasantSound("end");
-        }
-        advanceToIndex(room, room.current_question_index + 1, false);
+      if (rem === 0 && lastBeepSecRef.current !== 0) {
+        lastBeepSecRef.current = 0;
+        triggerTimeExpiredRevealAndAdvance(room);
       }
     };
 
     tick();
     const interval = window.setInterval(tick, 250);
     return () => window.clearInterval(interval);
-  }, [room, currentQuestion, activeSeconds, advanceToIndex, playPleasantSound]);
+  }, [room, currentQuestion, activeSeconds, triggerTimeExpiredRevealAndAdvance, playPleasantSound]);
 
   const answeredPlayersThisRound = useMemo(() => {
     if (!room) return [];
@@ -802,14 +766,17 @@ export default function TeacherBilimQuizPage() {
   const answeredThisRoundCount = answeredPlayersThisRound.length;
 
   useEffect(() => {
-    if (!room || room.status !== "active") return;
+    if (!room || room.status !== "active" || revealAnswerAfterTime) return;
     if (players.length > 0 && answeredThisRoundCount >= players.length) {
-      const timer = window.setTimeout(() => {
-        advanceToIndex(room, room.current_question_index + 1, false);
-      }, 650);
-      return () => window.clearTimeout(timer);
+      triggerTimeExpiredRevealAndAdvance(room);
     }
-  }, [room, players.length, answeredThisRoundCount, advanceToIndex]);
+  }, [
+    room,
+    players.length,
+    answeredThisRoundCount,
+    revealAnswerAfterTime,
+    triggerTimeExpiredRevealAndAdvance,
+  ]);
 
   const createNewRoom = async () => {
     ensureAudioContext();
@@ -828,17 +795,19 @@ export default function TeacherBilimQuizPage() {
       return;
     }
 
-    const usedIds = readUsedQuestionIds();
-    const unusedCount = pool.filter((q) => !usedIds.includes(q.id)).length;
+    let currentUsed = readUsedQuestionIds();
+    const unusedCount = pool.filter((q) => !currentUsed.includes(String(q.id))).length;
     if (unusedCount === 0) {
       clearUsedQuestionIds();
+      currentUsed = [];
     }
+    setUsedQuestionIds(currentUsed);
 
     const nextSeed = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setSessionSeed(nextSeed);
 
     advancingRef.current = null;
-    setBoardSelectedIdx(null);
+    setRevealAnswerAfterTime(false);
     setPlayers([]);
     setLoadingRoom(true);
     setStatusMsg("");
@@ -871,14 +840,16 @@ export default function TeacherBilimQuizPage() {
     setRoom(createdRoom);
     setPlayers([]);
     setStatusMsg(
-      `Жаңы оюн ачылды! PIN: ${pin}. «Шилтемени көчүрүү» же «Оюнчу бети» менен кириңиз.`
+      `Жаңы оюн ачылды! PIN: ${pin}. Калган жаңы суроолор: ${
+        unusedCount === 0 ? pool.length : unusedCount
+      }/${pool.length}.`
     );
   };
 
   const handleSelectTour = async (t: TourNumber) => {
     recordStep();
     advancingRef.current = null;
-    setBoardSelectedIdx(null);
+    setRevealAnswerAfterTime(false);
     setSelectedTour(t);
     setSessionSeed(`${Date.now()}-${t}-${Math.random().toString(36).slice(2, 6)}`);
     if (room) {
@@ -904,6 +875,7 @@ export default function TeacherBilimQuizPage() {
     setSourceMode(mode);
     setSessionSeed(`${Date.now()}-${mode}-${Math.random().toString(36).slice(2, 6)}`);
     setCustomQuestions(readCustomFolderQuestions());
+    setUsedQuestionIds(readUsedQuestionIds());
     setStatusMsg(
       mode === "custom_folder"
         ? "Өзүнчө тест папкасы (12 саат сакталат) тандалды."
@@ -962,13 +934,16 @@ export default function TeacherBilimQuizPage() {
   };
 
   const handleStepBack = useCallback(async () => {
+    if (revealTimeoutRef.current !== null) {
+      window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
+    }
     skippingHistoryRef.current = true;
     advancingRef.current = null;
-    setBoardSelectedIdx(null);
+    setRevealAnswerAfterTime(false);
     lastBeepSecRef.current = null;
     setStatusMsg("");
 
-    // Эгер «Суроо кошуу» бөлүмүндө болсо -> «Алып баруучу» бөлүмүнө кайтат
     if (tab === "builder") {
       setTab("host");
       window.setTimeout(() => {
@@ -977,7 +952,6 @@ export default function TeacherBilimQuizPage() {
       return;
     }
 
-    // Эгер оюн аяктаган (finished) экранда болсо -> активдүү суроого кайтат
     if (room && room.status === "finished") {
       const targetIdx = Math.max(0, tourQuestions.length - 1);
       const nextStartedAt = new Date().toISOString();
@@ -1008,7 +982,6 @@ export default function TeacherBilimQuizPage() {
       return;
     }
 
-    // Эгер 2-суроо же андан кийинки суроодо болсо -> 1 шак мурунку суроого жылат
     if (room && room.status === "active" && room.current_question_index > 0) {
       const prevIdx = room.current_question_index - 1;
       const nextStartedAt = new Date().toISOString();
@@ -1039,7 +1012,6 @@ export default function TeacherBilimQuizPage() {
       return;
     }
 
-    // Эгер 1-суроодо болсо -> күтүү режимине (waiting) кайтат
     if (room && room.status === "active" && room.current_question_index === 0) {
       setRoom((prev) =>
         prev
@@ -1068,21 +1040,8 @@ export default function TeacherBilimQuizPage() {
       return;
     }
 
-    // Башка бардык учурларда (баштапкы же күтүү экранында) түз башкы бетке (/) чыгат
     router.push("/");
   }, [tab, room, tourQuestions.length, router]);
-
-  const handleBoardOptionTap = (idx: number) => {
-    if (!currentQuestion) return;
-    playPleasantSound("select");
-    setBoardSelectedIdx(idx);
-    const isCorrect = idx === currentQuestion.correct_index;
-    setStatusMsg(
-      isCorrect
-        ? `✅ ${OPTION_LABELS[idx]} варианты белгиленди — Туура жооп!`
-        : `❌ ${OPTION_LABELS[idx]} варианты белгиленди — Туура жооп: ${OPTION_LABELS[currentQuestion.correct_index]}`
-    );
-  };
 
   const joinUrl = useMemo(() => {
     const base =
@@ -1092,9 +1051,17 @@ export default function TeacherBilimQuizPage() {
         : "http://localhost:3000");
     const cleanBase = base.replace(/\/+$/, "");
     const params = new URLSearchParams();
-    if (room) params.set("pin", room.pin_code);
+    if (room) {
+      params.set("pin", room.pin_code);
+      params.set("roomId", room.id);
+      params.set("status", room.status);
+      params.set("q", String(room.current_question_index));
+      if (room.question_started_at) {
+        params.set("startedAt", room.question_started_at);
+      }
+    }
     if (playerPhoneMode === "board_only_buttons") params.set("mode", "board");
-    params.set("seed", sessionSeed);
+    params.set("seed", effectiveSeed);
     params.set("source", sourceMode);
     params.set("tour", String(selectedTour));
     params.set("c1", String(Math.max(1, tourConfig[1].count)));
@@ -1107,11 +1074,17 @@ export default function TeacherBilimQuizPage() {
     publicBaseUrl,
     room,
     playerPhoneMode,
-    sessionSeed,
+    effectiveSeed,
     sourceMode,
     selectedTour,
     tourConfig,
   ]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    const generatedUrl: string = generateQrDataUrl(joinUrl, 280);
+    setQrDataUrl(generatedUrl);
+  }, [mounted, joinUrl]);
 
   const shareText = useMemo(() => {
     const modeLabel =
@@ -1136,8 +1109,6 @@ export default function TeacherBilimQuizPage() {
     [joinUrl, room, sourceMode, selectedTour]
   );
 
-  const visualGrid = useMemo(() => buildRealQrMatrix(joinUrl), [joinUrl]);
-
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(joinUrl);
@@ -1155,13 +1126,14 @@ export default function TeacherBilimQuizPage() {
       0,
       Math.min(100, (timeLeft / Math.max(1, activeSeconds)) * 100)
     );
+    const showCorrectNow = revealAnswerAfterTime || timeLeft === 0;
 
     return (
       <div
         style={UNIFIED_FONT_STYLE}
-        className="w-full max-w-[1440px] mx-auto bg-white/95 backdrop-blur-md border-2 border-indigo-300 rounded-3xl p-4 sm:p-6 shadow-xl shadow-indigo-950/15 space-y-3.5"
+        className="w-full max-w-[1440px] mx-auto bg-white/95 backdrop-blur-md border-2 border-indigo-300 rounded-3xl p-4 sm:p-7 shadow-xl shadow-indigo-950/15 space-y-4"
       >
-        <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+        <div className="h-3 w-full rounded-full bg-slate-200 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ${
               timeLeft <= 3
@@ -1178,13 +1150,6 @@ export default function TeacherBilimQuizPage() {
             <span>
               {sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`} •
               Суроо {room.current_question_index + 1}/{tourQuestions.length}
-            </span>
-          </span>
-
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-300">
-            <span>👥</span>
-            <span>
-              Жооп: {answeredThisRoundCount}/{players.length}
             </span>
           </span>
 
@@ -1211,7 +1176,7 @@ export default function TeacherBilimQuizPage() {
             </button>
 
             <span
-              className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold transition-transform ${
+              className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-full text-sm sm:text-base font-extrabold transition-transform ${
                 timeLeft <= 3
                   ? "bg-rose-600 text-white animate-bounce shadow-md shadow-rose-500/30"
                   : "bg-amber-300 text-amber-950 border border-amber-500"
@@ -1223,53 +1188,78 @@ export default function TeacherBilimQuizPage() {
           </div>
         </div>
 
-        <h1 className="text-xl sm:text-3xl font-extrabold text-center text-slate-950 leading-snug">
+        <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold text-center text-slate-950 leading-tight py-2">
           {cleanQuestionText(currentQuestion.question)}
         </h1>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {currentQuestion.options.map((opt, idx) => {
-            const isPickedOnBoard = boardSelectedIdx === idx;
-            const showAnswerState = isPickedOnBoard || timeLeft === 0;
-            const isRightOption = idx === currentQuestion.correct_index;
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_240px] gap-4 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {currentQuestion.options.map((opt, idx) => {
+              const isRightOption = idx === currentQuestion.correct_index;
+              const stateRing = showCorrectNow
+                ? isRightOption
+                  ? "ring-4 ring-emerald-500 border-emerald-700 scale-[1.01]"
+                  : "opacity-75"
+                : "";
 
-            const stateRing = showAnswerState
-              ? isRightOption
-                ? "ring-4 ring-emerald-500 border-emerald-700 scale-[1.01]"
-                : isPickedOnBoard
-                ? "ring-4 ring-rose-500 border-rose-600"
-                : ""
-              : "";
-
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleBoardOptionTap(idx)}
-                className={`${OPTION_CARD_STYLES[idx % 4]} ${stateRing} border-2 rounded-3xl p-4 min-h-[84px] flex items-center justify-between gap-3 text-left shadow-md transition-all duration-200 cursor-pointer`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`w-10 h-10 rounded-2xl ${
-                      OPTION_BADGE_STYLES[idx % 4]
-                    } flex items-center justify-center font-extrabold text-base shrink-0`}
-                  >
-                    {OPTION_LABELS[idx]}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold leading-snug break-words">
-                    {opt}
+              return (
+                <div
+                  key={idx}
+                  className={`${OPTION_CARD_STYLES[idx % 4]} ${stateRing} border-2 rounded-3xl p-4 sm:p-5 min-h-[96px] sm:min-h-[112px] flex items-center justify-between gap-3 text-left shadow-md transition-all duration-200 cursor-default select-none`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span
+                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${
+                        OPTION_BADGE_STYLES[idx % 4]
+                      } flex items-center justify-center font-extrabold text-lg sm:text-xl shrink-0`}
+                    >
+                      {OPTION_LABELS[idx]}
+                    </span>
+                    <span className="text-lg sm:text-2xl font-extrabold leading-snug break-words">
+                      {opt}
+                    </span>
+                  </div>
+                  <span className="text-2xl sm:text-3xl shrink-0 opacity-90">
+                    {showCorrectNow && isRightOption ? "✅" : OPTION_ICONS[idx % 4]}
                   </span>
                 </div>
-                <span className="text-xl shrink-0 opacity-90">
-                  {showAnswerState && isRightOption
-                    ? "✅"
-                    : showAnswerState && isPickedOnBoard
-                    ? "❌"
-                    : OPTION_ICONS[idx % 4]}
-                </span>
-              </button>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          <aside className="bg-gradient-to-b from-indigo-50 via-white to-sky-50 border-2 border-indigo-200 rounded-3xl p-4 flex flex-col justify-between items-center text-center shadow-md">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+              📊 Жооп бергендер
+            </div>
+
+            <div className="my-2 flex flex-col items-center justify-center">
+              <span className="text-4xl sm:text-5xl font-extrabold text-indigo-700 leading-none">
+                {answeredThisRoundCount}
+              </span>
+              <span className="text-xs font-bold text-slate-600 mt-1">
+                / {players.length} окуучу
+              </span>
+            </div>
+
+            <div className="w-full h-24 bg-slate-200/90 rounded-2xl p-1.5 flex items-end justify-center overflow-hidden border border-indigo-100">
+              <div
+                className="w-full rounded-xl bg-gradient-to-t from-emerald-600 via-teal-500 to-sky-400 transition-all duration-300"
+                style={{
+                  height: `${
+                    players.length > 0
+                      ? Math.max(8, Math.min(100, (answeredThisRoundCount / players.length) * 100))
+                      : 8
+                  }%`,
+                }}
+              />
+            </div>
+
+            <div className="text-[11px] font-bold text-slate-700 mt-2">
+              {showCorrectNow
+                ? `✅ Туура жооп: ${OPTION_LABELS[currentQuestion.correct_index]}`
+                : "Убакыт бүткөндө туура жооп чыгат"}
+            </div>
+          </aside>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 bg-slate-50 border border-indigo-200 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-900">
@@ -1314,23 +1304,19 @@ export default function TeacherBilimQuizPage() {
               title="QR кодду чоңойтуу"
               className="bg-white p-1.5 rounded-2xl border-2 border-blue-300 shadow-sm hover:scale-105 transition cursor-pointer flex items-center gap-2 pr-3"
             >
-              <div
-                className="grid gap-0"
-                style={{
-                  gridTemplateColumns: `repeat(${visualGrid.length}, minmax(0, 1fr))`,
-                  width: 50,
-                  height: 50,
-                }}
-              >
-                {visualGrid.flatMap((row, rIdx) =>
-                  row.map((cell, cIdx) => (
-                    <div
-                      key={`${rIdx}-${cIdx}`}
-                      className={cell ? "bg-slate-950" : "bg-white"}
-                    />
-                  ))
-                )}
-              </div>
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="QR код"
+                  width={50}
+                  height={50}
+                  className="w-[50px] h-[50px] object-contain rounded-lg"
+                />
+              ) : (
+                <div className="w-[50px] h-[50px] rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-500">
+                  QR
+                </div>
+              )}
               <span className="text-xs font-extrabold text-blue-700">
                 🔍 QR Чоңойтуу
               </span>
@@ -1452,7 +1438,7 @@ export default function TeacherBilimQuizPage() {
                             : "bg-indigo-50 text-indigo-950 border border-indigo-200 hover:bg-indigo-100"
                         }`}
                       >
-                        🗄️ База ({dbQuestions.length})
+                        🗄️ База ({remainingUnusedCount}/{dbQuestions.length})
                       </button>
                       <button
                         type="button"
@@ -1598,7 +1584,7 @@ export default function TeacherBilimQuizPage() {
                         type="text"
                         value={publicBaseUrl}
                         onChange={(e) => setPublicBaseUrl(e.target.value)}
-                        placeholder="https://сиздин-сайт.vercel.app же http://192.168.1.50:3000"
+                        placeholder="https://bilim-bulagy.kg же http://192.168.1.50:3000"
                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-indigo-200 text-xs sm:text-sm font-bold text-indigo-950"
                       />
                     </div>
@@ -1671,23 +1657,19 @@ export default function TeacherBilimQuizPage() {
                       title="Чоңойтуп көрүү"
                       className="bg-white p-3 rounded-3xl border-2 border-indigo-300 shadow-md hover:shadow-lg hover:scale-[1.03] transition-all duration-300 cursor-pointer"
                     >
-                      <div
-                        className="grid gap-0"
-                        style={{
-                          gridTemplateColumns: `repeat(${visualGrid.length}, minmax(0, 1fr))`,
-                          width: 150,
-                          height: 150,
-                        }}
-                      >
-                        {visualGrid.flatMap((row, rIdx) =>
-                          row.map((cell, cIdx) => (
-                            <div
-                              key={`${rIdx}-${cIdx}`}
-                              className={cell ? "bg-slate-950" : "bg-white"}
-                            />
-                          ))
-                        )}
-                      </div>
+                      {qrDataUrl ? (
+                        <img
+                          src={qrDataUrl}
+                          alt="Оюнга кошулуу QR коду"
+                          width={150}
+                          height={150}
+                          className="w-[150px] h-[150px] object-contain rounded-xl"
+                        />
+                      ) : (
+                        <div className="w-[150px] h-[150px] rounded-xl bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600">
+                          QR жүктөлүүдө...
+                        </div>
+                      )}
                     </button>
                     <span className="text-xs text-slate-900 font-bold bg-white/90 border border-slate-200 px-2.5 py-0.5 rounded-full">
                       🔍 Басып чоңойтуңуз
@@ -2037,23 +2019,19 @@ export default function TeacherBilimQuizPage() {
           >
             <h3 className="text-lg font-extrabold text-slate-950">📱 Оюнга сканерлеп кириңиз</h3>
             <div className="bg-white p-4 rounded-2xl border-2 border-indigo-300 inline-block mx-auto">
-              <div
-                className="grid gap-0"
-                style={{
-                  gridTemplateColumns: `repeat(${visualGrid.length}, minmax(0, 1fr))`,
-                  width: 230,
-                  height: 230,
-                }}
-              >
-                {visualGrid.flatMap((row, rIdx) =>
-                  row.map((cell, cIdx) => (
-                    <div
-                      key={`${rIdx}-${cIdx}`}
-                      className={cell ? "bg-slate-950" : "bg-white"}
-                    />
-                  ))
-                )}
-              </div>
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="Чоңойтулган QR код"
+                  width={230}
+                  height={230}
+                  className="w-[230px] h-[230px] object-contain mx-auto"
+                />
+              ) : (
+                <div className="w-[230px] h-[230px] flex items-center justify-center text-xs font-bold text-slate-600">
+                  QR жүктөлүүдө...
+                </div>
+              )}
             </div>
             {room && (
               <div className="text-2xl font-extrabold tracking-widest text-blue-700">

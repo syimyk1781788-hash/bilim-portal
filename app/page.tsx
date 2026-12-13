@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Inter } from "next/font/google";
 import { useLanguage } from "./language-context";
+import { supabase } from "./lib/supabase";
 
 const inter = Inter({
   subsets: ["cyrillic", "latin"],
@@ -61,6 +62,20 @@ type RegisteredUser = {
   provider: "google";
   permissionGranted: boolean;
   registeredAt: string;
+};
+
+type DbRegisteredRow = {
+  id?: string;
+  user_id?: string | null;
+  аты?: string | null;
+  full_name?: string | null;
+  email: string;
+  провайдер?: string | null;
+  уруксат_берилди?: boolean | null;
+  акылуу_статус?: boolean | null;
+  is_paid?: boolean | null;
+  paid_until?: string | null;
+  катталган_убакыт?: string | null;
 };
 
 type KnowledgeItem = {
@@ -229,12 +244,16 @@ export default function Home() {
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
 
-  // Google аркылуу тез кирүү жана уруксат абалы
+  // Чыныгы Google OAuth аркылуу кирүү, базага сактоо жана админ көрүнүшү
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [googleConsentStep, setGoogleConsentStep] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
   const [regError, setRegError] = useState("");
+  const [regLoading, setRegLoading] = useState(false);
   const [registeredUser, setRegisteredUser] = useState<RegisteredUser | null>(null);
+  const [adminListOpen, setAdminListOpen] = useState(false);
+  const [dbUsers, setDbUsers] = useState<DbRegisteredRow[]>([]);
+  const [dbLoading, setDbLoading] = useState(false);
 
   const [botOpen, setBotOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -250,6 +269,22 @@ export default function Home() {
 
   const { lang, toggleLang } = useLanguage();
 
+  const loadRegisteredFromDb = async () => {
+    setDbLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("катталгандар")
+        .select("*");
+      if (!error && data) {
+        setDbUsers(data as DbRegisteredRow[]);
+      }
+    } catch {
+      // ignore fetch errors
+    } finally {
+      setDbLoading(false);
+    }
+  };
+
   useEffect(() => {
     const savedScroll = sessionStorage.getItem("homeScrollY");
     if (savedScroll) {
@@ -260,50 +295,164 @@ export default function Home() {
       });
     }
 
-    try {
-      const savedReg = localStorage.getItem("bilim_bulagy_user");
-      if (savedReg) {
-        const parsed: RegisteredUser = JSON.parse(savedReg);
-        setRegisteredUser(parsed);
-        setGoogleEmail(parsed.email || "");
+    let isMounted = true;
+
+    const syncAuthSession = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const authUser = data.session?.user;
+        if (authUser && isMounted) {
+          const email = authUser.email || "";
+          const name =
+            (authUser.user_metadata?.full_name as string | undefined) ||
+            (authUser.user_metadata?.name as string | undefined) ||
+            (email ? email.split("@")[0] : "Google Колдонуучу");
+
+          const userData: RegisteredUser = {
+            name,
+            email,
+            provider: "google",
+            permissionGranted: true,
+            registeredAt: new Date().toISOString(),
+          };
+          setRegisteredUser(userData);
+          setGoogleEmail(email);
+          try {
+            localStorage.setItem("bilim_bulagy_user", JSON.stringify(userData));
+          } catch {
+            // ignore storage errors
+          }
+
+          await supabase.from("катталгандар").upsert(
+            [
+              {
+                user_id: authUser.id,
+                email,
+                full_name: name,
+                avatar_url: (authUser.user_metadata?.avatar_url as string | undefined) || null,
+                is_paid: false,
+              },
+            ],
+            { onConflict: "email" }
+          );
+        } else if (isMounted) {
+          try {
+            const savedReg = localStorage.getItem("bilim_bulagy_user");
+            if (savedReg) {
+              const parsed: RegisteredUser = JSON.parse(savedReg);
+              setRegisteredUser(parsed);
+              setGoogleEmail(parsed.email || "");
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+      } catch {
+        // ignore session check errors
       }
-    } catch {
-      // ignore storage errors
-    }
+      if (isMounted) {
+        loadRegisteredFromDb();
+      }
+    };
+
+    syncAuthSession();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const authUser = session?.user;
+      if (authUser && isMounted) {
+        const email = authUser.email || "";
+        const name =
+          (authUser.user_metadata?.full_name as string | undefined) ||
+          (authUser.user_metadata?.name as string | undefined) ||
+          (email ? email.split("@")[0] : "Google Колдонуучу");
+
+        const userData: RegisteredUser = {
+          name,
+          email,
+          provider: "google",
+          permissionGranted: true,
+          registeredAt: new Date().toISOString(),
+        };
+        setRegisteredUser(userData);
+        setGoogleEmail(email);
+        try {
+          localStorage.setItem("bilim_bulagy_user", JSON.stringify(userData));
+        } catch {
+          // ignore storage errors
+        }
+        loadRegisteredFromDb();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
-  const handleOpenGoogleFlow = () => {
-    // Эгер кийин чыныгы NextAuth/Google OAuth кошулса, ушул жерден чакырылат
+  const handleOpenGoogleFlow = async () => {
     setRegError("");
-    setGoogleConsentStep(true);
+    setRegLoading(true);
+    try {
+      const trimmedHint = googleEmail.trim();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/`,
+          queryParams: trimmedHint ? { login_hint: trimmedHint } : undefined,
+        },
+      });
+      if (error) {
+        setRegError(error.message);
+        setRegLoading(false);
+      }
+    } catch {
+      setRegError(
+        lang === "ky"
+          ? "Google менен кирүүдө ката кетти. Кайра аракет кылыңыз."
+          : "Ошибка входа через Google. Попробуйте ещё раз."
+      );
+      setRegLoading(false);
+    }
   };
 
   const handleConfirmGoogleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = googleEmail.trim() || "user@gmail.com";
-    const derivedName = cleanEmail.split("@")[0] || "Колдонуучу";
-
-    const userData: RegisteredUser = {
-      name: derivedName,
-      email: cleanEmail,
-      provider: "google",
-      permissionGranted: true,
-      registeredAt: new Date().toISOString(),
-    };
-
-    try {
-      localStorage.setItem("bilim_bulagy_user", JSON.stringify(userData));
-    } catch {
-      // ignore storage errors
-    }
-
-    setRegisteredUser(userData);
-    setRegError("");
-    setGoogleConsentStep(false);
-    setRegModalOpen(false);
+    handleOpenGoogleFlow();
   };
 
-  const handleLogoutRegister = () => {
+  const handleTogglePaidFlag = async (row: DbRegisteredRow) => {
+    const currentPaid = Boolean(row.is_paid ?? row.акылуу_статус);
+    const nextVal = !currentPaid;
+    const nextPaidUntil = nextVal
+      ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+    try {
+      const { error } = await supabase
+        .from("катталгандар")
+        .update({ is_paid: nextVal, paid_until: nextPaidUntil })
+        .eq("email", row.email);
+      if (!error) {
+        setDbUsers((prev) =>
+          prev.map((item) =>
+            item.email === row.email
+              ? { ...item, is_paid: nextVal, paid_until: nextPaidUntil }
+              : item
+          )
+        );
+      }
+    } catch {
+      // ignore update error
+    }
+  };
+
+  const handleLogoutRegister = async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // ignore sign out error
+    }
     try {
       localStorage.removeItem("bilim_bulagy_user");
     } catch {
@@ -313,6 +462,7 @@ export default function Home() {
     setGoogleEmail("");
     setGoogleConsentStep(false);
     setRegError("");
+    setRegLoading(false);
   };
 
   const saveScrollPosition = (sourceSlug?: string) => {
@@ -953,7 +1103,7 @@ export default function Home() {
       {/* ОҢОЙ GOOGLE АРКЫЛУУ КИРҮҮ / КАТТОО ТЕРЕЗЕСИ */}
       {regModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <BilimLogoIcon className="w-7 h-6" />
@@ -967,6 +1117,7 @@ export default function Home() {
                   setRegModalOpen(false);
                   setGoogleConsentStep(false);
                   setRegError("");
+                  setRegLoading(false);
                 }}
                 className="text-slate-400 hover:text-slate-700 text-sm font-bold px-2 py-1 rounded-lg hover:bg-slate-100 cursor-pointer"
                 aria-label="Закрыть"
@@ -975,38 +1126,72 @@ export default function Home() {
               </button>
             </div>
 
-            {!googleConsentStep ? (
-              <div className="p-6 text-center space-y-4">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#eef4ff] border border-blue-200 flex items-center justify-center">
-                  <BilimLogoIcon className="w-8 h-7" />
+            <div className="p-6 text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#eef4ff] border border-blue-200 flex items-center justify-center">
+                <BilimLogoIcon className="w-8 h-7" />
+              </div>
+
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  {lang === "ky" ? "Кайра кош келиңиз" : "Добро пожаловать"}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {lang === "ky"
+                    ? "Google аккаунтуңуз менен эки басып кириңиз"
+                    : "Войдите в пару нажатий через аккаунт Google"}
+                </p>
+              </div>
+
+              {registeredUser && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-semibold">
+                  ✓ {registeredUser.email}
                 </div>
+              )}
 
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-900">
-                    {lang === "ky" ? "Кайра кош келиңиз" : "Добро пожаловать"}
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {lang === "ky"
-                      ? "Улантуу үчүн Google аккаунтуңуз менен кириңиз"
-                      : "Войдите через аккаунт Google, чтобы продолжить"}
-                  </p>
-                </div>
-
-                {registeredUser && (
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-semibold">
-                    ✓ {registeredUser.email}
-                  </div>
-                )}
-
+              <form onSubmit={handleConfirmGoogleLogin} className="space-y-2.5 text-left">
+                <input
+                  type="email"
+                  value={googleEmail}
+                  onChange={(e) => setGoogleEmail(e.target.value)}
+                  placeholder="name@gmail.com (милдеттүү эмес)"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#123272] outline-none text-xs sm:text-sm text-slate-900"
+                />
                 <button
-                  type="button"
-                  onClick={handleOpenGoogleFlow}
-                  className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer"
+                  type="submit"
+                  disabled={regLoading}
+                  className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-2xs transition cursor-pointer disabled:opacity-60"
                 >
                   <GoogleIcon className="w-4 h-4 shrink-0" />
                   <span>
-                    {lang === "ky" ? "Google аркылуу кирүү" : "Войти через Google"}
+                    {regLoading
+                      ? lang === "ky"
+                        ? "Google баракчасына өтүүдө..."
+                        : "Переход в Google..."
+                      : lang === "ky"
+                      ? "Google аркылуу кирүү"
+                      : "Войти через Google"}
                   </span>
+                </button>
+              </form>
+
+              {regError && (
+                <div className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                  {regError}
+                </div>
+              )}
+
+              <div className="pt-1 flex items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminListOpen((prev) => !prev);
+                    loadRegisteredFromDb();
+                  }}
+                  className="text-xs font-extrabold text-blue-700 hover:underline cursor-pointer"
+                >
+                  {lang === "ky"
+                    ? `Базадагы катталгандар (${dbUsers.length})`
+                    : `Зарегистрированные в базе (${dbUsers.length})`}
                 </button>
 
                 {registeredUser && (
@@ -1019,64 +1204,52 @@ export default function Home() {
                   </button>
                 )}
               </div>
-            ) : (
-              <form onSubmit={handleConfirmGoogleLogin} className="p-5 space-y-4 text-xs sm:text-sm">
-                <div className="text-center space-y-1">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700">
-                    Google • Gmail
+
+              {adminListOpen && (
+                <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left max-h-48 overflow-y-auto space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-700">
+                    <span>катталгандар</span>
+                    <button
+                      type="button"
+                      onClick={loadRegisteredFromDb}
+                      className="text-blue-700 hover:underline cursor-pointer"
+                    >
+                      {dbLoading ? "..." : "↻"}
+                    </button>
                   </div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    {lang === "ky"
-                      ? "Аккаунтту тандап, уруксат бериңиз"
-                      : "Выберите аккаунт и разрешите доступ"}
-                  </h3>
+                  {dbUsers.length === 0 ? (
+                    <div className="text-xs text-slate-500">Азырынча жазуу жок</div>
+                  ) : (
+                    dbUsers.map((u) => {
+                      const isPaidRow = Boolean(u.is_paid ?? u.акылуу_статус);
+                      const displayName = u.full_name || u.аты || "-";
+                      return (
+                        <div
+                          key={u.email}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-2.5 py-1.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">{u.email}</div>
+                            <div className="text-[10px] text-slate-500 truncate">{displayName}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePaidFlag(u)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-extrabold shrink-0 cursor-pointer ${
+                              isPaidRow
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {isPaidRow ? "1 ай акылуу" : "Акысыз"}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {lang === "ky" ? "Gmail дареги" : "Адрес Gmail"}
-                  </label>
-                  <input
-                    type="email"
-                    value={googleEmail}
-                    onChange={(e) => {
-                      setGoogleEmail(e.target.value);
-                      if (regError) setRegError("");
-                    }}
-                    placeholder="name@gmail.com"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#123272] outline-none text-slate-900"
-                  />
-                </div>
-
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 leading-relaxed">
-                  {lang === "ky"
-                    ? "«Улантуу» баскычын басканда Gmail аккаунтуңузду платформага байлоого жана каттоо маалыматтарын сактоого уруксат бересиз."
-                    : "Нажимая «Продолжить», вы разрешаете связать аккаунт Gmail с платформой и сохранить данные профиля."}
-                </div>
-
-                {regError && (
-                  <div className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                    {regError}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setGoogleConsentStep(false)}
-                    className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold cursor-pointer"
-                  >
-                    {lang === "ky" ? "Артка" : "Назад"}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#123272] hover:bg-blue-900 text-white text-xs font-extrabold shadow-xs cursor-pointer transition"
-                  >
-                    {lang === "ky" ? "Улантуу" : "Продолжить"}
-                  </button>
-                </div>
-              </form>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
