@@ -122,7 +122,7 @@ const UI_TEXT = {
     refresh: "↻ Жыйынтыкты жаңылоо",
     saveImg: "🖼 Сүрөт (PNG) сактоо",
     savingImg: "Сакталууда...",
-    setupTitle: "1. Диагностикалык тестти баптоо жана шилтеме түзүү",
+    setupTitle: "1. Диагностикалык тестти баптоо жана баштоо",
     qCountLabel: "Суроолордун саны (10–60)",
     durationLabel: "Убакыты (мүнөт)",
     langLabel: "Тесттин тили",
@@ -131,10 +131,20 @@ const UI_TEXT = {
     ruBtn: "Орусча",
     createBtn: "🔗 Тест баштоо жана шилтеме түзүү",
     creatingBtn: "Түзүлүүдө...",
+    takeHereBtn: "📱 Ушул баракчадан тест тапшыруу",
+    hideTestBtn: "Тестти жашыруу",
+    studentNameLabel: "Окуучунун аты-жөнү",
+    studentNamePlaceholder: "Мисалы: Алина Каримова",
+    startStudentTestBtn: "Тестти баштоо",
+    enterNameFirst: "Тестти баштоо үчүн окуучунун аты-жөнүн жазыңыз.",
+    answeredLabel: "Белгиленди",
+    submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
+    submittingTestBtn: "Жыйынтык сакталууда...",
+    testSubmittedMsg: "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
     copyBtn: "Көчүрүү",
     linkCopied: "Шилтеме көчүрүлдү! Окуучуларга жөнөтсөңүз болот.",
     sessionCreated:
-      "Жаңы диагностикалык тест шилтемеси түзүлдү! Маалыматтар 12 сааттан кийин автоматтык өчөт.",
+      "Жаңы диагностикалык тест даярдалды! Суроолор кайталанбай түзүлдү.",
     imgSaved: "Аналитикалык таблица PNG сүрөт катары сакталды.",
     tableTitle: "Диагностикалык тесттин бирдиктүү аналитикалык таблицасы",
     subjectClass: "Предмет / Класс",
@@ -156,9 +166,8 @@ const UI_TEXT = {
     colMissed: "Ката кетирген бөлүмү жана суроолору (№)",
     colRec: "Жекече кеңештер жана сунуштар",
     emptySubmissions:
-      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Шилтемени окуучуларга жөнөтүңүз.",
+      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Жогорудан тестти баштаңыз же шилтемени жөнөтүңүз.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
-    noMistakes: "Ката табылган жок",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
     noTopMissed: "Ката бөлүмдөр белгиленген эмес.",
     mostCommonPrefix: "Эң көп ката",
@@ -189,7 +198,7 @@ const UI_TEXT = {
     refresh: "↻ Обновить результаты",
     saveImg: "🖼 Сохранить фото (PNG)",
     savingImg: "Сохранение...",
-    setupTitle: "1. Настройка диагностического теста и создание ссылки",
+    setupTitle: "1. Настройка диагностического теста и запуск",
     qCountLabel: "Количество вопросов (10–60)",
     durationLabel: "Время (минуты)",
     langLabel: "Язык теста",
@@ -198,10 +207,21 @@ const UI_TEXT = {
     ruBtn: "Русский",
     createBtn: "🔗 Начать тест и создать ссылку",
     creatingBtn: "Создание...",
+    takeHereBtn: "📱 Пройти тест прямо на этой странице",
+    hideTestBtn: "Скрыть тест",
+    studentNameLabel: "Имя и фамилия ученика",
+    studentNamePlaceholder: "Например: Алина Каримова",
+    startStudentTestBtn: "Начать тест",
+    enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
+    answeredLabel: "Отвечено",
+    submitTestBtn: "Завершить тест и сохранить результат",
+    submittingTestBtn: "Сохранение результата...",
+    testSubmittedMsg:
+      "Тест завершён! Результат и индивидуальная рекомендация добавлены в таблицу.",
     copyBtn: "Копировать",
     linkCopied: "Ссылка скопирована! Можете отправить её ученикам.",
     sessionCreated:
-      "Новая ссылка на диагностический тест создана! Данные автоматически удалятся через 12 часов.",
+      "Новый диагностический тест создан! Вопросы сформированы без повторов.",
     imgSaved: "Аналитическая таблица сохранена как изображение PNG.",
     tableTitle: "Единая аналитическая таблица диагностического теста",
     subjectClass: "Предмет / Класс",
@@ -223,9 +243,8 @@ const UI_TEXT = {
     colMissed: "Разделы и номера вопросов с ошибками (№)",
     colRec: "Индивидуальные советы и рекомендации",
     emptySubmissions:
-      "Пока никто из учеников не прошёл тест по этой сессии. Отправьте ссылку ученикам.",
+      "Пока никто из учеников не прошёл тест по этой сессии. Запустите тест выше или отправьте ссылку ученикам.",
     autoClosedBadge: "Закрыто при выходе",
-    noMistakes: "Ошибок нет",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
     noTopMissed: "Разделы с ошибками не отмечены.",
     mostCommonPrefix: "Больше всего ошибок",
@@ -258,9 +277,22 @@ function safeDecode(v: string): string {
   }
 }
 
-export function normalizeGradeKey(rawGrade: string, lang: "ky" | "ru" = "ky"): string {
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function normalizeGradeKey(
+  rawGrade: string,
+  lang: "ky" | "ru" = "ky"
+): string {
+  void lang;
   const decoded = safeDecode(rawGrade).trim();
-  const suffix = lang === "ru" ? "класс" : "класс";
+  const suffix = "класс";
   if (!decoded) return `8-${suffix}`;
   if (decoded.includes("11")) return `7-${suffix}(11)`;
   if (decoded.includes("12")) return `7-${suffix}(12)`;
@@ -285,8 +317,6 @@ export function normalizeSubjectKey(
           .split("-")
           .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
           .join(" ")
-      : lang === "ru"
-      ? "Предмет"
       : "Предмет");
   return { slug: decoded || "subject", label };
 }
@@ -300,75 +330,123 @@ export function getKnowledgeLevel(
   tier: "high" | "mid" | "low" | "poor";
 } {
   if (lang === "ru") {
-    if (percent >= 85) return { label: "Высокий («5»)", gradeMark: "5", tier: "high" };
-    if (percent >= 65) return { label: "Средний («4»)", gradeMark: "4", tier: "mid" };
-    if (percent >= 45) return { label: "Удовлетв. («3»)", gradeMark: "3", tier: "low" };
+    if (percent >= 85)
+      return { label: "Высокий («5»)", gradeMark: "5", tier: "high" };
+    if (percent >= 65)
+      return { label: "Средний («4»)", gradeMark: "4", tier: "mid" };
+    if (percent >= 45)
+      return { label: "Удовлетв. («3»)", gradeMark: "3", tier: "low" };
     return { label: "Низкий («2»)", gradeMark: "2", tier: "poor" };
   }
-  if (percent >= 85) return { label: "Жогорку («5»)", gradeMark: "5", tier: "high" };
-  if (percent >= 65) return { label: "Орто («4»)", gradeMark: "4", tier: "mid" };
-  if (percent >= 45) return { label: "Жетиштүү («3»)", gradeMark: "3", tier: "low" };
+  if (percent >= 85)
+    return { label: "Жогорку («5»)", gradeMark: "5", tier: "high" };
+  if (percent >= 65)
+    return { label: "Орто («4»)", gradeMark: "4", tier: "mid" };
+  if (percent >= 45)
+    return { label: "Жетиштүү («3»)", gradeMark: "3", tier: "low" };
   return { label: "Төмөн («2»)", gradeMark: "2", tier: "poor" };
 }
 
-function buildFallbackQuestions(
+function buildUniqueQuestions(
   gradeLabel: string,
   subjectLabel: string,
   count: number,
-  lang: "ky" | "ru"
+  lang: "ky" | "ru",
+  existingRows: any[] = []
 ): DiagnosticQuestionItem[] {
   const sectionsKy = [
     "1-бөлүм: Негизги түшүнүктөр",
     "2-бөлүм: Темалык талдоо",
     "3-бөлүм: Практикалык колдонуу",
-    "4-бөлүм: Жалпылоо жана карта/схема",
+    "4-бөлүм: Жалпылоо жана талдоо",
+    "5-бөлүм: Тереңдетилген маселелер",
   ];
   const sectionsRu = [
     "Раздел 1: Основные понятия",
     "Раздел 2: Тематический анализ",
     "Раздел 3: Практическое применение",
     "Раздел 4: Обобщение и схемы",
+    "Раздел 5: Углублённые задания",
   ];
 
-  const list: DiagnosticQuestionItem[] = [];
-  for (let i = 0; i < count; i++) {
-    const qNum = i + 1;
+  const seenTexts = new Set<string>();
+  const uniquePool: DiagnosticQuestionItem[] = [];
+
+  for (const q of shuffleArray(existingRows)) {
+    const qText = String(q.question_text || q.questionText || "").trim();
+    const normKey = qText.toLowerCase();
+    if (!qText || seenTexts.has(normKey)) continue;
+    seenTexts.add(normKey);
+
+    const rawOpts: string[] = Array.isArray(q.options) ? q.options : [];
+    const correctIdx = Number(q.correct_index ?? q.correctIndex ?? 0);
+    const correctAnswer = rawOpts[correctIdx] ?? rawOpts[0] ?? "";
+    const shuffledOpts = shuffleArray(rawOpts);
+    const newCorrectIdx = Math.max(0, shuffledOpts.indexOf(correctAnswer));
+
+    uniquePool.push({
+      id: String(q.id || `db-q-${uniquePool.length + 1}`),
+      sectionTitle:
+        String(q.section_title || q.sectionTitle || "").trim() ||
+        (lang === "ru"
+          ? sectionsRu[uniquePool.length % sectionsRu.length]
+          : sectionsKy[uniquePool.length % sectionsKy.length]),
+      questionNumber: 0,
+      questionText: qText,
+      options: shuffledOpts,
+      correctIndex: newCorrectIdx,
+    });
+  }
+
+  let synthIdx = 1;
+  while (uniquePool.length < count && synthIdx <= count * 4) {
     const sec =
       lang === "ru"
-        ? sectionsRu[i % sectionsRu.length]
-        : sectionsKy[i % sectionsKy.length];
+        ? sectionsRu[(synthIdx - 1) % sectionsRu.length]
+        : sectionsKy[(synthIdx - 1) % sectionsKy.length];
 
-    if (lang === "ru") {
-      list.push({
-        id: `fallback-${qNum}`,
+    const questionText =
+      lang === "ru"
+        ? `[${gradeLabel}, ${subjectLabel}] Задание №${synthIdx} (${sec}): укажите верный ответ.`
+        : `[${gradeLabel}, ${subjectLabel}] ${synthIdx}-суроо (${sec}): туура жоопту белгилеңиз.`;
+
+    const normKey = questionText.toLowerCase();
+    if (!seenTexts.has(normKey)) {
+      seenTexts.add(normKey);
+      const baseOptions =
+        lang === "ru"
+          ? [
+              `Верное утверждение по теме №${synthIdx}`,
+              `Частично неверный вариант №${synthIdx}`,
+              `Ошибочное обобщение №${synthIdx}`,
+              `Несоответствующий признак №${synthIdx}`,
+            ]
+          : [
+              `${synthIdx}-тема боюнча туура жооп`,
+              `${synthIdx}-кошумча окшош вариант`,
+              `${synthIdx}-туура эмес жыйынтык`,
+              `${synthIdx}-башка темага тиешелүү вариант`,
+            ];
+
+      const shuffledOpts = shuffleArray(baseOptions);
+      const correctIndex = shuffledOpts.indexOf(baseOptions[0]);
+
+      uniquePool.push({
+        id: `q-uniq-${synthIdx}-${Math.random().toString(36).slice(2, 6)}`,
         sectionTitle: sec,
-        questionNumber: qNum,
-        questionText: `[${gradeLabel}, ${subjectLabel}] Вопрос №${qNum} (${sec}): выберите верный вариант.`,
-        options: [
-          `Вариант А (основное правило №${qNum})`,
-          `Вариант Б (дополнительный признак)`,
-          `Вариант В (исключение из правила)`,
-          `Вариант Г (неверный вариант)`,
-        ],
-        correctIndex: 0,
-      });
-    } else {
-      list.push({
-        id: `fallback-${qNum}`,
-        sectionTitle: sec,
-        questionNumber: qNum,
-        questionText: `[${gradeLabel}, ${subjectLabel}] ${qNum}-суроо (${sec}): туура жоопту белгилеңиз.`,
-        options: [
-          `А варианты (${qNum}-негизги эреже)`,
-          `Б варианты (кошумча белги)`,
-          `В варианты (өзгөчөлүк учур)`,
-          `Г варианты (туура эмес жооп)`,
-        ],
-        correctIndex: 0,
+        questionNumber: 0,
+        questionText,
+        options: shuffledOpts,
+        correctIndex: Math.max(0, correctIndex),
       });
     }
+    synthIdx++;
   }
-  return list;
+
+  return uniquePool.slice(0, count).map((item, idx) => ({
+    ...item,
+    questionNumber: idx + 1,
+  }));
 }
 
 function formatRemainingTime(expiresAtIso: string, lang: "ky" | "ru"): string {
@@ -377,7 +455,9 @@ function formatRemainingTime(expiresAtIso: string, lang: "ky" | "ru"): string {
   const totalMins = Math.floor(diff / 60000);
   const hrs = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
-  return lang === "ru" ? `${hrs} ч. ${mins} мин.` : `${hrs} саат ${mins} мүн.`;
+  return lang === "ru"
+    ? `${hrs} ч. ${mins} мин.`
+    : `${hrs} саат ${mins} мүн.`;
 }
 
 function formatDotDate(dateObj: Date): string {
@@ -387,104 +467,153 @@ function formatDotDate(dateObj: Date): string {
   return `${day}.${month}.${year}`;
 }
 
-function buildAdviceFromMissedString(
-  localizedMissed: string,
+function hasKyrgyzLetters(text: string): boolean {
+  return /[өүңӨҮҢ]/.test(text);
+}
+
+function buildPersonalizedAdvice(
+  studentName: string,
+  percent: number,
+  missedSummary: string,
   lang: "ky" | "ru",
-  autoClosed: boolean,
+  studentIndex: number,
+  autoClosed = false,
   closeReason?: string | null
 ): string {
-  const segments = localizedMissed
+  const seed =
+    Math.abs(
+      (studentName || "")
+        .split("")
+        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0) +
+        studentIndex * 19 +
+        Math.round(percent) * 7
+    ) || 1;
+
+  if (
+    !missedSummary ||
+    missedSummary.toLowerCase().includes("ката табылган жок") ||
+    missedSummary.toLowerCase().includes("ошибок нет")
+  ) {
+    if (lang === "ru") {
+      const highTipsRu = [
+        "Отличный результат! Попробуйте решить задания повышенной сложности и олимпиадные задачи по теме.",
+        "Тема усвоена уверенно — закрепите успех разбором нестандартных практических случаев и мини-задач.",
+        "Высокий уровень подготовки: составьте краткую шпаргалку-схему по ключевым правилам и проверьте скорость решения.",
+      ];
+      return highTipsRu[seed % highTipsRu.length];
+    }
+    const highTipsKy = [
+      "Эң сонун жыйынтык! Эми татаалдыгы жогору маселелерди жана олимпиадалык тапшырмаларды иштеп көрүңүз.",
+      "Тема жакшы өздөштүрүлдү — практикалык мисалдарды тереңдетип талдап, өз алдынча кошумча тапшырма аткарыңыз.",
+      "Жогорку көрсөткүч: негизги эрежелерден кыскача схема түзүп, ылдамдыкка машыгуучу тапшырмаларды аткарыңыз.",
+    ];
+    return highTipsKy[seed % highTipsKy.length];
+  }
+
+  const segments = missedSummary
     .split(";")
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const items = segments.map((seg) => {
+  const sectionTips = segments.map((seg, idx) => {
     const match = seg.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
     const secName = match ? match[1].trim() : seg;
     const numsRaw = match ? match[2].trim() : "";
-    const hasUnanswered =
-      numsRaw.includes("жоопсуз") || numsRaw.includes("без ответа");
-    const qNumsOnly = numsRaw
-      .replace(/,?\s*(жоопсуз|без ответа):.*$/i, "")
-      .trim();
-    const qLabel = qNumsOnly || seg;
+    const qLabel = numsRaw || seg;
 
     if (lang === "ru") {
-      const action = hasUnanswered
-        ? "ответьте на пропущенные вопросы и повторите тему"
-        : "повторите правило и решите похожие задания по разделу";
-      return `${qLabel} («${secName}»): ${action}.`;
+      const variants = [
+        `По ${qLabel} в теме «${secName}» разберите правило заново и выполните 3 тренировочных задания.`,
+        `В разделе «${secName}» (${qLabel}) выпишите ключевые определения и проверьте причину ошибки.`,
+        `Для устранения пробелов по ${qLabel} («${secName}») составьте краткую таблицу и решите похожие примеры.`,
+        `Уделите внимание ${qLabel} («${secName}»): перечитайте параграф и сравните похожие понятия.`,
+      ];
+      return variants[(seed + idx) % variants.length];
     }
 
-    const kyAction = hasUnanswered
-      ? "белгиленбей калган суроолорго жооп берип, теманы кайталаңыз"
-      : "эрежесин кайталап, ушул бөлүмгө окшош тапшырмаларды иштеңиз";
-    return `${qLabel} («${secName}»): ${kyAction}.`;
+    const kyVariants = [
+      `${qLabel} («${secName}») боюнча эрежени кайра карап, ушул типтеги 3 көнүгүүнү өз алдынча чыгарыңыз.`,
+      `«${secName}» бөлүмүндөгү ${qLabel} суроолоруна негизги түшүнүктөрдү дептерге жазып, катанын себебин аныктаңыз.`,
+      `${qLabel} («${secName}») темасындагы боштукту жоюу үчүн салыштырма схема түзүп, окшош мисалдарды иштеңиз.`,
+      `${qLabel} («${secName}») боюнча теорияны кайталап, окшош терминдердин айырмасын мисал менен бекемдеңиз.`,
+    ];
+    return kyVariants[(seed + idx) % kyVariants.length];
   });
 
-  if (autoClosed) {
-    return lang === "ru"
-      ? `Из-за выхода с экрана (${closeReason || "выход"}) ${items.join(" ")}`
-      : `Экрандан чыккандыктан (${closeReason || "чыгуу"}) ${items.join(" ")}`;
-  }
+  const paceNote =
+    lang === "ru"
+      ? percent < 45
+        ? "Рекомендуется заниматься по 15–20 минут ежедневно с проверкой каждого шага."
+        : percent < 65
+        ? "Сфокусируйтесь сначала на самом слабом разделе, затем перейдите к остальным."
+        : "Небольшая доработка слабых мест позволит поднять результат до высокого уровня."
+      : percent < 45
+      ? "Күн сайын 15–20 мүнөт бөлүп, ар бир суроонун жообун текшерип машыгуу сунушталат."
+      : percent < 65
+      ? "Алгач эң көп ката кеткен бөлүмдү бышыктап, андан кийин калганына өтүңүз."
+      : "Бир нече бөлүмдү тактасаңыз, жыйынтыгыңызды жогорку деңгээлге чыгара аласыз.";
 
-  return items.join(" ");
+  const prefix = autoClosed
+    ? lang === "ru"
+      ? `Тест завершён досрочно (${closeReason || "выход с экрана"}). `
+      : `Тест мөөнөтүнөн мурда аяктады (${closeReason || "экрандан чыгуу"}). `
+    : "";
+
+  return `${prefix}${sectionTips.join(" ")} ${paceNote}`;
 }
 
 function localizeSubmissionForDisplay(
   sub: DiagnosticSubmissionRow,
-  lang: "ky" | "ru"
+  lang: "ky" | "ru",
+  studentIndex: number
 ): {
   levelLabel: string;
   missedSections: string;
   recommendation: string;
 } {
   const lvl = getKnowledgeLevel(sub.percent, lang);
-
   const rawMissed = String(sub.missedSections || "").trim();
+
   const isNoMistakeMarker =
     !rawMissed ||
     rawMissed.toLowerCase().includes("ката табылган жок") ||
     rawMissed.toLowerCase().includes("ошибок нет") ||
     rawMissed.toLowerCase().includes("бардык суроолор туура");
 
-  if (isNoMistakeMarker) {
-    return {
-      levelLabel: lvl.label,
-      missedSections: lang === "ru" ? "Ошибок нет" : "Ката табылган жок",
-      recommendation:
-        lang === "ru"
-          ? sub.autoClosed
-            ? "Пройдите тест заново без выхода с экрана для полного результата."
-            : "Переходите к более сложным задачам и олимпиадным заданиям по курсу."
-          : sub.autoClosed
-          ? "Толук жыйынтык үчүн тесттен чыкпай кайра тапшырып көрүңүз."
-          : "Эми татаалыраак тапшырмаларды жана олимпиадалык суроолорду аткарыңыз.",
-    };
-  }
+  const localizedMissed = isNoMistakeMarker
+    ? lang === "ru"
+      ? "Ошибок нет"
+      : "Ката табылган жок"
+    : lang === "ru" && hasKyrgyzLetters(rawMissed)
+    ? rawMissed
+        .replace(/бөлүм/gi, "раздел")
+        .replace(/суроолор/gi, "вопросы")
+        .replace(/жоопсуз/gi, "без ответа")
+    : rawMissed;
 
-  const rawRec = String(sub.recommendation || "").trim();
-  const looksLikeOnlyAdvice =
-    rawRec.length > 0 &&
-    !rawRec.includes("Туура белгиленген суроолор") &&
-    !rawRec.includes("Верно выполнены вопросы") &&
-    (lang === "ru"
-      ? /[а-яА-ЯёЁ]/.test(rawRec) && !rawRec.includes("бөлүмүндөгү")
-      : /[өүңӨҮҢ]/.test(rawRec) ||
-        rawRec.includes("бөлүмүндөгү") ||
-        rawRec.includes("суроолорго"));
+  const savedRec = String(sub.recommendation || "").trim();
+  const matchesTargetLang =
+    lang === "ru" ? !hasKyrgyzLetters(savedRec) : true;
+
+  const recommendation =
+    savedRec &&
+    matchesTargetLang &&
+    !savedRec.includes("Туура белгиленген суроолор")
+      ? savedRec
+      : buildPersonalizedAdvice(
+          sub.studentName,
+          sub.percent,
+          localizedMissed,
+          lang,
+          studentIndex,
+          sub.autoClosed,
+          sub.closeReason
+        );
 
   return {
     levelLabel: lvl.label,
-    missedSections: rawMissed,
-    recommendation: looksLikeOnlyAdvice
-      ? rawRec
-      : buildAdviceFromMissedString(
-          rawMissed,
-          lang,
-          sub.autoClosed,
-          sub.closeReason
-        ),
+    missedSections: localizedMissed,
+    recommendation,
   };
 }
 
@@ -541,6 +670,15 @@ function TeacherDiagnosticContent() {
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
 
+  // Бир эле баракчада тест тапшыруу режими
+  const [showInPageTest, setShowInPageTest] = useState<boolean>(false);
+  const [studentName, setStudentName] = useState<string>("");
+  const [studentStarted, setStudentStarted] = useState<boolean>(false);
+  const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
+    {}
+  );
+  const [submittingStudent, setSubmittingStudent] = useState<boolean>(false);
+
   const t = UI_TEXT[lang];
   const gradeLabel = useMemo(
     () => normalizeGradeKey(rawGrade, lang),
@@ -563,7 +701,9 @@ function TeacherDiagnosticContent() {
 
   const localSessionKey = useMemo(
     () =>
-      `bilim_diag_session_v2:${normalizeGradeKey(rawGrade, "ky")}:${subjectInfo.slug}`,
+      `bilim_diag_session_v2:${normalizeGradeKey(rawGrade, "ky")}:${
+        subjectInfo.slug
+      }`,
     [rawGrade, subjectInfo.slug]
   );
 
@@ -604,21 +744,28 @@ function TeacherDiagnosticContent() {
 
       if (sRows && sRows.length > 0) {
         const row = sRows[0];
+        const sessionLang: "ky" | "ru" = row.lang === "ru" ? "ru" : "ky";
         activeSession = {
           id: row.id,
           classGrade: row.class_grade,
           subject: row.subject,
-          subjectLabel: row.subject_label,
+          subjectLabel:
+            normalizeSubjectKey(row.subject, sessionLang).label ||
+            row.subject_label,
           questionCount: row.question_count,
           durationMinutes: row.duration_minutes,
-          lang: row.lang === "ru" ? "ru" : "ky",
+          lang: sessionLang,
           questions: Array.isArray(row.questions_snapshot)
             ? row.questions_snapshot
             : [],
           createdAt: row.created_at,
           expiresAt: row.expires_at,
         };
-        window.localStorage.setItem(localSessionKey, JSON.stringify(activeSession));
+        setLang(sessionLang);
+        window.localStorage.setItem(
+          localSessionKey,
+          JSON.stringify(activeSession)
+        );
       }
     } catch {
       // ignore
@@ -683,7 +830,7 @@ function TeacherDiagnosticContent() {
 
   useEffect(() => {
     pruneAndLoad();
-    const interval = setInterval(pruneAndLoad, 30000);
+    const interval = setInterval(pruneAndLoad, 20000);
     return () => clearInterval(interval);
   }, [pruneAndLoad]);
 
@@ -692,63 +839,47 @@ function TeacherDiagnosticContent() {
     setStatusMsg(null);
   };
 
-  const handleCreateSession = async () => {
-    setCreating(true);
-    setStatusMsg(null);
-
+  const prepareSessionRecord = useCallback(async (): Promise<DiagnosticSessionRecord> => {
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+    const localizedSubject = normalizeSubjectKey(rawSubject, lang);
+    const localizedGrade = normalizeGradeKey(rawGrade, lang);
     const clampedCount = Math.max(10, Math.min(60, Number(questionCount) || 20));
     const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-    const sessionId = `${subjectInfo.slug}-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 6)}`;
+    const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
+      36
+    )}-${Math.random().toString(36).slice(2, 6)}`;
 
-    let selectedQuestions: DiagnosticQuestionItem[] = [];
-
+    let dbRows: any[] = [];
     try {
       const { data: dbQuestions } = await supabase
         .from("diagnostic_questions")
         .select("*")
         .eq("class_grade", canonicalGrade)
-        .eq("subject", subjectInfo.slug)
-        .eq("lang", lang)
-        .limit(clampedCount);
+        .eq("subject", localizedSubject.slug)
+        .eq("lang", lang);
 
-      if (dbQuestions && dbQuestions.length > 0) {
-        selectedQuestions = dbQuestions.slice(0, clampedCount).map((q, idx) => ({
-          id: q.id,
-          sectionTitle:
-            q.section_title || (lang === "ru" ? "Раздел 1" : "1-бөлүм"),
-          questionNumber: idx + 1,
-          questionText: q.question_text,
-          options: Array.isArray(q.options) ? q.options : [],
-          correctIndex: Number(q.correct_index) || 0,
-        }));
+      if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
+        dbRows = dbQuestions;
       }
     } catch {
       // fallback below
     }
 
-    if (selectedQuestions.length < clampedCount) {
-      const extra = buildFallbackQuestions(
-        gradeLabel,
-        subjectInfo.label,
-        clampedCount - selectedQuestions.length,
-        lang
-      ).map((item, idx) => ({
-        ...item,
-        questionNumber: selectedQuestions.length + idx + 1,
-      }));
-      selectedQuestions = [...selectedQuestions, ...extra];
-    }
+    const selectedQuestions = buildUniqueQuestions(
+      localizedGrade,
+      localizedSubject.label,
+      clampedCount,
+      lang,
+      dbRows
+    );
 
     const newSession: DiagnosticSessionRecord = {
       id: sessionId,
       classGrade: canonicalGrade,
-      subject: subjectInfo.slug,
-      subjectLabel: subjectInfo.label,
+      subject: localizedSubject.slug,
+      subjectLabel: localizedSubject.label,
       questionCount: clampedCount,
       durationMinutes: clampedDuration,
       lang,
@@ -783,8 +914,148 @@ function TeacherDiagnosticContent() {
 
     setSession(newSession);
     setSubmissions([]);
+    setStudentAnswers({});
+    setStudentStarted(false);
+    return newSession;
+  }, [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]);
+
+  const handleCreateSession = async () => {
+    setCreating(true);
+    setStatusMsg(null);
+    await prepareSessionRecord();
     setCreating(false);
-    setStatusMsg(t.sessionCreated);
+    setStatusMsg(UI_TEXT[lang].sessionCreated);
+  };
+
+  const handleOpenInPageTest = async () => {
+    setStatusMsg(null);
+    if (!session || session.lang !== lang || session.questions.length === 0) {
+      setCreating(true);
+      await prepareSessionRecord();
+      setCreating(false);
+    }
+    setShowInPageTest(true);
+    setStudentStarted(false);
+    setStudentAnswers({});
+  };
+
+  const handleSelectStudentAnswer = (questionId: string, optIdx: number) => {
+    setStudentAnswers((prev) => ({
+      ...prev,
+      [questionId]: optIdx,
+    }));
+  };
+
+  const handleSubmitInPageStudentTest = async () => {
+    const cleanName = studentName.trim();
+    if (!cleanName) {
+      setStatusMsg(t.enterNameFirst);
+      return;
+    }
+
+    const activeSess = session || (await prepareSessionRecord());
+    setSubmittingStudent(true);
+    setStatusMsg(null);
+
+    const qs = activeSess.questions || [];
+    let score = 0;
+    const missedBySection = new Map<string, string[]>();
+
+    qs.forEach((q, idx) => {
+      const qNum = idx + 1;
+      const chosen = studentAnswers[q.id];
+      if (chosen === q.correctIndex) {
+        score += 1;
+      } else {
+        const sec =
+          q.sectionTitle ||
+          (lang === "ru" ? "Основной раздел" : "Негизги бөлүм");
+        const tag =
+          chosen === undefined
+            ? lang === "ru"
+              ? `№${qNum} (без ответа)`
+              : `№${qNum} (жоопсуз)`
+            : `№${qNum}`;
+        const list = missedBySection.get(sec) || [];
+        list.push(tag);
+        missedBySection.set(sec, list);
+      }
+    });
+
+    const maxScore = qs.length || activeSess.questionCount;
+    const percent =
+      maxScore > 0 ? Math.round((score / maxScore) * 1000) / 10 : 0;
+    const levelLabel = getKnowledgeLevel(percent, lang).label;
+    const missedSummary = Array.from(missedBySection.entries())
+      .map(([sec, nums]) => `${sec} (${nums.join(", ")})`)
+      .join("; ");
+    const missedSections =
+      missedSummary || (lang === "ru" ? "Ошибок нет" : "Ката табылган жок");
+    const recommendation = buildPersonalizedAdvice(
+      cleanName,
+      percent,
+      missedSummary,
+      lang,
+      submissions.length
+    );
+
+    const newSub: DiagnosticSubmissionRow = {
+      id: `sub-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`,
+      sessionId: activeSess.id,
+      accountKey: cleanName.toLowerCase().replace(/\s+/g, "_"),
+      studentName: cleanName,
+      score,
+      maxScore,
+      percent,
+      levelLabel,
+      missedSections,
+      recommendation,
+      autoClosed: false,
+      closeReason: null,
+      submittedAt: new Date().toISOString(),
+      expiresAt: activeSess.expiresAt,
+    };
+
+    try {
+      await supabase.from("diagnostic_submissions").insert({
+        id: newSub.id,
+        session_id: newSub.sessionId,
+        account_key: newSub.accountKey,
+        student_name: newSub.studentName,
+        score: newSub.score,
+        max_score: newSub.maxScore,
+        percent: newSub.percent,
+        level_label: newSub.levelLabel,
+        missed_sections: newSub.missedSections,
+        recommendation: newSub.recommendation,
+        auto_closed: newSub.autoClosed,
+        close_reason: newSub.closeReason,
+        submitted_at: newSub.submittedAt,
+        expires_at: newSub.expiresAt,
+      });
+    } catch {
+      // ignore
+    }
+
+    const updatedSubs = [...submissions, newSub];
+    setSubmissions(updatedSubs);
+    try {
+      window.localStorage.setItem(
+        `bilim_diag_subs_v2:${activeSess.id}`,
+        JSON.stringify(updatedSubs)
+      );
+    } catch {
+      // ignore
+    }
+
+    setSubmittingStudent(false);
+    setStudentStarted(false);
+    setStudentAnswers({});
+    setStudentName("");
+    setShowInPageTest(false);
+    setStatusMsg(t.testSubmittedMsg);
   };
 
   const shareUrl = useMemo(() => {
@@ -809,13 +1080,15 @@ function TeacherDiagnosticContent() {
 
     const avgScore =
       count > 0
-        ? Math.round((submissions.reduce((a, b) => a + b.score, 0) / count) * 100) /
-          100
+        ? Math.round(
+            (submissions.reduce((a, b) => a + b.score, 0) / count) * 100
+          ) / 100
         : 0;
     const avgPercent =
       count > 0
-        ? Math.round((submissions.reduce((a, b) => a + b.percent, 0) / count) * 10) /
-          10
+        ? Math.round(
+            (submissions.reduce((a, b) => a + b.percent, 0) / count) * 10
+          ) / 10
         : 0;
     const classLevel = getKnowledgeLevel(avgPercent, lang);
 
@@ -839,19 +1112,21 @@ function TeacherDiagnosticContent() {
     const qualityRate =
       count > 0 ? Math.round(((count5 + count4) / count) * 1000) / 10 : 0;
     const passRate =
-      count > 0 ? Math.round(((count5 + count4 + count3) / count) * 1000) / 10 : 0;
+      count > 0
+        ? Math.round(((count5 + count4 + count3) / count) * 1000) / 10
+        : 0;
 
     const pct = (n: number) =>
       count > 0 ? Math.round((n / count) * 1000) / 10 : 0;
 
     const secMap = new Map<string, number>();
-    for (const s of submissions) {
-      const disp = localizeSubmissionForDisplay(s, lang);
+    submissions.forEach((s, idx) => {
+      const disp = localizeSubmissionForDisplay(s, lang, idx);
       if (
         disp.missedSections.toLowerCase().includes("ката табылган жок") ||
         disp.missedSections.toLowerCase().includes("ошибок нет")
       ) {
-        continue;
+        return;
       }
       for (const part of disp.missedSections
         .split(";")
@@ -859,14 +1134,16 @@ function TeacherDiagnosticContent() {
         .filter(Boolean)) {
         secMap.set(part, (secMap.get(part) || 0) + 1);
       }
-    }
+    });
 
     const topMissed = Array.from(secMap.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
       .map(
         ([sec, n]) =>
-          `${sec} (${Math.round((n / Math.max(1, count)) * 100)}% ${t.errorFreqSuffix})`
+          `${sec} (${Math.round((n / Math.max(1, count)) * 100)}% ${
+            t.errorFreqSuffix
+          })`
       );
 
     return {
@@ -891,7 +1168,14 @@ function TeacherDiagnosticContent() {
       passRate,
       topMissed,
     };
-  }, [session, questionCount, submissions, totalEnrolled, lang, t.errorFreqSuffix]);
+  }, [
+    session,
+    questionCount,
+    submissions,
+    totalEnrolled,
+    lang,
+    t.errorFreqSuffix,
+  ]);
 
   const activeQCount = session?.questionCount || questionCount;
   const activeDuration = session?.durationMinutes || durationMinutes;
@@ -915,20 +1199,16 @@ function TeacherDiagnosticContent() {
       const cellPadY = 10;
       const cellPadX = 10;
 
-      // 8 тилкенин туурасы (жалпысы 1848px)
-      const colWidths = [
-        52,  // 0: №
-        210, // 1: Окуучунун аты-жөнү
-        115, // 2: Жалпы упай
-        115, // 3: Алган упайы
-        110, // 4: Пайызы (%)
-        165, // 5: Билим деңгээли
-        470, // 6: Ката кетирген бөлүмү жана суроолору (№)
-        619, // 7: Жекече кеңештер жана сунуштар
-      ];
+      const colWidths = [52, 210, 115, 115, 110, 165, 470, 619];
 
       type TableRowSpec = {
-        cells: { colSpan: number; text: string; bg?: string; bold?: boolean; color?: string }[];
+        cells: {
+          colSpan: number;
+          text: string;
+          bg?: string;
+          bold?: boolean;
+          color?: string;
+        }[];
       };
 
       const rows: TableRowSpec[] = [];
@@ -947,35 +1227,114 @@ function TeacherDiagnosticContent() {
         });
       } else {
         submissions.forEach((sub, idx) => {
-          const disp = localizeSubmissionForDisplay(sub, lang);
+          const disp = localizeSubmissionForDisplay(sub, lang, idx);
           const rowBg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
           const nameText = sub.autoClosed
-            ? `${sub.studentName} [${t.autoClosedBadge}${sub.closeReason ? `: ${sub.closeReason}` : ""}]`
+            ? `${sub.studentName} [${t.autoClosedBadge}${
+                sub.closeReason ? `: ${sub.closeReason}` : ""
+              }]`
             : sub.studentName;
 
           rows.push({
             cells: [
-              { colSpan: 1, text: String(idx + 1), bg: rowBg, bold: true, color: "#0f172a" },
-              { colSpan: 1, text: nameText, bg: rowBg, bold: true, color: "#0f172a" },
-              { colSpan: 1, text: String(sub.maxScore), bg: rowBg, bold: false, color: "#1e293b" },
-              { colSpan: 1, text: String(sub.score), bg: rowBg, bold: true, color: "#1e3a8a" },
-              { colSpan: 1, text: `${sub.percent}%`, bg: rowBg, bold: true, color: "#0f172a" },
-              { colSpan: 1, text: disp.levelLabel, bg: rowBg, bold: true, color: "#0f172a" },
-              { colSpan: 1, text: disp.missedSections, bg: rowBg, bold: false, color: "#334155" },
-              { colSpan: 1, text: disp.recommendation, bg: rowBg, bold: false, color: "#334155" },
+              {
+                colSpan: 1,
+                text: String(idx + 1),
+                bg: rowBg,
+                bold: true,
+                color: "#0f172a",
+              },
+              {
+                colSpan: 1,
+                text: nameText,
+                bg: rowBg,
+                bold: true,
+                color: "#0f172a",
+              },
+              {
+                colSpan: 1,
+                text: String(sub.maxScore),
+                bg: rowBg,
+                bold: false,
+                color: "#1e293b",
+              },
+              {
+                colSpan: 1,
+                text: String(sub.score),
+                bg: rowBg,
+                bold: true,
+                color: "#1e3a8a",
+              },
+              {
+                colSpan: 1,
+                text: `${sub.percent}%`,
+                bg: rowBg,
+                bold: true,
+                color: "#0f172a",
+              },
+              {
+                colSpan: 1,
+                text: disp.levelLabel,
+                bg: rowBg,
+                bold: true,
+                color: "#0f172a",
+              },
+              {
+                colSpan: 1,
+                text: disp.missedSections,
+                bg: rowBg,
+                bold: false,
+                color: "#334155",
+              },
+              {
+                colSpan: 1,
+                text: disp.recommendation,
+                bg: rowBg,
+                bold: false,
+                color: "#334155",
+              },
             ],
           });
         });
       }
 
-      // 1. Орточо көрсөткүч сабы
       rows.push({
         cells: [
-          { colSpan: 2, text: t.avgRow, bg: "#eff6ff", bold: true, color: "#0f172a" },
-          { colSpan: 1, text: String(analytics.maxScore), bg: "#eff6ff", bold: true, color: "#0f172a" },
-          { colSpan: 1, text: String(analytics.avgScore), bg: "#eff6ff", bold: true, color: "#1e3a8a" },
-          { colSpan: 1, text: `${analytics.avgPercent}%`, bg: "#eff6ff", bold: true, color: "#0f172a" },
-          { colSpan: 1, text: analytics.classLevel.label, bg: "#eff6ff", bold: true, color: "#0f172a" },
+          {
+            colSpan: 2,
+            text: t.avgRow,
+            bg: "#eff6ff",
+            bold: true,
+            color: "#0f172a",
+          },
+          {
+            colSpan: 1,
+            text: String(analytics.maxScore),
+            bg: "#eff6ff",
+            bold: true,
+            color: "#0f172a",
+          },
+          {
+            colSpan: 1,
+            text: String(analytics.avgScore),
+            bg: "#eff6ff",
+            bold: true,
+            color: "#1e3a8a",
+          },
+          {
+            colSpan: 1,
+            text: `${analytics.avgPercent}%`,
+            bg: "#eff6ff",
+            bold: true,
+            color: "#0f172a",
+          },
+          {
+            colSpan: 1,
+            text: analytics.classLevel.label,
+            bg: "#eff6ff",
+            bold: true,
+            color: "#0f172a",
+          },
           {
             colSpan: 1,
             text:
@@ -986,14 +1345,25 @@ function TeacherDiagnosticContent() {
             bold: false,
             color: "#1e293b",
           },
-          { colSpan: 1, text: t.avgAdvice, bg: "#eff6ff", bold: false, color: "#1e293b" },
+          {
+            colSpan: 1,
+            text: t.avgAdvice,
+            bg: "#eff6ff",
+            bold: false,
+            color: "#1e293b",
+          },
         ],
       });
 
-      // 2. Ката кетирилген бөлүмдөр сабы
       rows.push({
         cells: [
-          { colSpan: 2, text: t.missedRow, bg: "#fffbeb", bold: true, color: "#0f172a" },
+          {
+            colSpan: 2,
+            text: t.missedRow,
+            bg: "#fffbeb",
+            bold: true,
+            color: "#0f172a",
+          },
           {
             colSpan: 4,
             text: `${t.attended}: ${analytics.count} / ${analytics.enrolled} ${t.studentsWord} (${analytics.attendanceRate}%) • ${t.highestShort}: ${analytics.maxEarned} ${t.ptsShort} • ${t.lowestShort}: ${analytics.minEarned} ${t.ptsShort}`,
@@ -1011,14 +1381,25 @@ function TeacherDiagnosticContent() {
             bold: true,
             color: "#0f172a",
           },
-          { colSpan: 1, text: t.missedAdvice, bg: "#fffbeb", bold: false, color: "#1e293b" },
+          {
+            colSpan: 1,
+            text: t.missedAdvice,
+            bg: "#fffbeb",
+            bold: false,
+            color: "#1e293b",
+          },
         ],
       });
 
-      // 3. Билим сапаты сабы
       rows.push({
         cells: [
-          { colSpan: 2, text: t.qualityRow, bg: "#ecfdf5", bold: true, color: "#0f172a" },
+          {
+            colSpan: 2,
+            text: t.qualityRow,
+            bg: "#ecfdf5",
+            bold: true,
+            color: "#0f172a",
+          },
           {
             colSpan: 4,
             text: `${t.qualityLabel}: ${analytics.qualityRate}% • ${t.passLabel}: ${analytics.passRate}%`,
@@ -1026,7 +1407,13 @@ function TeacherDiagnosticContent() {
             bold: true,
             color: "#0f172a",
           },
-          { colSpan: 1, text: t.mainTopicsRepeat, bg: "#ecfdf5", bold: true, color: "#0f172a" },
+          {
+            colSpan: 1,
+            text: t.mainTopicsRepeat,
+            bg: "#ecfdf5",
+            bold: true,
+            color: "#0f172a",
+          },
           {
             colSpan: 1,
             text: `${t.levelsBreakdownPrefix}: «5» ${analytics.count5} ${t.studentsWord} (${analytics.pct5}%) • «4» ${analytics.count4} ${t.studentsWord} (${analytics.pct4}%) • «3» ${analytics.count3} ${t.studentsWord} (${analytics.pct3}%) • «2» ${analytics.count2} ${t.studentsWord} (${analytics.pct2}%)`,
@@ -1080,7 +1467,6 @@ function TeacherDiagnosticContent() {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, tableWidth, totalHeight);
 
-      // Башлык
       ctx.fillStyle = "#1b4f8c";
       ctx.font = "bold 24px Arial, sans-serif";
       ctx.fillText(t.tableTitle, padX, 46);
@@ -1094,12 +1480,13 @@ function TeacherDiagnosticContent() {
 
       ctx.fillStyle = "#1e293b";
       ctx.font = "bold 15px Arial, sans-serif";
-      const metaLine = `${t.subjectClass}: ${subjectInfo.label}, ${gradeLabel}     |     ${t.testTypeLabel}: ${t.testTypePrefix} (${activeQCount} ${t.questionsUnit}, ${analytics.maxScore} ${t.pointsUnit}, ${activeDuration} ${t.minutesUnit})     |     ${t.dateLabel}: ${sessionDateText || formatDotDate(new Date())}`;
+      const metaLine = `${t.subjectClass}: ${subjectInfo.label}, ${gradeLabel}     |     ${t.testTypeLabel}: ${t.testTypePrefix} (${activeQCount} ${t.questionsUnit}, ${analytics.maxScore} ${t.pointsUnit}, ${activeDuration} ${t.minutesUnit})     |     ${t.dateLabel}: ${
+        sessionDateText || formatDotDate(new Date())
+      }`;
       ctx.fillText(metaLine, padX, 88);
 
       const tableStartY = 112;
 
-      // Топ группа башлыгы
       const topGroups = [
         { startCol: 0, span: 2, title: t.grpStudents },
         { startCol: 2, span: 4, title: t.grpResults },
@@ -1120,7 +1507,6 @@ function TeacherDiagnosticContent() {
         ctx.fillText(grp.title, gx + cellPadX, tableStartY + 24);
       }
 
-      // 8 тилке башлыгы
       const subHeaders = [
         t.colNo,
         t.colName,
@@ -1150,7 +1536,6 @@ function TeacherDiagnosticContent() {
         sx += w;
       });
 
-      // Саптарды тартуу
       let curY = subHeaderY + headerSubH;
       rows.forEach((r, rIdx) => {
         const rh = computedRowHeights[rIdx];
@@ -1191,7 +1576,6 @@ function TeacherDiagnosticContent() {
         curY += rh;
       });
 
-      // Эскертүү сабы
       ctx.fillStyle = "#475569";
       ctx.font = "13px Arial, sans-serif";
       const footLines = wrapCanvasText(ctx, t.footnote, innerWidth);
@@ -1209,6 +1593,9 @@ function TeacherDiagnosticContent() {
     }
   };
 
+  const activeQuestions = session?.questions || [];
+  const answeredCount = Object.keys(studentAnswers).length;
+
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5">
@@ -1217,7 +1604,9 @@ function TeacherDiagnosticContent() {
             <button
               type="button"
               onClick={() =>
-                router.push(`/class/${encodeURIComponent(rawGrade)}/${rawSubject}`)
+                router.push(
+                  `/class/${encodeURIComponent(rawGrade)}/${rawSubject}`
+                )
               }
               className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
@@ -1295,7 +1684,9 @@ function TeacherDiagnosticContent() {
                 max={180}
                 value={durationMinutes}
                 onChange={(e) =>
-                  setDurationMinutes(Math.max(1, Number(e.target.value) || 15))
+                  setDurationMinutes(
+                    Math.max(1, Number(e.target.value) || 15)
+                  )
                 }
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
               />
@@ -1348,14 +1739,30 @@ function TeacherDiagnosticContent() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <button
-              type="button"
-              disabled={creating}
-              onClick={handleCreateSession}
-              className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
-            >
-              {creating ? t.creatingBtn : t.createBtn}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={handleCreateSession}
+                className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
+              >
+                {creating ? t.creatingBtn : t.createBtn}
+              </button>
+
+              <button
+                type="button"
+                disabled={creating}
+                style={{ touchAction: "manipulation" }}
+                onClick={() =>
+                  showInPageTest
+                    ? setShowInPageTest(false)
+                    : handleOpenInPageTest()
+                }
+                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              >
+                {showInPageTest ? t.hideTestBtn : t.takeHereBtn}
+              </button>
+            </div>
 
             {session && (
               <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
@@ -1375,6 +1782,121 @@ function TeacherDiagnosticContent() {
               </div>
             )}
           </div>
+
+          {showInPageTest && (
+            <div className="mt-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-4 sm:p-5">
+              {!studentStarted ? (
+                <div className="max-w-md space-y-3">
+                  <label className="block text-xs font-bold text-slate-800">
+                    {t.studentNameLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                    placeholder={t.studentNamePlaceholder}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
+                  />
+                  <button
+                    type="button"
+                    style={{ touchAction: "manipulation" }}
+                    onClick={() => {
+                      if (!studentName.trim()) {
+                        setStatusMsg(t.enterNameFirst);
+                        return;
+                      }
+                      setStatusMsg(null);
+                      setStudentAnswers({});
+                      setStudentStarted(true);
+                    }}
+                    className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+                  >
+                    {t.startStudentTestBtn}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
+                    <span>{studentName}</span>
+                    <span>
+                      {t.answeredLabel}: {answeredCount} /{" "}
+                      {activeQuestions.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {activeQuestions.map((q, qIdx) => {
+                      const chosenIdx = studentAnswers[q.id];
+                      return (
+                        <div
+                          key={q.id}
+                          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                        >
+                          <div className="text-[11px] font-bold text-slate-500">
+                            {q.sectionTitle}
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">
+                            {qIdx + 1}. {q.questionText}
+                          </div>
+
+                          <div className="mt-3 space-y-2">
+                            {q.options.map((opt, optIdx) => {
+                              const isSelected = chosenIdx === optIdx;
+                              return (
+                                <button
+                                  key={`${q.id}-opt-${optIdx}`}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  style={{
+                                    touchAction: "manipulation",
+                                    WebkitTapHighlightColor: "transparent",
+                                  }}
+                                  onClick={() =>
+                                    handleSelectStudentAnswer(q.id, optIdx)
+                                  }
+                                  className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
+                                    isSelected
+                                      ? "border-blue-600 bg-blue-50 text-blue-950"
+                                      : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
+                                      isSelected
+                                        ? "border-blue-600 bg-blue-600 text-white"
+                                        : "border-slate-400 text-slate-500"
+                                    }`}
+                                  >
+                                    {String.fromCharCode(65 + optIdx)}
+                                  </span>
+                                  <span className="flex-1 leading-snug">
+                                    {opt}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submittingStudent}
+                    style={{ touchAction: "manipulation" }}
+                    onClick={handleSubmitInPageStudentTest}
+                    className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {submittingStudent
+                      ? t.submittingTestBtn
+                      : t.submitTestBtn}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div
@@ -1387,15 +1909,17 @@ function TeacherDiagnosticContent() {
             </h1>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs font-semibold text-slate-700">
               <span>
-                <strong>{t.subjectClass}:</strong> {subjectInfo.label}, {gradeLabel}
+                <strong>{t.subjectClass}:</strong> {subjectInfo.label},{" "}
+                {gradeLabel}
               </span>
               <span>
-                <strong>{t.testTypeLabel}:</strong> {t.testTypePrefix} ({activeQCount}{" "}
-                {t.questionsUnit}, {analytics.maxScore} {t.pointsUnit}, {activeDuration}{" "}
-                {t.minutesUnit})
+                <strong>{t.testTypeLabel}:</strong> {t.testTypePrefix} (
+                {activeQCount} {t.questionsUnit}, {analytics.maxScore}{" "}
+                {t.pointsUnit}, {activeDuration} {t.minutesUnit})
               </span>
               <span>
-                <strong>{t.dateLabel}:</strong> <strong>{sessionDateText}</strong>
+                <strong>{t.dateLabel}:</strong>{" "}
+                <strong>{sessionDateText}</strong>
               </span>
             </div>
           </div>
@@ -1463,7 +1987,7 @@ function TeacherDiagnosticContent() {
                   </tr>
                 ) : (
                   submissions.map((sub, idx) => {
-                    const disp = localizeSubmissionForDisplay(sub, lang);
+                    const disp = localizeSubmissionForDisplay(sub, lang, idx);
                     return (
                       <tr key={sub.id} className="even:bg-slate-50/70">
                         <td className="border border-slate-300 px-2.5 py-2 font-bold">
@@ -1502,7 +2026,10 @@ function TeacherDiagnosticContent() {
                 )}
 
                 <tr className="bg-blue-50/80 font-bold text-slate-900">
-                  <td colSpan={2} className="border border-slate-300 px-3 py-2">
+                  <td
+                    colSpan={2}
+                    className="border border-slate-300 px-3 py-2"
+                  >
                     {t.avgRow}
                   </td>
                   <td className="border border-slate-300 px-2.5 py-2">
