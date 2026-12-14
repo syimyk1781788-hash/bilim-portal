@@ -2,14 +2,22 @@
 
 // Файл: app/diag/[id]/page.tsx  (окуучу шилтеме аркылуу ушул баракчага кирет)
 
+export const dynamic = "force-dynamic";
+
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabaseClient(): SupabaseClient | null {
+  if (supabaseClient) return supabaseClient;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  supabaseClient = createClient(url, key);
+  return supabaseClient;
+}
 
 type Lang = "ky" | "ru";
 
@@ -148,7 +156,12 @@ export default function StudentDiagnosticPage() {
     let cancelled = false;
     (async () => {
       if (!sessionId) {
-        setState("notfound");
+        if (!cancelled) setState("notfound");
+        return;
+      }
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        if (!cancelled) setState("notfound");
         return;
       }
       let sess: Sess | null = null;
@@ -193,6 +206,11 @@ export default function StudentDiagnosticPage() {
   const submit = useCallback(
     async (auto: boolean) => {
       if (!session || submittedRef.current) return;
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        setMsg(t.saveError);
+        return;
+      }
       submittedRef.current = true;
       setSubmitting(true);
       setMsg(null);
@@ -278,19 +296,22 @@ export default function StudentDiagnosticPage() {
       return;
     }
     setMsg(null);
-    try {
-      const { data } = await supabase
-        .from("diagnostic_submissions")
-        .select("id")
-        .eq("session_id", sessionId)
-        .eq("account_key", clean.toLowerCase().replace(/\s+/g, "_"))
-        .limit(1);
-      if (data && data.length > 0) {
-        setMsg(t.already);
-        return;
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        const { data } = await supabase
+          .from("diagnostic_submissions")
+          .select("id")
+          .eq("session_id", sessionId)
+          .eq("account_key", clean.toLowerCase().replace(/\s+/g, "_"))
+          .limit(1);
+        if (data && data.length > 0) {
+          setMsg(t.already);
+          return;
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
     setAnswers({});
     setQs(prepareForStudent(session?.questions ?? []));
