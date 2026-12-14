@@ -740,6 +740,11 @@ function TeacherDiagnosticContent() {
           null
         : null;
 
+    const currentLang: "ky" | "ru" =
+      requestedSessionId && requestedSessionId.includes("-ru-") ? "ru" : "ky";
+    const localizedGrade = normalizeGradeKey(rawGrade, currentLang);
+    const localizedSubject = normalizeSubjectKey(rawSubject, currentLang);
+
     if (!requestedSessionId) {
       try {
         await supabase.rpc("cleanup_expired_diagnostics");
@@ -815,6 +820,45 @@ function TeacherDiagnosticContent() {
       // ignore
     }
 
+    if (!activeSession && requestedSessionId) {
+      let dbRows: any[] = [];
+      try {
+        const { data: dbQuestions } = await supabase
+          .from("diagnostic_questions")
+          .select("*")
+          .eq("class_grade", canonicalGrade)
+          .eq("subject", localizedSubject.slug)
+          .eq("lang", currentLang);
+        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
+          dbRows = dbQuestions;
+        }
+      } catch {
+        // ignore
+      }
+
+      const nowIso = new Date().toISOString();
+      const expIso = new Date(Date.now() + TWELVE_HOURS_MS).toISOString();
+      activeSession = {
+        id: requestedSessionId,
+        classGrade: canonicalGrade,
+        subject: localizedSubject.slug,
+        subjectLabel: localizedSubject.label,
+        questionCount: 20,
+        durationMinutes: 20,
+        lang: currentLang,
+        questions: buildUniqueQuestions(
+          localizedGrade,
+          localizedSubject.label,
+          20,
+          currentLang,
+          dbRows
+        ),
+        createdAt: nowIso,
+        expiresAt: expIso,
+      };
+      setLang(currentLang);
+    }
+
     setSession(activeSession);
 
     if (!activeSession || requestedSessionId) {
@@ -870,7 +914,7 @@ function TeacherDiagnosticContent() {
     }
 
     setSubmissions(loadedSubs);
-  }, [rawGrade, subjectInfo.slug, localSessionKey]);
+  }, [rawGrade, rawSubject, subjectInfo.slug, localSessionKey]);
 
   useEffect(() => {
     pruneAndLoad();
@@ -1662,7 +1706,6 @@ function TeacherDiagnosticContent() {
   const activeQuestions = session?.questions || [];
   const answeredCount = Object.keys(studentAnswers).length;
 
-  // Окуучу шилтеме менен киргенде (?session=...) — өзүнчө окуучу экраны
   if (isStudentLinkView) {
     return (
       <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6">
@@ -1848,7 +1891,6 @@ function TeacherDiagnosticContent() {
     );
   }
 
-  // Мугалимдин барагы
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5">
