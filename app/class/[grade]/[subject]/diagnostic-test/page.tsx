@@ -57,6 +57,16 @@ interface DiagnosticSubmissionRow {
   expiresAt: string;
 }
 
+interface StudentOwnSummary {
+  studentName: string;
+  score: number;
+  maxScore: number;
+  percent: number;
+  levelLabel: string;
+  missedSections: string;
+  recommendation: string;
+}
+
 const SUBJECT_LABELS_KY: Record<string, string> = {
   math: "Математика",
   matematika: "Математика",
@@ -131,20 +141,18 @@ const UI_TEXT = {
     ruBtn: "Орусча",
     createBtn: "🔗 Тест баштоо жана шилтеме түзүү",
     creatingBtn: "Түзүлүүдө...",
-    takeHereBtn: "📱 Ушул баракчадан тест тапшыруу",
-    hideTestBtn: "Тестти жашыруу",
     studentNameLabel: "Окуучунун аты-жөнү",
     studentNamePlaceholder: "Мисалы: Алина Каримова",
     startStudentTestBtn: "Тестти баштоо",
     enterNameFirst: "Тестти баштоо үчүн окуучунун аты-жөнүн жазыңыз.",
     answeredLabel: "Белгиленди",
-    submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
-    submittingTestBtn: "Жыйынтык сакталууда...",
-    testSubmittedMsg: "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
+    submitTestBtn: "Тестти аяктоо жана жыйынтыкты жөнөтүү",
+    submittingTestBtn: "Жыйынтык жөнөтүлүүдө...",
+    testSubmittedMsg: "Жыйынтык мугалимдин таблицасына жөнөтүлдү!",
     copyBtn: "Көчүрүү",
     linkCopied: "Шилтеме көчүрүлдү! Окуучуларга жөнөтсөңүз болот.",
     sessionCreated:
-      "Жаңы диагностикалык тест даярдалды! Суроолор кайталанбай түзүлдү.",
+      "Жаңы диагностикалык тест даярдалды! Шилтемени окуучуларга жөнөтүңүз.",
     imgSaved: "Аналитикалык таблица PNG сүрөт катары сакталды.",
     tableTitle: "Диагностикалык тесттин бирдиктүү аналитикалык таблицасы",
     subjectClass: "Предмет / Класс",
@@ -166,7 +174,7 @@ const UI_TEXT = {
     colMissed: "Ката кетирген бөлүмү жана суроолору (№)",
     colRec: "Жекече кеңештер жана сунуштар",
     emptySubmissions:
-      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Жогорудан тестти баштаңыз же шилтемени жөнөтүңүз.",
+      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Шилтемени окуучуларга жөнөтүңүз.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
     noTopMissed: "Ката бөлүмдөр белгиленген эмес.",
@@ -189,6 +197,11 @@ const UI_TEXT = {
     levelsBreakdownPrefix: "Деңгээлдер",
     footnote:
       "Эскертүү: Билим сапаты «5» жана «4» алган окуучулардын катышкан окуучуларга болгон пайыздык катышы менен эсептелет. Сессия жана жыйынтыктар түзүлгөндөн 12 саат өткөндө автоматтык өчөт.",
+    studentLinkExpired:
+      "Бул тест шилтемесинин мөөнөтү бүткөн же активдүү эмес. Мугалимден жаңы шилтеме сураңыз.",
+    yourMissedTitle: "Ката кетирген бөлүмдөр жана суроолор:",
+    yourAdviceTitle: "Сизге жекече сунуш:",
+    takeAgainBtn: "Башка окуучу үчүн кайра баштоо",
   },
   ru: {
     loading: "Загрузка диагностической панели...",
@@ -207,21 +220,18 @@ const UI_TEXT = {
     ruBtn: "Русский",
     createBtn: "🔗 Начать тест и создать ссылку",
     creatingBtn: "Создание...",
-    takeHereBtn: "📱 Пройти тест прямо на этой странице",
-    hideTestBtn: "Скрыть тест",
     studentNameLabel: "Имя и фамилия ученика",
     studentNamePlaceholder: "Например: Алина Каримова",
     startStudentTestBtn: "Начать тест",
     enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
     answeredLabel: "Отвечено",
-    submitTestBtn: "Завершить тест и сохранить результат",
-    submittingTestBtn: "Сохранение результата...",
-    testSubmittedMsg:
-      "Тест завершён! Результат и индивидуальная рекомендация добавлены в таблицу.",
+    submitTestBtn: "Завершить тест и отправить результат",
+    submittingTestBtn: "Отправка результата...",
+    testSubmittedMsg: "Результат отправлен в таблицу учителя!",
     copyBtn: "Копировать",
     linkCopied: "Ссылка скопирована! Можете отправить её ученикам.",
     sessionCreated:
-      "Новый диагностический тест создан! Вопросы сформированы без повторов.",
+      "Новый диагностический тест создан! Отправьте ссылку ученикам.",
     imgSaved: "Аналитическая таблица сохранена как изображение PNG.",
     tableTitle: "Единая аналитическая таблица диагностического теста",
     subjectClass: "Предмет / Класс",
@@ -243,7 +253,7 @@ const UI_TEXT = {
     colMissed: "Разделы и номера вопросов с ошибками (№)",
     colRec: "Индивидуальные советы и рекомендации",
     emptySubmissions:
-      "Пока никто из учеников не прошёл тест по этой сессии. Запустите тест выше или отправьте ссылку ученикам.",
+      "Пока никто из учеников не прошёл тест по этой сессии. Отправьте ссылку ученикам.",
     autoClosedBadge: "Закрыто при выходе",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
     noTopMissed: "Разделы с ошибками не отмечены.",
@@ -266,6 +276,11 @@ const UI_TEXT = {
     levelsBreakdownPrefix: "Уровни",
     footnote:
       "Примечание: Качество знаний рассчитывается как процент учеников, получивших «5» и «4», от числа участвовавших. Сессия и результаты автоматически удаляются через 12 часов после создания.",
+    studentLinkExpired:
+      "Срок этой ссылки истёк или сессия неактивна. Запросите новую ссылку у учителя.",
+    yourMissedTitle: "Разделы и вопросы с ошибками:",
+    yourAdviceTitle: "Индивидуальная рекомендация для вас:",
+    takeAgainBtn: "Начать заново для другого ученика",
   },
 } as const;
 
@@ -665,19 +680,22 @@ function TeacherDiagnosticContent() {
     : String(params?.subject ?? "");
 
   const [mounted, setMounted] = useState(false);
+  const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [durationMinutes, setDurationMinutes] = useState<number>(20);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
 
-  // Бир эле баракчада тест тапшыруу режими
-  const [showInPageTest, setShowInPageTest] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>("");
   const [studentStarted, setStudentStarted] = useState<boolean>(false);
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
     {}
   );
   const [submittingStudent, setSubmittingStudent] = useState<boolean>(false);
+  const [studentSummary, setStudentSummary] =
+    useState<StudentOwnSummary | null>(null);
+
+  const isStudentLinkView = Boolean(linkSessionId);
 
   const t = UI_TEXT[lang];
   const gradeLabel = useMemo(
@@ -701,9 +719,7 @@ function TeacherDiagnosticContent() {
       const sidFromUrl = new URLSearchParams(window.location.search).get(
         "session"
       );
-      if (sidFromUrl) {
-        setShowInPageTest(true);
-      }
+      setLinkSessionId(sidFromUrl ? sidFromUrl.trim() : null);
     }
   }, []);
 
@@ -720,28 +736,34 @@ function TeacherDiagnosticContent() {
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
     const requestedSessionId =
       typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("session")
+        ? new URLSearchParams(window.location.search).get("session")?.trim() ||
+          null
         : null;
 
-    try {
-      await supabase.rpc("cleanup_expired_diagnostics");
-    } catch {
-      // ignore
+    if (!requestedSessionId) {
+      try {
+        await supabase.rpc("cleanup_expired_diagnostics");
+      } catch {
+        // ignore
+      }
     }
 
     let activeSession: DiagnosticSessionRecord | null = null;
-    try {
-      const rawLocal = window.localStorage.getItem(localSessionKey);
-      if (rawLocal) {
-        const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
-        if (new Date(parsed.expiresAt).getTime() > nowMs) {
-          activeSession = parsed;
-        } else {
-          window.localStorage.removeItem(localSessionKey);
+
+    if (!requestedSessionId) {
+      try {
+        const rawLocal = window.localStorage.getItem(localSessionKey);
+        if (rawLocal) {
+          const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
+          if (new Date(parsed.expiresAt).getTime() > nowMs) {
+            activeSession = parsed;
+          } else {
+            window.localStorage.removeItem(localSessionKey);
+          }
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
 
     try {
@@ -782,10 +804,12 @@ function TeacherDiagnosticContent() {
           expiresAt: row.expires_at,
         };
         setLang(sessionLang);
-        window.localStorage.setItem(
-          localSessionKey,
-          JSON.stringify(activeSession)
-        );
+        if (!requestedSessionId) {
+          window.localStorage.setItem(
+            localSessionKey,
+            JSON.stringify(activeSession)
+          );
+        }
       }
     } catch {
       // ignore
@@ -793,7 +817,7 @@ function TeacherDiagnosticContent() {
 
     setSession(activeSession);
 
-    if (!activeSession) {
+    if (!activeSession || requestedSessionId) {
       setSubmissions([]);
       return;
     }
@@ -822,7 +846,7 @@ function TeacherDiagnosticContent() {
         .gt("expires_at", new Date().toISOString())
         .order("submitted_at", { ascending: true });
 
-      if (dbSubs && dbSubs.length > 0) {
+      if (dbSubs) {
         loadedSubs = dbSubs.map((d) => ({
           id: d.id,
           sessionId: d.session_id,
@@ -944,6 +968,7 @@ function TeacherDiagnosticContent() {
       setSubmissions([]);
       setStudentAnswers({});
       setStudentStarted(false);
+      setStudentSummary(null);
       return newSession;
     },
     [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
@@ -957,18 +982,6 @@ function TeacherDiagnosticContent() {
     setStatusMsg((prev) => prev || UI_TEXT[lang].sessionCreated);
   };
 
-  const handleOpenInPageTest = async () => {
-    setStatusMsg(null);
-    if (!session || session.lang !== lang || session.questions.length === 0) {
-      setCreating(true);
-      await prepareSessionRecord();
-      setCreating(false);
-    }
-    setShowInPageTest(true);
-    setStudentStarted(false);
-    setStudentAnswers({});
-  };
-
   const handleSelectStudentAnswer = (questionId: string, optIdx: number) => {
     setStudentAnswers((prev) => ({
       ...prev,
@@ -976,14 +989,19 @@ function TeacherDiagnosticContent() {
     }));
   };
 
-  const handleSubmitInPageStudentTest = async () => {
+  const handleSubmitStudentTest = async () => {
     const cleanName = studentName.trim();
     if (!cleanName) {
       setStatusMsg(t.enterNameFirst);
       return;
     }
 
-    const activeSess = session || (await prepareSessionRecord());
+    const activeSess = session;
+    if (!activeSess) {
+      setStatusMsg(t.studentLinkExpired);
+      return;
+    }
+
     setSubmittingStudent(true);
     setStatusMsg(null);
 
@@ -1026,7 +1044,7 @@ function TeacherDiagnosticContent() {
       percent,
       missedSummary,
       lang,
-      submissions.length
+      Math.floor(Math.random() * 97) + 1
     );
 
     const newSub: DiagnosticSubmissionRow = {
@@ -1067,27 +1085,42 @@ function TeacherDiagnosticContent() {
         expires_at: newSub.expiresAt,
       });
 
-    const updatedSubs = [...submissions, newSub];
-    setSubmissions(updatedSubs);
-    try {
-      window.localStorage.setItem(
-        `bilim_diag_subs_v2:${activeSess.id}`,
-        JSON.stringify(updatedSubs)
+    setSubmittingStudent(false);
+
+    if (subErr) {
+      setStatusMsg(
+        lang === "ru"
+          ? `Ошибка отправки результата: ${subErr.message}`
+          : `Жыйынтыкты жөнөтүүдө ката чыкты: ${subErr.message}`
       );
-    } catch {
-      // ignore
+      return;
     }
 
-    setSubmittingStudent(false);
+    if (!isStudentLinkView) {
+      const updatedSubs = [...submissions, newSub];
+      setSubmissions(updatedSubs);
+      try {
+        window.localStorage.setItem(
+          `bilim_diag_subs_v2:${activeSess.id}`,
+          JSON.stringify(updatedSubs)
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    setStudentSummary({
+      studentName: cleanName,
+      score,
+      maxScore,
+      percent,
+      levelLabel,
+      missedSections,
+      recommendation,
+    });
     setStudentStarted(false);
     setStudentAnswers({});
-    setStudentName("");
-    setShowInPageTest(false);
-    setStatusMsg(
-      subErr
-        ? `${t.testSubmittedMsg} (Базага жазуу эскертүүсү: ${subErr.message})`
-        : t.testSubmittedMsg
-    );
+    setStatusMsg(t.testSubmittedMsg);
   };
 
   const shareUrl = useMemo(() => {
@@ -1629,6 +1662,193 @@ function TeacherDiagnosticContent() {
   const activeQuestions = session?.questions || [];
   const answeredCount = Object.keys(studentAnswers).length;
 
+  // Окуучу шилтеме менен киргенде (?session=...) — өзүнчө окуучу экраны
+  if (isStudentLinkView) {
+    return (
+      <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="text-xs font-extrabold text-blue-700">
+              {session?.classGrade || gradeLabel} •{" "}
+              {session?.subjectLabel || subjectInfo.label}
+            </div>
+            <h1 className="mt-1 text-base font-extrabold text-slate-900">
+              {t.testTypePrefix} ({activeQuestions.length || activeQCount}{" "}
+              {t.questionsUnit})
+            </h1>
+          </div>
+
+          {statusMsg && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-900">
+              {statusMsg}
+            </div>
+          )}
+
+          {!session ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm font-bold text-slate-700 shadow-sm">
+              {t.studentLinkExpired}
+            </div>
+          ) : studentSummary ? (
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="text-center">
+                <div className="text-base font-extrabold text-emerald-700">
+                  {studentSummary.studentName}
+                </div>
+                <div className="mt-2 text-2xl font-extrabold text-blue-900">
+                  {studentSummary.score} / {studentSummary.maxScore} (
+                  {studentSummary.percent}%)
+                </div>
+                <div className="mt-1 text-xs font-bold text-slate-700">
+                  {studentSummary.levelLabel}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3.5 text-xs">
+                <div className="font-extrabold text-slate-800">
+                  {t.yourMissedTitle}
+                </div>
+                <div className="mt-1 text-slate-700">
+                  {studentSummary.missedSections}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-emerald-50/70 p-3.5 text-xs">
+                <div className="font-extrabold text-emerald-900">
+                  {t.yourAdviceTitle}
+                </div>
+                <div className="mt-1 leading-relaxed text-slate-800">
+                  {studentSummary.recommendation}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                style={{ touchAction: "manipulation" }}
+                onClick={() => {
+                  setStudentSummary(null);
+                  setStudentName("");
+                  setStudentAnswers({});
+                  setStudentStarted(false);
+                  setStatusMsg(null);
+                }}
+                className="w-full rounded-xl bg-[#1b4f8c] py-3 text-xs font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+              >
+                {t.takeAgainBtn}
+              </button>
+            </div>
+          ) : !studentStarted ? (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <label className="block text-xs font-bold text-slate-800">
+                {t.studentNameLabel}
+              </label>
+              <input
+                type="text"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                placeholder={t.studentNamePlaceholder}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
+              />
+              <button
+                type="button"
+                style={{ touchAction: "manipulation" }}
+                onClick={() => {
+                  if (!studentName.trim()) {
+                    setStatusMsg(t.enterNameFirst);
+                    return;
+                  }
+                  setStatusMsg(null);
+                  setStudentAnswers({});
+                  setStudentStarted(true);
+                }}
+                className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+              >
+                {t.startStudentTestBtn}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
+                <span>{studentName}</span>
+                <span>
+                  {t.answeredLabel}: {answeredCount} / {activeQuestions.length}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {activeQuestions.map((q, qIdx) => {
+                  const chosenIdx = studentAnswers[q.id];
+                  return (
+                    <div
+                      key={q.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                    >
+                      <div className="text-[11px] font-bold text-slate-500">
+                        {q.sectionTitle}
+                      </div>
+                      <div className="mt-1 text-sm font-bold text-slate-900">
+                        {qIdx + 1}. {q.questionText}
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        {q.options.map((opt, optIdx) => {
+                          const isSelected = chosenIdx === optIdx;
+                          return (
+                            <button
+                              key={`${q.id}-opt-${optIdx}`}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              style={{
+                                touchAction: "manipulation",
+                                WebkitTapHighlightColor: "transparent",
+                              }}
+                              onClick={() =>
+                                handleSelectStudentAnswer(q.id, optIdx)
+                              }
+                              className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
+                                isSelected
+                                  ? "border-blue-600 bg-blue-50 text-blue-950"
+                                  : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
+                                  isSelected
+                                    ? "border-blue-600 bg-blue-600 text-white"
+                                    : "border-slate-400 text-slate-500"
+                                }`}
+                              >
+                                {String.fromCharCode(65 + optIdx)}
+                              </span>
+                              <span className="flex-1 leading-snug">
+                                {opt}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={submittingStudent}
+                style={{ touchAction: "manipulation" }}
+                onClick={handleSubmitStudentTest}
+                className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              >
+                {submittingStudent ? t.submittingTestBtn : t.submitTestBtn}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Мугалимдин барагы
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5">
@@ -1772,30 +1992,14 @@ function TeacherDiagnosticContent() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={creating}
-                onClick={handleCreateSession}
-                className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
-              >
-                {creating ? t.creatingBtn : t.createBtn}
-              </button>
-
-              <button
-                type="button"
-                disabled={creating}
-                style={{ touchAction: "manipulation" }}
-                onClick={() =>
-                  showInPageTest
-                    ? setShowInPageTest(false)
-                    : handleOpenInPageTest()
-                }
-                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-              >
-                {showInPageTest ? t.hideTestBtn : t.takeHereBtn}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={creating}
+              onClick={handleCreateSession}
+              className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
+            >
+              {creating ? t.creatingBtn : t.createBtn}
+            </button>
 
             {session && (
               <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
@@ -1815,121 +2019,6 @@ function TeacherDiagnosticContent() {
               </div>
             )}
           </div>
-
-          {showInPageTest && (
-            <div className="mt-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-4 sm:p-5">
-              {!studentStarted ? (
-                <div className="max-w-md space-y-3">
-                  <label className="block text-xs font-bold text-slate-800">
-                    {t.studentNameLabel}
-                  </label>
-                  <input
-                    type="text"
-                    value={studentName}
-                    onChange={(e) => setStudentName(e.target.value)}
-                    placeholder={t.studentNamePlaceholder}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
-                  />
-                  <button
-                    type="button"
-                    style={{ touchAction: "manipulation" }}
-                    onClick={() => {
-                      if (!studentName.trim()) {
-                        setStatusMsg(t.enterNameFirst);
-                        return;
-                      }
-                      setStatusMsg(null);
-                      setStudentAnswers({});
-                      setStudentStarted(true);
-                    }}
-                    className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
-                  >
-                    {t.startStudentTestBtn}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
-                    <span>{studentName}</span>
-                    <span>
-                      {t.answeredLabel}: {answeredCount} /{" "}
-                      {activeQuestions.length}
-                    </span>
-                  </div>
-
-                  <div className="space-y-3">
-                    {activeQuestions.map((q, qIdx) => {
-                      const chosenIdx = studentAnswers[q.id];
-                      return (
-                        <div
-                          key={q.id}
-                          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                        >
-                          <div className="text-[11px] font-bold text-slate-500">
-                            {q.sectionTitle}
-                          </div>
-                          <div className="mt-1 text-sm font-bold text-slate-900">
-                            {qIdx + 1}. {q.questionText}
-                          </div>
-
-                          <div className="mt-3 space-y-2">
-                            {q.options.map((opt, optIdx) => {
-                              const isSelected = chosenIdx === optIdx;
-                              return (
-                                <button
-                                  key={`${q.id}-opt-${optIdx}`}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={isSelected}
-                                  style={{
-                                    touchAction: "manipulation",
-                                    WebkitTapHighlightColor: "transparent",
-                                  }}
-                                  onClick={() =>
-                                    handleSelectStudentAnswer(q.id, optIdx)
-                                  }
-                                  className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
-                                    isSelected
-                                      ? "border-blue-600 bg-blue-50 text-blue-950"
-                                      : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
-                                  }`}
-                                >
-                                  <span
-                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
-                                      isSelected
-                                        ? "border-blue-600 bg-blue-600 text-white"
-                                        : "border-slate-400 text-slate-500"
-                                    }`}
-                                  >
-                                    {String.fromCharCode(65 + optIdx)}
-                                  </span>
-                                  <span className="flex-1 leading-snug">
-                                    {opt}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={submittingStudent}
-                    style={{ touchAction: "manipulation" }}
-                    onClick={handleSubmitInPageStudentTest}
-                    className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-                  >
-                    {submittingStudent
-                      ? t.submittingTestBtn
-                      : t.submitTestBtn}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         <div
