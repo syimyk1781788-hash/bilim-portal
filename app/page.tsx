@@ -35,6 +35,8 @@ const BOZ_UY_3D_IMAGE = "/Gemini_Generated_Image_gitp1sgitp1sgitp.png";
 
 const FLAG_FIND_IMAGE = "/flag-find.png";
 
+const CHEMISTRY_BRICK_IMAGE = "/chemistry-brick.png";
+
 const BILIM_QUIZ_IMAGE = "/bilim-quiz.png";
 
 const CLASSES_SHOWCASE_IMAGE =
@@ -86,6 +88,13 @@ const PAGE_KNOWLEDGE_BASE: KnowledgeItem[] = [
       "«3D Боз үй» — улуттук маданиятты таанытуучу интерактивдүү 3D оюн. Боз үйдүн 14 бөлүгүн туура иретте таап, 1 же 2 окуучу менен чогултууга болот (/games/boz-uy).",
     bodyRu:
       "«3D Юрта» — интерактивная 3D-игра по национальной культуре: нужно найти и установить 14 деталей юрты в правильном порядке для 1 или 2 учеников (/games/boz-uy).",
+  },
+  {
+    keys: ["химия", "блок жаргыч", "chemistry", "brick", "химиялык"],
+    bodyKy:
+      "«Химиялык Блок Жаргыч» — 2 командалык интерактивдүү химия оюну: суроолорго жооп берип, шариктер жана бонустар менен блокторду жардыруу оюну (/games/chemistry-brick).",
+    bodyRu:
+      "«Химический Блок-Брейкер» — интерактивная командная игра по химии для 2 команд с вопросами, шариками и бонусами (/games/chemistry-brick).",
   },
   {
     keys: ["суроо-жооп", "вопрос-ответ", "рейтинг", "упай"],
@@ -151,8 +160,8 @@ function getRichPageBotReply(query: string, lang: "ky" | "ru"): string {
     q.includes("обзор")
   ) {
     return lang === "ky"
-      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, Тоо өрөөн жана чокуларды тап, Мамлекеттин желегин тап, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
-      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Bilim Quiz) и разделы материалов, тестов и AI.";
+      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, Тоо өрөөн жана чокуларды тап, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
+      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Химический Блок-Брейкер и Bilim Quiz) и разделы материалов, тестов и AI.";
   }
 
   for (const item of PAGE_KNOWLEDGE_BASE) {
@@ -459,7 +468,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Bilim Quiz).\nСуроо: ${trimmed}`,
+          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Bilim Quiz).\nСуроо: ${trimmed}`,
           lang,
           detailed: true,
         }),
@@ -603,6 +612,15 @@ export default function Home() {
             href: "/games/flag-find",
             image: FLAG_FIND_IMAGE,
           },
+          {
+            slug: "chemistry-brick",
+            tag: "ХИМИЯ • ОЮН",
+            title: "Химиялык Блок Жаргыч",
+            desc: "2 командалык интерактивдик химия оюну: суроолорго жооп берип, блокторду жарыңыз.",
+            badge: "🧪",
+            href: "/games/chemistry-brick",
+            image: CHEMISTRY_BRICK_IMAGE,
+          },
         ]
       : [
           {
@@ -667,6 +685,15 @@ export default function Home() {
             badge: "🚩",
             href: "/games/flag-find",
             image: FLAG_FIND_IMAGE,
+          },
+          {
+            slug: "chemistry-brick",
+            tag: "ХИМИЯ • ИГРА",
+            title: "Химический Блок-Брейкер",
+            desc: "Интерактивная командная игра по химии: отвечайте на вопросы и разбивайте блоки.",
+            badge: "🧪",
+            href: "/games/chemistry-brick",
+            image: CHEMISTRY_BRICK_IMAGE,
           },
         ];
 
@@ -736,6 +763,15 @@ export default function Home() {
             image: TRUE_FALSE_IMAGE,
             href: "/games/true-false-blitz",
           },
+          {
+            id: "slide-chemistry-brick",
+            slug: "chemistry-brick",
+            badge: "🧪",
+            category: "ХИМИЯ ОЮНУ",
+            title: "Химиялык Блок Жаргыч",
+            image: CHEMISTRY_BRICK_IMAGE,
+            href: "/games/chemistry-brick",
+          },
         ]
       : [
           {
@@ -800,6 +836,15 @@ export default function Home() {
             title: "Туура жана ката",
             image: TRUE_FALSE_IMAGE,
             href: "/games/true-false-blitz",
+          },
+          {
+            id: "slide-chemistry-brick",
+            slug: "chemistry-brick",
+            badge: "🧪",
+            category: "ХИМИЯ ИГРА",
+            title: "Химический Блок-Брейкер",
+            image: CHEMISTRY_BRICK_IMAGE,
+            href: "/games/chemistry-brick",
           },
         ];
 

@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
-import { getKnowledgeLevel } from "../../lib/knowledgeLevel";
+import { getKnowledgeLevel } from "../../../lib/knowledgeLevel";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
