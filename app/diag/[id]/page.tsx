@@ -2,7 +2,6 @@
 
 // Файл: app/diag/[id]/page.tsx  (окуучу шилтеме аркылуу ушул баракчага кирет)
 
-export const dynamic = "force-dynamic";
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
