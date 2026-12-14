@@ -4,7 +4,7 @@
 
 export const dynamic = "force-dynamic";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
@@ -128,7 +128,7 @@ function fmt(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export default function StudentDiagnosticPage() {
+function StudentDiagnosticContent() {
   const params = useParams<{ id?: string | string[] }>();
   const sessionId = Array.isArray(params?.id)
     ? String(params.id[0] ?? "")
@@ -453,5 +453,21 @@ export default function StudentDiagnosticPage() {
         </>
       )}
     </>
+  );
+}
+
+export default function StudentDiagnosticPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6">
+          <div className="mx-auto max-w-2xl space-y-4">
+            <p className="p-6 text-center text-sm font-bold">Жүктөлүүдө...</p>
+          </div>
+        </div>
+      }
+    >
+      <StudentDiagnosticContent />
+    </Suspense>
   );
 }
