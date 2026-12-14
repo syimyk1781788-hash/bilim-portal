@@ -57,16 +57,6 @@ interface DiagnosticSubmissionRow {
   expiresAt: string;
 }
 
-interface StudentOwnSummary {
-  studentName: string;
-  score: number;
-  maxScore: number;
-  percent: number;
-  levelLabel: string;
-  missedSections: string;
-  recommendation: string;
-}
-
 const SUBJECT_LABELS_KY: Record<string, string> = {
   math: "Математика",
   matematika: "Математика",
@@ -141,19 +131,29 @@ const UI_TEXT = {
     ruBtn: "Орусча",
     createBtn: "🔗 Тест баштоо жана шилтеме түзүү",
     creatingBtn: "Түзүлүүдө...",
+    takeHereBtn: "📱 Ушул баракчадан тест тапшыруу",
+    hideTestBtn: "Тестти жашыруу",
     studentNameLabel: "Окуучунун аты-жөнү",
     studentNamePlaceholder: "Мисалы: Алина Каримова",
     startStudentTestBtn: "Тестти баштоо",
     enterNameFirst: "Тестти баштоо үчүн окуучунун аты-жөнүн жазыңыз.",
     answeredLabel: "Белгиленди",
-    submitTestBtn: "Тестти аяктоо жана жыйынтыкты жөнөтүү",
-    submittingTestBtn: "Жыйынтык жөнөтүлүүдө...",
-    testSubmittedMsg: "Жыйынтык мугалимдин таблицасына жөнөтүлдү!",
+    submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
+    submittingTestBtn: "Жыйынтык сакталууда...",
+    testSubmittedMsg: "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
     copyBtn: "Көчүрүү",
     linkCopied: "Шилтеме көчүрүлдү! Окуучуларга жөнөтсөңүз болот.",
     sessionCreated:
-      "Жаңы диагностикалык тест даярдалды! Шилтемени окуучуларга жөнөтүңүз.",
+      "Жаңы диагностикалык тест даярдалды! Суроолор кайталанбай түзүлдү.",
     imgSaved: "Аналитикалык таблица PNG сүрөт катары сакталды.",
+    fewQuestions:
+      "Базада бул класс/предмет боюнча уникалдуу суроо аз экен: тестке {n} суроо кирди.",
+    imgSavedDelete:
+      "Таблица PNG катары сакталды. Жыйынтыктар 15 мүнөттөн кийин базадан автоматтык түрдө өчөт.",
+    deleteFailed:
+      "Таблица сакталды, бирок базадан автоөчүрүү иштеген жок (supabase-setup.sql аткарылганын текшериңиз).",
+    saveFailed:
+      "Шилтеме түзүлдү, бирок сервердеги базага сакталган жок. Окуучулар башка түзмөктө ача албайт. Интернетти жана Supabase уруксаттарын текшериңиз.",
     tableTitle: "Диагностикалык тесттин бирдиктүү аналитикалык таблицасы",
     subjectClass: "Предмет / Класс",
     testTypeLabel: "Тесттин түрү",
@@ -174,7 +174,7 @@ const UI_TEXT = {
     colMissed: "Ката кетирген бөлүмү жана суроолору (№)",
     colRec: "Жекече кеңештер жана сунуштар",
     emptySubmissions:
-      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Шилтемени окуучуларга жөнөтүңүз.",
+      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Жогорудан тестти баштаңыз же шилтемени жөнөтүңүз.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
     noTopMissed: "Ката бөлүмдөр белгиленген эмес.",
@@ -197,11 +197,6 @@ const UI_TEXT = {
     levelsBreakdownPrefix: "Деңгээлдер",
     footnote:
       "Эскертүү: Билим сапаты «5» жана «4» алган окуучулардын катышкан окуучуларга болгон пайыздык катышы менен эсептелет. Сессия жана жыйынтыктар түзүлгөндөн 12 саат өткөндө автоматтык өчөт.",
-    studentLinkExpired:
-      "Бул тест шилтемесинин мөөнөтү бүткөн же активдүү эмес. Мугалимден жаңы шилтеме сураңыз.",
-    yourMissedTitle: "Ката кетирген бөлүмдөр жана суроолор:",
-    yourAdviceTitle: "Сизге жекече сунуш:",
-    takeAgainBtn: "Башка окуучу үчүн кайра баштоо",
   },
   ru: {
     loading: "Загрузка диагностической панели...",
@@ -220,19 +215,30 @@ const UI_TEXT = {
     ruBtn: "Русский",
     createBtn: "🔗 Начать тест и создать ссылку",
     creatingBtn: "Создание...",
+    takeHereBtn: "📱 Пройти тест прямо на этой странице",
+    hideTestBtn: "Скрыть тест",
     studentNameLabel: "Имя и фамилия ученика",
     studentNamePlaceholder: "Например: Алина Каримова",
     startStudentTestBtn: "Начать тест",
     enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
     answeredLabel: "Отвечено",
-    submitTestBtn: "Завершить тест и отправить результат",
-    submittingTestBtn: "Отправка результата...",
-    testSubmittedMsg: "Результат отправлен в таблицу учителя!",
+    submitTestBtn: "Завершить тест и сохранить результат",
+    submittingTestBtn: "Сохранение результата...",
+    testSubmittedMsg:
+      "Тест завершён! Результат и индивидуальная рекомендация добавлены в таблицу.",
     copyBtn: "Копировать",
     linkCopied: "Ссылка скопирована! Можете отправить её ученикам.",
     sessionCreated:
-      "Новый диагностический тест создан! Отправьте ссылку ученикам.",
+      "Новый диагностический тест создан! Вопросы сформированы без повторов.",
     imgSaved: "Аналитическая таблица сохранена как изображение PNG.",
+    fewQuestions:
+      "В базе мало уникальных вопросов по этому классу/предмету: в тест вошло {n}.",
+    imgSavedDelete:
+      "Таблица сохранена как PNG. Результаты автоматически удалятся из базы через 15 минут.",
+    deleteFailed:
+      "Таблица сохранена, но автоудаление из базы не сработало (проверьте, что supabase-setup.sql выполнен).",
+    saveFailed:
+      "Ссылка создана, но в базе данных не сохранена. Ученики не смогут открыть её на других устройствах. Проверьте интернет и права Supabase.",
     tableTitle: "Единая аналитическая таблица диагностического теста",
     subjectClass: "Предмет / Класс",
     testTypeLabel: "Вид теста",
@@ -253,7 +259,7 @@ const UI_TEXT = {
     colMissed: "Разделы и номера вопросов с ошибками (№)",
     colRec: "Индивидуальные советы и рекомендации",
     emptySubmissions:
-      "Пока никто из учеников не прошёл тест по этой сессии. Отправьте ссылку ученикам.",
+      "Пока никто из учеников не прошёл тест по этой сессии. Запустите тест выше или отправьте ссылку ученикам.",
     autoClosedBadge: "Закрыто при выходе",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
     noTopMissed: "Разделы с ошибками не отмечены.",
@@ -276,11 +282,6 @@ const UI_TEXT = {
     levelsBreakdownPrefix: "Уровни",
     footnote:
       "Примечание: Качество знаний рассчитывается как процент учеников, получивших «5» и «4», от числа участвовавших. Сессия и результаты автоматически удаляются через 12 часов после создания.",
-    studentLinkExpired:
-      "Срок этой ссылки истёк или сессия неактивна. Запросите новую ссылку у учителя.",
-    yourMissedTitle: "Разделы и вопросы с ошибками:",
-    yourAdviceTitle: "Индивидуальная рекомендация для вас:",
-    takeAgainBtn: "Начать заново для другого ученика",
   },
 } as const;
 
@@ -362,6 +363,25 @@ export function getKnowledgeLevel(
   return { label: "Төмөн («2»)", gradeMark: "2", tier: "poor" };
 }
 
+function questionTokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2)
+  );
+}
+
+function isSimilarQuestion(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  let inter = 0;
+  a.forEach((w) => {
+    if (b.has(w)) inter++;
+  });
+  return inter / (a.size + b.size - inter) >= 0.85;
+}
+
 function buildUniqueQuestions(
   gradeLabel: string,
   subjectLabel: string,
@@ -386,11 +406,15 @@ function buildUniqueQuestions(
 
   const seenTexts = new Set<string>();
   const uniquePool: DiagnosticQuestionItem[] = [];
+  const keptTokens: Set<string>[] = [];
 
   for (const q of shuffleArray(existingRows)) {
     const qText = String(q.question_text || q.questionText || "").trim();
     const normKey = qText.toLowerCase();
     if (!qText || seenTexts.has(normKey)) continue;
+    const tokens = questionTokens(qText);
+    if (keptTokens.some((k) => isSimilarQuestion(k, tokens))) continue;
+    keptTokens.push(tokens);
     seenTexts.add(normKey);
 
     const rawOpts: string[] = Array.isArray(q.options) ? q.options : [];
@@ -413,8 +437,10 @@ function buildUniqueQuestions(
     });
   }
 
+  // Базада суроо бар болсо, ойдурма суроо кошулбайт (демо үчүн гана, база бош болгондо)
+  const hasDbPool = uniquePool.length > 0;
   let synthIdx = 1;
-  while (uniquePool.length < count && synthIdx <= count * 4) {
+  while (!hasDbPool && uniquePool.length < count && synthIdx <= count * 4) {
     const sec =
       lang === "ru"
         ? sectionsRu[(synthIdx - 1) % sectionsRu.length]
@@ -671,6 +697,8 @@ function TeacherDiagnosticContent() {
   }>();
   const router = useRouter();
   const tableExportRef = useRef<HTMLDivElement | null>(null);
+  const langSyncedForRef = useRef<string | null>(null);
+  const saveFailedRef = useRef(false);
 
   const rawGrade = Array.isArray(params?.grade)
     ? String(params.grade[0] ?? "8")
@@ -680,22 +708,19 @@ function TeacherDiagnosticContent() {
     : String(params?.subject ?? "");
 
   const [mounted, setMounted] = useState(false);
-  const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [durationMinutes, setDurationMinutes] = useState<number>(20);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
 
+  // Бир эле баракчада тест тапшыруу режими
+  const [showInPageTest, setShowInPageTest] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>("");
   const [studentStarted, setStudentStarted] = useState<boolean>(false);
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
     {}
   );
   const [submittingStudent, setSubmittingStudent] = useState<boolean>(false);
-  const [studentSummary, setStudentSummary] =
-    useState<StudentOwnSummary | null>(null);
-
-  const isStudentLinkView = Boolean(linkSessionId);
 
   const t = UI_TEXT[lang];
   const gradeLabel = useMemo(
@@ -715,12 +740,6 @@ function TeacherDiagnosticContent() {
 
   useEffect(() => {
     setMounted(true);
-    if (typeof window !== "undefined") {
-      const sidFromUrl = new URLSearchParams(window.location.search).get(
-        "session"
-      );
-      setLinkSessionId(sidFromUrl ? sidFromUrl.trim() : null);
-    }
   }, []);
 
   const localSessionKey = useMemo(
@@ -734,62 +753,45 @@ function TeacherDiagnosticContent() {
   const pruneAndLoad = useCallback(async () => {
     const nowMs = Date.now();
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
-    const requestedSessionId =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("session")?.trim() ||
-          null
-        : null;
 
-    const currentLang: "ky" | "ru" =
-      requestedSessionId && requestedSessionId.includes("-ru-") ? "ru" : "ky";
-    const localizedGrade = normalizeGradeKey(rawGrade, currentLang);
-    const localizedSubject = normalizeSubjectKey(rawSubject, currentLang);
-
-    if (!requestedSessionId) {
-      try {
-        await supabase.rpc("cleanup_expired_diagnostics");
-      } catch {
-        // ignore
-      }
+    try {
+      await supabase.rpc("cleanup_expired_diagnostics");
+    } catch {
+      // ignore
     }
 
     let activeSession: DiagnosticSessionRecord | null = null;
-
-    if (!requestedSessionId) {
-      try {
-        const rawLocal = window.localStorage.getItem(localSessionKey);
-        if (rawLocal) {
-          const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
-          if (new Date(parsed.expiresAt).getTime() > nowMs) {
-            activeSession = parsed;
-          } else {
-            window.localStorage.removeItem(localSessionKey);
-          }
+    try {
+      const rawLocal = window.localStorage.getItem(localSessionKey);
+      if (rawLocal) {
+        const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
+        if (new Date(parsed.expiresAt).getTime() > nowMs) {
+          activeSession = parsed;
+        } else {
+          window.localStorage.removeItem(localSessionKey);
         }
-      } catch {
-        // ignore
       }
+    } catch {
+      // ignore
     }
 
     try {
-      let query = supabase
+      const { data: sRows } = await supabase
         .from("diagnostic_sessions")
         .select("*")
-        .gt("expires_at", new Date().toISOString());
+        .eq("class_grade", canonicalGrade)
+        .eq("subject", subjectInfo.slug)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1);
 
-      if (requestedSessionId) {
-        query = query.eq("id", requestedSessionId).limit(1);
-      } else {
-        query = query
-          .eq("class_grade", canonicalGrade)
-          .eq("subject", subjectInfo.slug)
-          .order("created_at", { ascending: false })
-          .limit(1);
-      }
-
-      const { data: sRows } = await query;
-
-      if (sRows && sRows.length > 0) {
+      if (
+        sRows &&
+        sRows.length > 0 &&
+        (!activeSession ||
+          new Date(sRows[0].created_at).getTime() >=
+            new Date(activeSession.createdAt).getTime())
+      ) {
         const row = sRows[0];
         const sessionLang: "ky" | "ru" = row.lang === "ru" ? "ru" : "ky";
         activeSession = {
@@ -808,60 +810,22 @@ function TeacherDiagnosticContent() {
           createdAt: row.created_at,
           expiresAt: row.expires_at,
         };
-        setLang(sessionLang);
-        if (!requestedSessionId) {
-          window.localStorage.setItem(
-            localSessionKey,
-            JSON.stringify(activeSession)
-          );
+        if (langSyncedForRef.current !== row.id) {
+          langSyncedForRef.current = row.id;
+          setLang(sessionLang);
         }
+        window.localStorage.setItem(
+          localSessionKey,
+          JSON.stringify(activeSession)
+        );
       }
     } catch {
       // ignore
     }
 
-    if (!activeSession && requestedSessionId) {
-      let dbRows: any[] = [];
-      try {
-        const { data: dbQuestions } = await supabase
-          .from("diagnostic_questions")
-          .select("*")
-          .eq("class_grade", canonicalGrade)
-          .eq("subject", localizedSubject.slug)
-          .eq("lang", currentLang);
-        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
-          dbRows = dbQuestions;
-        }
-      } catch {
-        // ignore
-      }
-
-      const nowIso = new Date().toISOString();
-      const expIso = new Date(Date.now() + TWELVE_HOURS_MS).toISOString();
-      activeSession = {
-        id: requestedSessionId,
-        classGrade: canonicalGrade,
-        subject: localizedSubject.slug,
-        subjectLabel: localizedSubject.label,
-        questionCount: 20,
-        durationMinutes: 20,
-        lang: currentLang,
-        questions: buildUniqueQuestions(
-          localizedGrade,
-          localizedSubject.label,
-          20,
-          currentLang,
-          dbRows
-        ),
-        createdAt: nowIso,
-        expiresAt: expIso,
-      };
-      setLang(currentLang);
-    }
-
     setSession(activeSession);
 
-    if (!activeSession || requestedSessionId) {
+    if (!activeSession) {
       setSubmissions([]);
       return;
     }
@@ -890,7 +854,7 @@ function TeacherDiagnosticContent() {
         .gt("expires_at", new Date().toISOString())
         .order("submitted_at", { ascending: true });
 
-      if (dbSubs) {
+      if (dbSubs && dbSubs.length > 0) {
         loadedSubs = dbSubs.map((d) => ({
           id: d.id,
           sessionId: d.session_id,
@@ -914,7 +878,7 @@ function TeacherDiagnosticContent() {
     }
 
     setSubmissions(loadedSubs);
-  }, [rawGrade, rawSubject, subjectInfo.slug, localSessionKey]);
+  }, [rawGrade, subjectInfo.slug, localSessionKey]);
 
   useEffect(() => {
     pruneAndLoad();
@@ -927,103 +891,116 @@ function TeacherDiagnosticContent() {
     setStatusMsg(null);
   };
 
-  const prepareSessionRecord = useCallback(
-    async (): Promise<DiagnosticSessionRecord> => {
-      const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
-      const localizedSubject = normalizeSubjectKey(rawSubject, lang);
-      const localizedGrade = normalizeGradeKey(rawGrade, lang);
-      const clampedCount = Math.max(
-        10,
-        Math.min(60, Number(questionCount) || 20)
-      );
-      const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-      const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
-        36
-      )}-${Math.random().toString(36).slice(2, 6)}`;
+  const prepareSessionRecord = useCallback(async (): Promise<DiagnosticSessionRecord> => {
+    const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+    const localizedSubject = normalizeSubjectKey(rawSubject, lang);
+    const localizedGrade = normalizeGradeKey(rawGrade, lang);
+    const clampedCount = Math.max(10, Math.min(60, Number(questionCount) || 20));
+    const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
+    const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
+      36
+    )}-${Math.random().toString(36).slice(2, 6)}`;
 
-      let dbRows: any[] = [];
-      try {
-        const { data: dbQuestions } = await supabase
-          .from("diagnostic_questions")
-          .select("*")
-          .eq("class_grade", canonicalGrade)
-          .eq("subject", localizedSubject.slug)
-          .eq("lang", lang);
+    saveFailedRef.current = false;
+    let dbRows: any[] = [];
+    try {
+      const { data: dbQuestions } = await supabase
+        .from("diagnostic_questions")
+        .select("*")
+        .eq("class_grade", canonicalGrade)
+        .eq("subject", localizedSubject.slug)
+        .eq("lang", lang);
 
-        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
-          dbRows = dbQuestions;
-        }
-      } catch {
-        // fallback below
+      if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
+        dbRows = dbQuestions;
       }
+    } catch {
+      // fallback below
+    }
 
-      const selectedQuestions = buildUniqueQuestions(
-        localizedGrade,
-        localizedSubject.label,
-        clampedCount,
-        lang,
-        dbRows
-      );
+    const selectedQuestions = buildUniqueQuestions(
+      localizedGrade,
+      localizedSubject.label,
+      clampedCount,
+      lang,
+      dbRows
+    );
 
-      const newSession: DiagnosticSessionRecord = {
-        id: sessionId,
-        classGrade: canonicalGrade,
-        subject: localizedSubject.slug,
-        subjectLabel: localizedSubject.label,
-        questionCount: clampedCount,
-        durationMinutes: clampedDuration,
-        lang,
-        questions: selectedQuestions,
-        createdAt: now.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-      };
+    const newSession: DiagnosticSessionRecord = {
+      id: sessionId,
+      classGrade: canonicalGrade,
+      subject: localizedSubject.slug,
+      subjectLabel: localizedSubject.label,
+      questionCount: selectedQuestions.length,
+      durationMinutes: clampedDuration,
+      lang,
+      questions: selectedQuestions,
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
 
-      const { error: insertErr } = await supabase
+    try {
+      const { error: sessErr } = await supabase
         .from("diagnostic_sessions")
         .insert({
-          id: newSession.id,
-          class_grade: newSession.classGrade,
-          subject: newSession.subject,
-          subject_label: newSession.subjectLabel,
-          question_count: newSession.questionCount,
-          duration_minutes: newSession.durationMinutes,
-          lang: newSession.lang,
-          questions_snapshot: newSession.questions,
-          created_at: newSession.createdAt,
-          expires_at: newSession.expiresAt,
-        });
+        id: newSession.id,
+        class_grade: newSession.classGrade,
+        subject: newSession.subject,
+        subject_label: newSession.subjectLabel,
+        question_count: newSession.questionCount,
+        duration_minutes: newSession.durationMinutes,
+        lang: newSession.lang,
+        questions_snapshot: newSession.questions,
+        created_at: newSession.createdAt,
+        expires_at: newSession.expiresAt,
+      });
+      if (sessErr) console.error("diagnostic_sessions insert:", sessErr);
+      saveFailedRef.current = Boolean(sessErr);
+    } catch {
+      saveFailedRef.current = true;
+    }
 
-      if (insertErr) {
-        setStatusMsg(
-          `Базага сессия сакталбай калды: ${insertErr.message}`
-        );
-      }
+    window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
+    window.localStorage.setItem(
+      `bilim_diag_session_lookup:${newSession.id}`,
+      JSON.stringify(newSession)
+    );
+    window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
 
-      window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
-      window.localStorage.setItem(
-        `bilim_diag_session_lookup:${newSession.id}`,
-        JSON.stringify(newSession)
-      );
-      window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
-
-      setSession(newSession);
-      setSubmissions([]);
-      setStudentAnswers({});
-      setStudentStarted(false);
-      setStudentSummary(null);
-      return newSession;
-    },
-    [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
-  );
+    setSession(newSession);
+    setSubmissions([]);
+    setStudentAnswers({});
+    setStudentStarted(false);
+    return newSession;
+  }, [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]);
 
   const handleCreateSession = async () => {
     setCreating(true);
     setStatusMsg(null);
-    await prepareSessionRecord();
+    const created = await prepareSessionRecord();
     setCreating(false);
-    setStatusMsg((prev) => prev || UI_TEXT[lang].sessionCreated);
+    const requested = Math.max(10, Math.min(60, Number(questionCount) || 20));
+    setStatusMsg(
+      saveFailedRef.current
+        ? UI_TEXT[lang].saveFailed
+        : created.questionCount < requested
+        ? UI_TEXT[lang].fewQuestions.replace("{n}", String(created.questionCount))
+        : UI_TEXT[lang].sessionCreated
+    );
+  };
+
+  const handleOpenInPageTest = async () => {
+    setStatusMsg(null);
+    if (!session || session.lang !== lang || session.questions.length === 0) {
+      setCreating(true);
+      await prepareSessionRecord();
+      setCreating(false);
+    }
+    setShowInPageTest(true);
+    setStudentStarted(false);
+    setStudentAnswers({});
   };
 
   const handleSelectStudentAnswer = (questionId: string, optIdx: number) => {
@@ -1033,19 +1010,14 @@ function TeacherDiagnosticContent() {
     }));
   };
 
-  const handleSubmitStudentTest = async () => {
+  const handleSubmitInPageStudentTest = async () => {
     const cleanName = studentName.trim();
     if (!cleanName) {
       setStatusMsg(t.enterNameFirst);
       return;
     }
 
-    const activeSess = session;
-    if (!activeSess) {
-      setStatusMsg(t.studentLinkExpired);
-      return;
-    }
-
+    const activeSess = session || (await prepareSessionRecord());
     setSubmittingStudent(true);
     setStatusMsg(null);
 
@@ -1088,7 +1060,7 @@ function TeacherDiagnosticContent() {
       percent,
       missedSummary,
       lang,
-      Math.floor(Math.random() * 97) + 1
+      submissions.length
     );
 
     const newSub: DiagnosticSubmissionRow = {
@@ -1110,9 +1082,8 @@ function TeacherDiagnosticContent() {
       expiresAt: activeSess.expiresAt,
     };
 
-    const { error: subErr } = await supabase
-      .from("diagnostic_submissions")
-      .insert({
+    try {
+      await supabase.from("diagnostic_submissions").insert({
         id: newSub.id,
         session_id: newSub.sessionId,
         account_key: newSub.accountKey,
@@ -1128,50 +1099,33 @@ function TeacherDiagnosticContent() {
         submitted_at: newSub.submittedAt,
         expires_at: newSub.expiresAt,
       });
+    } catch {
+      // ignore
+    }
+
+    const updatedSubs = [...submissions, newSub];
+    setSubmissions(updatedSubs);
+    try {
+      window.localStorage.setItem(
+        `bilim_diag_subs_v2:${activeSess.id}`,
+        JSON.stringify(updatedSubs)
+      );
+    } catch {
+      // ignore
+    }
 
     setSubmittingStudent(false);
-
-    if (subErr) {
-      setStatusMsg(
-        lang === "ru"
-          ? `Ошибка отправки результата: ${subErr.message}`
-          : `Жыйынтыкты жөнөтүүдө ката чыкты: ${subErr.message}`
-      );
-      return;
-    }
-
-    if (!isStudentLinkView) {
-      const updatedSubs = [...submissions, newSub];
-      setSubmissions(updatedSubs);
-      try {
-        window.localStorage.setItem(
-          `bilim_diag_subs_v2:${activeSess.id}`,
-          JSON.stringify(updatedSubs)
-        );
-      } catch {
-        // ignore
-      }
-    }
-
-    setStudentSummary({
-      studentName: cleanName,
-      score,
-      maxScore,
-      percent,
-      levelLabel,
-      missedSections,
-      recommendation,
-    });
     setStudentStarted(false);
     setStudentAnswers({});
+    setStudentName("");
+    setShowInPageTest(false);
     setStatusMsg(t.testSubmittedMsg);
   };
 
   const shareUrl = useMemo(() => {
-    if (!session || typeof window === "undefined") return "";
-    const url = new URL(window.location.href);
-    url.searchParams.set("session", session.id);
-    return url.toString();
+    if (!session) return "";
+    if (typeof window === "undefined") return `/diag/${session.id}`;
+    return `${window.location.origin}/diag/${session.id}`;
   }, [session]);
 
   const handleCopyLink = async () => {
@@ -1231,7 +1185,7 @@ function TeacherDiagnosticContent() {
 
     const secMap = new Map<string, number>();
     submissions.forEach((s, idx) => {
-      const disp = localizeSubmissionForDisplay(s, lang, idx);
+      const disp = localizeSubmissionForDisplay(s, session?.lang ?? lang, idx);
       if (
         disp.missedSections.toLowerCase().includes("ката табылган жок") ||
         disp.missedSections.toLowerCase().includes("ошибок нет")
@@ -1297,6 +1251,47 @@ function TeacherDiagnosticContent() {
     return formatDotDate(new Date());
   }, [mounted, session?.createdAt]);
 
+  // PNG сакталгандан 15 мүнөттөн кийин база автоматтык өчүрөт
+  const scheduleDeletion = async (): Promise<boolean> => {
+    if (!session) return false;
+    const deleteAt = new Date(Date.now() + 15 * 60 * 1000);
+    if (new Date(session.expiresAt).getTime() <= deleteAt.getTime()) return true;
+
+    let ok = true;
+    try {
+      const { error } = await supabase.rpc("schedule_diagnostic_deletion", {
+        p_session_id: session.id,
+        p_minutes: 15,
+      });
+      if (error) {
+        console.error("schedule_diagnostic_deletion:", error);
+        ok = false;
+      }
+    } catch {
+      ok = false;
+    }
+
+    const iso = deleteAt.toISOString();
+    const updatedSession = { ...session, expiresAt: iso };
+    const updatedSubs = submissions.map((s) => ({ ...s, expiresAt: iso }));
+    try {
+      window.localStorage.setItem(localSessionKey, JSON.stringify(updatedSession));
+      window.localStorage.setItem(
+        `bilim_diag_session_lookup:${session.id}`,
+        JSON.stringify(updatedSession)
+      );
+      window.localStorage.setItem(
+        `bilim_diag_subs_v2:${session.id}`,
+        JSON.stringify(updatedSubs)
+      );
+    } catch {
+      // ignore
+    }
+    setSession(updatedSession);
+    setSubmissions(updatedSubs);
+    return ok;
+  };
+
   const handleSaveAsImage = async () => {
     setExportingImg(true);
     setStatusMsg(null);
@@ -1337,7 +1332,7 @@ function TeacherDiagnosticContent() {
         });
       } else {
         submissions.forEach((sub, idx) => {
-          const disp = localizeSubmissionForDisplay(sub, lang, idx);
+          const disp = localizeSubmissionForDisplay(sub, session?.lang ?? lang, idx);
           const rowBg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
           const nameText = sub.autoClosed
             ? `${sub.studentName} [${t.autoClosedBadge}${
@@ -1697,7 +1692,8 @@ function TeacherDiagnosticContent() {
       link.download = `diagnostika-${gradeLabel}-${subjectInfo.slug}-${lang}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
-      setStatusMsg(t.imgSaved);
+      const deletionOk = await scheduleDeletion();
+      setStatusMsg(deletionOk ? t.imgSavedDelete : t.deleteFailed);
     } finally {
       setExportingImg(false);
     }
@@ -1705,191 +1701,6 @@ function TeacherDiagnosticContent() {
 
   const activeQuestions = session?.questions || [];
   const answeredCount = Object.keys(studentAnswers).length;
-
-  if (isStudentLinkView) {
-    return (
-      <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6">
-        <div className="mx-auto max-w-2xl space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-extrabold text-blue-700">
-              {session?.classGrade || gradeLabel} •{" "}
-              {session?.subjectLabel || subjectInfo.label}
-            </div>
-            <h1 className="mt-1 text-base font-extrabold text-slate-900">
-              {t.testTypePrefix} ({activeQuestions.length || activeQCount}{" "}
-              {t.questionsUnit})
-            </h1>
-          </div>
-
-          {statusMsg && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-900">
-              {statusMsg}
-            </div>
-          )}
-
-          {!session ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm font-bold text-slate-700 shadow-sm">
-              {t.studentLinkExpired}
-            </div>
-          ) : studentSummary ? (
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-center">
-                <div className="text-base font-extrabold text-emerald-700">
-                  {studentSummary.studentName}
-                </div>
-                <div className="mt-2 text-2xl font-extrabold text-blue-900">
-                  {studentSummary.score} / {studentSummary.maxScore} (
-                  {studentSummary.percent}%)
-                </div>
-                <div className="mt-1 text-xs font-bold text-slate-700">
-                  {studentSummary.levelLabel}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-50 p-3.5 text-xs">
-                <div className="font-extrabold text-slate-800">
-                  {t.yourMissedTitle}
-                </div>
-                <div className="mt-1 text-slate-700">
-                  {studentSummary.missedSections}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-emerald-50/70 p-3.5 text-xs">
-                <div className="font-extrabold text-emerald-900">
-                  {t.yourAdviceTitle}
-                </div>
-                <div className="mt-1 leading-relaxed text-slate-800">
-                  {studentSummary.recommendation}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                style={{ touchAction: "manipulation" }}
-                onClick={() => {
-                  setStudentSummary(null);
-                  setStudentName("");
-                  setStudentAnswers({});
-                  setStudentStarted(false);
-                  setStatusMsg(null);
-                }}
-                className="w-full rounded-xl bg-[#1b4f8c] py-3 text-xs font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
-              >
-                {t.takeAgainBtn}
-              </button>
-            </div>
-          ) : !studentStarted ? (
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <label className="block text-xs font-bold text-slate-800">
-                {t.studentNameLabel}
-              </label>
-              <input
-                type="text"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder={t.studentNamePlaceholder}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
-              />
-              <button
-                type="button"
-                style={{ touchAction: "manipulation" }}
-                onClick={() => {
-                  if (!studentName.trim()) {
-                    setStatusMsg(t.enterNameFirst);
-                    return;
-                  }
-                  setStatusMsg(null);
-                  setStudentAnswers({});
-                  setStudentStarted(true);
-                }}
-                className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
-              >
-                {t.startStudentTestBtn}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
-                <span>{studentName}</span>
-                <span>
-                  {t.answeredLabel}: {answeredCount} / {activeQuestions.length}
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {activeQuestions.map((q, qIdx) => {
-                  const chosenIdx = studentAnswers[q.id];
-                  return (
-                    <div
-                      key={q.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                    >
-                      <div className="text-[11px] font-bold text-slate-500">
-                        {q.sectionTitle}
-                      </div>
-                      <div className="mt-1 text-sm font-bold text-slate-900">
-                        {qIdx + 1}. {q.questionText}
-                      </div>
-
-                      <div className="mt-3 space-y-2">
-                        {q.options.map((opt, optIdx) => {
-                          const isSelected = chosenIdx === optIdx;
-                          return (
-                            <button
-                              key={`${q.id}-opt-${optIdx}`}
-                              type="button"
-                              role="radio"
-                              aria-checked={isSelected}
-                              style={{
-                                touchAction: "manipulation",
-                                WebkitTapHighlightColor: "transparent",
-                              }}
-                              onClick={() =>
-                                handleSelectStudentAnswer(q.id, optIdx)
-                              }
-                              className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
-                                isSelected
-                                  ? "border-blue-600 bg-blue-50 text-blue-950"
-                                  : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
-                              }`}
-                            >
-                              <span
-                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
-                                  isSelected
-                                    ? "border-blue-600 bg-blue-600 text-white"
-                                    : "border-slate-400 text-slate-500"
-                                }`}
-                              >
-                                {String.fromCharCode(65 + optIdx)}
-                              </span>
-                              <span className="flex-1 leading-snug">
-                                {opt}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                disabled={submittingStudent}
-                style={{ touchAction: "manipulation" }}
-                onClick={handleSubmitStudentTest}
-                className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-              >
-                {submittingStudent ? t.submittingTestBtn : t.submitTestBtn}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
@@ -2034,14 +1845,30 @@ function TeacherDiagnosticContent() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <button
-              type="button"
-              disabled={creating}
-              onClick={handleCreateSession}
-              className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
-            >
-              {creating ? t.creatingBtn : t.createBtn}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={handleCreateSession}
+                className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
+              >
+                {creating ? t.creatingBtn : t.createBtn}
+              </button>
+
+              <button
+                type="button"
+                disabled={creating}
+                style={{ touchAction: "manipulation" }}
+                onClick={() =>
+                  showInPageTest
+                    ? setShowInPageTest(false)
+                    : handleOpenInPageTest()
+                }
+                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              >
+                {showInPageTest ? t.hideTestBtn : t.takeHereBtn}
+              </button>
+            </div>
 
             {session && (
               <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
@@ -2061,6 +1888,121 @@ function TeacherDiagnosticContent() {
               </div>
             )}
           </div>
+
+          {showInPageTest && (
+            <div className="mt-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-4 sm:p-5">
+              {!studentStarted ? (
+                <div className="max-w-md space-y-3">
+                  <label className="block text-xs font-bold text-slate-800">
+                    {t.studentNameLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                    placeholder={t.studentNamePlaceholder}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold"
+                  />
+                  <button
+                    type="button"
+                    style={{ touchAction: "manipulation" }}
+                    onClick={() => {
+                      if (!studentName.trim()) {
+                        setStatusMsg(t.enterNameFirst);
+                        return;
+                      }
+                      setStatusMsg(null);
+                      setStudentAnswers({});
+                      setStudentStarted(true);
+                    }}
+                    className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+                  >
+                    {t.startStudentTestBtn}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
+                    <span>{studentName}</span>
+                    <span>
+                      {t.answeredLabel}: {answeredCount} /{" "}
+                      {activeQuestions.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {activeQuestions.map((q, qIdx) => {
+                      const chosenIdx = studentAnswers[q.id];
+                      return (
+                        <div
+                          key={q.id}
+                          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                        >
+                          <div className="text-[11px] font-bold text-slate-500">
+                            {q.sectionTitle}
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">
+                            {qIdx + 1}. {q.questionText}
+                          </div>
+
+                          <div className="mt-3 space-y-2">
+                            {q.options.map((opt, optIdx) => {
+                              const isSelected = chosenIdx === optIdx;
+                              return (
+                                <button
+                                  key={`${q.id}-opt-${optIdx}`}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  style={{
+                                    touchAction: "manipulation",
+                                    WebkitTapHighlightColor: "transparent",
+                                  }}
+                                  onClick={() =>
+                                    handleSelectStudentAnswer(q.id, optIdx)
+                                  }
+                                  className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
+                                    isSelected
+                                      ? "border-blue-600 bg-blue-50 text-blue-950"
+                                      : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
+                                      isSelected
+                                        ? "border-blue-600 bg-blue-600 text-white"
+                                        : "border-slate-400 text-slate-500"
+                                    }`}
+                                  >
+                                    {String.fromCharCode(65 + optIdx)}
+                                  </span>
+                                  <span className="flex-1 leading-snug">
+                                    {opt}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submittingStudent}
+                    style={{ touchAction: "manipulation" }}
+                    onClick={handleSubmitInPageStudentTest}
+                    className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {submittingStudent
+                      ? t.submittingTestBtn
+                      : t.submitTestBtn}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div
@@ -2151,7 +2093,7 @@ function TeacherDiagnosticContent() {
                   </tr>
                 ) : (
                   submissions.map((sub, idx) => {
-                    const disp = localizeSubmissionForDisplay(sub, lang, idx);
+                    const disp = localizeSubmissionForDisplay(sub, session?.lang ?? lang, idx);
                     return (
                       <tr key={sub.id} className="even:bg-slate-50/70">
                         <td className="border border-slate-300 px-2.5 py-2 font-bold">
