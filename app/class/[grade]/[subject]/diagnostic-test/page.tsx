@@ -697,6 +697,14 @@ function TeacherDiagnosticContent() {
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== "undefined") {
+      const sidFromUrl = new URLSearchParams(window.location.search).get(
+        "session"
+      );
+      if (sidFromUrl) {
+        setShowInPageTest(true);
+      }
+    }
   }, []);
 
   const localSessionKey = useMemo(
@@ -710,6 +718,10 @@ function TeacherDiagnosticContent() {
   const pruneAndLoad = useCallback(async () => {
     const nowMs = Date.now();
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+    const requestedSessionId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("session")
+        : null;
 
     try {
       await supabase.rpc("cleanup_expired_diagnostics");
@@ -733,14 +745,22 @@ function TeacherDiagnosticContent() {
     }
 
     try {
-      const { data: sRows } = await supabase
+      let query = supabase
         .from("diagnostic_sessions")
         .select("*")
-        .eq("class_grade", canonicalGrade)
-        .eq("subject", subjectInfo.slug)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1);
+        .gt("expires_at", new Date().toISOString());
+
+      if (requestedSessionId) {
+        query = query.eq("id", requestedSessionId).limit(1);
+      } else {
+        query = query
+          .eq("class_grade", canonicalGrade)
+          .eq("subject", subjectInfo.slug)
+          .order("created_at", { ascending: false })
+          .limit(1);
+      }
+
+      const { data: sRows } = await query;
 
       if (sRows && sRows.length > 0) {
         const row = sRows[0];
@@ -839,92 +859,102 @@ function TeacherDiagnosticContent() {
     setStatusMsg(null);
   };
 
-  const prepareSessionRecord = useCallback(async (): Promise<DiagnosticSessionRecord> => {
-    const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
-    const localizedSubject = normalizeSubjectKey(rawSubject, lang);
-    const localizedGrade = normalizeGradeKey(rawGrade, lang);
-    const clampedCount = Math.max(10, Math.min(60, Number(questionCount) || 20));
-    const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-    const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
-      36
-    )}-${Math.random().toString(36).slice(2, 6)}`;
+  const prepareSessionRecord = useCallback(
+    async (): Promise<DiagnosticSessionRecord> => {
+      const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+      const localizedSubject = normalizeSubjectKey(rawSubject, lang);
+      const localizedGrade = normalizeGradeKey(rawGrade, lang);
+      const clampedCount = Math.max(
+        10,
+        Math.min(60, Number(questionCount) || 20)
+      );
+      const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
+      const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
+        36
+      )}-${Math.random().toString(36).slice(2, 6)}`;
 
-    let dbRows: any[] = [];
-    try {
-      const { data: dbQuestions } = await supabase
-        .from("diagnostic_questions")
-        .select("*")
-        .eq("class_grade", canonicalGrade)
-        .eq("subject", localizedSubject.slug)
-        .eq("lang", lang);
+      let dbRows: any[] = [];
+      try {
+        const { data: dbQuestions } = await supabase
+          .from("diagnostic_questions")
+          .select("*")
+          .eq("class_grade", canonicalGrade)
+          .eq("subject", localizedSubject.slug)
+          .eq("lang", lang);
 
-      if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
-        dbRows = dbQuestions;
+        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
+          dbRows = dbQuestions;
+        }
+      } catch {
+        // fallback below
       }
-    } catch {
-      // fallback below
-    }
 
-    const selectedQuestions = buildUniqueQuestions(
-      localizedGrade,
-      localizedSubject.label,
-      clampedCount,
-      lang,
-      dbRows
-    );
+      const selectedQuestions = buildUniqueQuestions(
+        localizedGrade,
+        localizedSubject.label,
+        clampedCount,
+        lang,
+        dbRows
+      );
 
-    const newSession: DiagnosticSessionRecord = {
-      id: sessionId,
-      classGrade: canonicalGrade,
-      subject: localizedSubject.slug,
-      subjectLabel: localizedSubject.label,
-      questionCount: clampedCount,
-      durationMinutes: clampedDuration,
-      lang,
-      questions: selectedQuestions,
-      createdAt: now.toISOString(),
-      expiresAt: expiresAt.toISOString(),
-    };
+      const newSession: DiagnosticSessionRecord = {
+        id: sessionId,
+        classGrade: canonicalGrade,
+        subject: localizedSubject.slug,
+        subjectLabel: localizedSubject.label,
+        questionCount: clampedCount,
+        durationMinutes: clampedDuration,
+        lang,
+        questions: selectedQuestions,
+        createdAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      };
 
-    try {
-      await supabase.from("diagnostic_sessions").insert({
-        id: newSession.id,
-        class_grade: newSession.classGrade,
-        subject: newSession.subject,
-        subject_label: newSession.subjectLabel,
-        question_count: newSession.questionCount,
-        duration_minutes: newSession.durationMinutes,
-        lang: newSession.lang,
-        questions_snapshot: newSession.questions,
-        created_at: newSession.createdAt,
-        expires_at: newSession.expiresAt,
-      });
-    } catch {
-      // ignore
-    }
+      const { error: insertErr } = await supabase
+        .from("diagnostic_sessions")
+        .insert({
+          id: newSession.id,
+          class_grade: newSession.classGrade,
+          subject: newSession.subject,
+          subject_label: newSession.subjectLabel,
+          question_count: newSession.questionCount,
+          duration_minutes: newSession.durationMinutes,
+          lang: newSession.lang,
+          questions_snapshot: newSession.questions,
+          created_at: newSession.createdAt,
+          expires_at: newSession.expiresAt,
+        });
 
-    window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
-    window.localStorage.setItem(
-      `bilim_diag_session_lookup:${newSession.id}`,
-      JSON.stringify(newSession)
-    );
-    window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
+      if (insertErr) {
+        setStatusMsg(
+          `Базага сессия сакталбай калды: ${insertErr.message}`
+        );
+      }
 
-    setSession(newSession);
-    setSubmissions([]);
-    setStudentAnswers({});
-    setStudentStarted(false);
-    return newSession;
-  }, [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]);
+      window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
+      window.localStorage.setItem(
+        `bilim_diag_session_lookup:${newSession.id}`,
+        JSON.stringify(newSession)
+      );
+      window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
+
+      setSession(newSession);
+      setSubmissions([]);
+      setStudentAnswers({});
+      setStudentStarted(false);
+      return newSession;
+    },
+    [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
+  );
 
   const handleCreateSession = async () => {
     setCreating(true);
     setStatusMsg(null);
     await prepareSessionRecord();
     setCreating(false);
-    setStatusMsg(UI_TEXT[lang].sessionCreated);
+    setStatusMsg((prev) => prev || UI_TEXT[lang].sessionCreated);
   };
 
   const handleOpenInPageTest = async () => {
@@ -1018,8 +1048,9 @@ function TeacherDiagnosticContent() {
       expiresAt: activeSess.expiresAt,
     };
 
-    try {
-      await supabase.from("diagnostic_submissions").insert({
+    const { error: subErr } = await supabase
+      .from("diagnostic_submissions")
+      .insert({
         id: newSub.id,
         session_id: newSub.sessionId,
         account_key: newSub.accountKey,
@@ -1035,9 +1066,6 @@ function TeacherDiagnosticContent() {
         submitted_at: newSub.submittedAt,
         expires_at: newSub.expiresAt,
       });
-    } catch {
-      // ignore
-    }
 
     const updatedSubs = [...submissions, newSub];
     setSubmissions(updatedSubs);
@@ -1055,13 +1083,18 @@ function TeacherDiagnosticContent() {
     setStudentAnswers({});
     setStudentName("");
     setShowInPageTest(false);
-    setStatusMsg(t.testSubmittedMsg);
+    setStatusMsg(
+      subErr
+        ? `${t.testSubmittedMsg} (Базага жазуу эскертүүсү: ${subErr.message})`
+        : t.testSubmittedMsg
+    );
   };
 
   const shareUrl = useMemo(() => {
-    if (!session) return "";
-    if (typeof window === "undefined") return `/diag/${session.id}`;
-    return `${window.location.origin}/diag/${session.id}`;
+    if (!session || typeof window === "undefined") return "";
+    const url = new URL(window.location.href);
+    url.searchParams.set("session", session.id);
+    return url.toString();
   }, [session]);
 
   const handleCopyLink = async () => {
