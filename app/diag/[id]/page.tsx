@@ -40,6 +40,17 @@ interface DiagnosticSessionRecord {
   expiresAt: string;
 }
 
+function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 function getOrCreateDeviceId(): string {
   if (typeof window === "undefined") return "server-device";
   try {
@@ -204,6 +215,7 @@ function StudentDiagnosticSessionContent() {
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dbSaveError, setDbSaveError] = useState<string | null>(null);
 
   const [questions, setQuestions] = useState<DiagnosticQuestionItem[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -306,27 +318,6 @@ function StudentDiagnosticSessionContent() {
           ) {
             return true;
           }
-          const rawSubs = window.localStorage.getItem(
-            `bilim_diag_subs_v2:${session.id}`
-          );
-          if (rawSubs) {
-            const arr = JSON.parse(rawSubs) as Array<{
-              studentName?: string;
-              accountKey?: string;
-            }>;
-            if (
-              arr.some(
-                (item) =>
-                  String(item.studentName || "")
-                    .trim()
-                    .toLowerCase() === normName ||
-                  String(item.accountKey || "") === baseAccountKey ||
-                  String(item.accountKey || "").startsWith(`${baseAccountKey}_`)
-              )
-            ) {
-              return true;
-            }
-          }
         } catch {
           // ignore
         }
@@ -367,6 +358,7 @@ function StudentDiagnosticSessionContent() {
       if (!session || submittedRef.current) return;
       submittedRef.current = true;
       setSubmitting(true);
+      setDbSaveError(null);
 
       const cleanName =
         studentName.trim() || (lang === "ru" ? "Ученик" : "Окуучу");
@@ -416,11 +408,10 @@ function StudentDiagnosticSessionContent() {
 
       const normNameKey = cleanName.toLowerCase().replace(/\s+/g, "_");
       const deviceId = getOrCreateDeviceId();
+      const rowUuid = generateUuid();
 
       const submissionPayload = {
-        id: `sub-${Date.now().toString(36)}-${Math.random()
-          .toString(36)
-          .slice(2, 6)}`,
+        id: rowUuid,
         session_id: session.id,
         account_key: `${normNameKey}_${deviceId}`,
         student_name: cleanName,
@@ -442,9 +433,11 @@ function StudentDiagnosticSessionContent() {
           .insert(submissionPayload);
         if (insErr) {
           console.error("DIAGNOSTIC SUBMISSION INSERT ERROR:", insErr);
+          setDbSaveError(insErr.message || "Базага жазууда ката кетти");
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("DIAGNOSTIC SUBMISSION INSERT EXCEPTION:", err);
+        setDbSaveError(err?.message || "Базага туташууда ката кетти");
       }
 
       try {
@@ -613,6 +606,12 @@ function StudentDiagnosticSessionContent() {
               ? "Тест завершён! Ваш результат отправлен учителю."
               : "Тест аяктады! Жыйынтыгыңыз мугалимге жөнөтүлдү."}
           </div>
+
+          {dbSaveError && (
+            <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+              База катасы: {dbSaveError}
+            </div>
+          )}
 
           <div className="space-y-2 text-sm">
             <div>

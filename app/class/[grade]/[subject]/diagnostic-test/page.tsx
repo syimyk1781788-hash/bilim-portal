@@ -12,11 +12,12 @@ import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
 );
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const STUDENT_DEVICE_ID_KEY = "diag_test_browser_device_id";
 
 interface DiagnosticQuestionItem {
   id: string;
@@ -65,14 +66,19 @@ const SUBJECT_LABELS_KY: Record<string, string> = {
   geometriya: "Геометрия",
   kyrgyz: "Кыргыз тили",
   "kyrgyz-tili": "Кыргыз тили",
+  kyrgyz_tili: "Кыргыз тили",
   "kyrgyz-adabiyaty": "Кыргыз адабияты",
+  kyrgyz_adabiyaty: "Кыргыз адабияты",
   russian: "Орус тили",
   "orus-tili": "Орус тили",
   english: "Англис тили",
   "anglis-tili": "Англис тили",
+  anglis_tili: "Англис тили",
   history: "Тарых",
   taryh: "Тарых",
+  tarykh: "Тарых",
   "dinderdin-onuguu-taryhy": "Диндердин өнүгүү тарыхы",
+  dinderdin_onuguu_taryhy: "Диндердин өнүгүү тарыхы",
   geography: "География",
   geografiya: "География",
   biology: "Биология",
@@ -83,6 +89,8 @@ const SUBJECT_LABELS_KY: Record<string, string> = {
   himiya: "Химия",
   informatics: "Информатика",
   informatika: "Информатика",
+  "adam-zhana-koom": "Адам жана коом",
+  adam_zhana_koom: "Адам жана коом",
 };
 
 const SUBJECT_LABELS_RU: Record<string, string> = {
@@ -93,14 +101,19 @@ const SUBJECT_LABELS_RU: Record<string, string> = {
   geometriya: "Геометрия",
   kyrgyz: "Кыргызский язык",
   "kyrgyz-tili": "Кыргызский язык",
+  kyrgyz_tili: "Кыргызский язык",
   "kyrgyz-adabiyaty": "Кыргызская литература",
+  kyrgyz_adabiyaty: "Кыргызская литература",
   russian: "Русский язык",
   "orus-tili": "Русский язык",
   english: "Английский язык",
   "anglis-tili": "Английский язык",
+  anglis_tili: "Английский язык",
   history: "История",
   taryh: "История",
+  tarykh: "История",
   "dinderdin-onuguu-taryhy": "История развития религий",
+  dinderdin_onuguu_taryhy: "История развития религий",
   geography: "География",
   geografiya: "География",
   biology: "Биология",
@@ -111,6 +124,8 @@ const SUBJECT_LABELS_RU: Record<string, string> = {
   himiya: "Химия",
   informatics: "Информатика",
   informatika: "Информатика",
+  "adam-zhana-koom": "Человек и общество",
+  adam_zhana_koom: "Человек и общество",
 };
 
 const UI_TEXT = {
@@ -140,20 +155,20 @@ const UI_TEXT = {
     answeredLabel: "Белгиленди",
     submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
     submittingTestBtn: "Жыйынтык сакталууда...",
-    testSubmittedMsg: "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
+    testSubmittedMsg:
+      "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
     copyBtn: "Көчүрүү",
     linkCopied: "Шилтеме көчүрүлдү! Окуучуларга жөнөтсөңүз болот.",
     sessionCreated:
-      "Жаңы диагностикалык тест даярдалды! Суроолор кайталанбай түзүлдү.",
-    imgSaved: "Аналитикалык таблица PNG сүрөт катары сакталды.",
+      "Жаңы диагностикалык тест даярдалды! Шилтемени группага жөнөтсөңүз, окуучулар телефондон кирип тапшыра алат.",
     fewQuestions:
       "Базада бул класс/предмет боюнча уникалдуу суроо аз экен: тестке {n} суроо кирди.",
     imgSavedDelete:
       "Таблица PNG катары сакталды. Жыйынтыктар 15 мүнөттөн кийин базадан автоматтык түрдө өчөт.",
     deleteFailed:
-      "Таблица сакталды, бирок базадан автоөчүрүү иштеген жок (supabase-setup.sql аткарылганын текшериңиз).",
+      "Таблица сакталды, бирок базадан автоөчүрүү иштеген жок (Supabase SQL аткарылганын текшериңиз).",
     saveFailed:
-      "Шилтеме түзүлдү, бирок сервердеги базага сакталган жок. Окуучулар башка түзмөктө ача албайт. Интернетти жана Supabase уруксаттарын текшериңиз.",
+      "Шилтеме түзүлдү. Базага (Supabase) жазуу үчүн SQL таблицаларын жана .env.local ачкычтарын текшериңиз.",
     tableTitle: "Диагностикалык тесттин бирдиктүү аналитикалык таблицасы",
     subjectClass: "Предмет / Класс",
     testTypeLabel: "Тесттин түрү",
@@ -174,7 +189,7 @@ const UI_TEXT = {
     colMissed: "Ката кетирген бөлүмү жана суроолору (№)",
     colRec: "Жекече кеңештер жана сунуштар",
     emptySubmissions:
-      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Жогорудан тестти баштаңыз же шилтемени жөнөтүңүз.",
+      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Шилтемени окуучуларга жөнөтүңүз же тестти баштаңыз.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
     noTopMissed: "Ката бөлүмдөр белгиленген эмес.",
@@ -229,16 +244,15 @@ const UI_TEXT = {
     copyBtn: "Копировать",
     linkCopied: "Ссылка скопирована! Можете отправить её ученикам.",
     sessionCreated:
-      "Новый диагностический тест создан! Вопросы сформированы без повторов.",
-    imgSaved: "Аналитическая таблица сохранена как изображение PNG.",
+      "Новый диагностический тест создан! Отправьте ссылку в группу, чтобы ученики могли пройти тест с телефона.",
     fewQuestions:
       "В базе мало уникальных вопросов по этому классу/предмету: в тест вошло {n}.",
     imgSavedDelete:
       "Таблица сохранена как PNG. Результаты автоматически удалятся из базы через 15 минут.",
     deleteFailed:
-      "Таблица сохранена, но автоудаление из базы не сработало (проверьте, что supabase-setup.sql выполнен).",
+      "Таблица сохранена, но автоудаление из базы не сработало (проверьте выполнение SQL в Supabase).",
     saveFailed:
-      "Ссылка создана, но в базе данных не сохранена. Ученики не смогут открыть её на других устройствах. Проверьте интернет и права Supabase.",
+      "Ссылка создана. Для сохранения в базе (Supabase) проверьте таблицы SQL и ключи в .env.local.",
     tableTitle: "Единая аналитическая таблица диагностического теста",
     subjectClass: "Предмет / Класс",
     testTypeLabel: "Вид теста",
@@ -259,7 +273,7 @@ const UI_TEXT = {
     colMissed: "Разделы и номера вопросов с ошибками (№)",
     colRec: "Индивидуальные советы и рекомендации",
     emptySubmissions:
-      "Пока никто из учеников не прошёл тест по этой сессии. Запустите тест выше или отправьте ссылку ученикам.",
+      "Пока никто из учеников не прошёл тест по этой сессии. Отправьте ссылку ученикам или запустите тест.",
     autoClosedBadge: "Закрыто при выходе",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
     noTopMissed: "Разделы с ошибками не отмечены.",
@@ -293,6 +307,48 @@ function safeDecode(v: string): string {
   }
 }
 
+function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "server-device";
+  try {
+    const existing = window.localStorage.getItem(STUDENT_DEVICE_ID_KEY);
+    if (existing && existing.trim()) {
+      return existing.trim();
+    }
+    const generated = `dev_${generateUuid()}`;
+    window.localStorage.setItem(STUDENT_DEVICE_ID_KEY, generated);
+    return generated;
+  } catch {
+    return "fallback-device";
+  }
+}
+
+function createSeededRandom(seedString: string): () => number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedString.length; i++) {
+    h ^= seedString.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let a = h >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -300,6 +356,40 @@ function shuffleArray<T>(items: T[]): T[] {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+function shuffleWithSeed<T>(items: T[], seedString: string): T[] {
+  const rng = createSeededRandom(seedString);
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function prepareQuestionsForStudent(
+  sourceQuestions: DiagnosticQuestionItem[],
+  seedString: string
+): DiagnosticQuestionItem[] {
+  const ordered = shuffleWithSeed(sourceQuestions, `${seedString}__q_order`);
+  return ordered.map((q, idx) => {
+    const opts = Array.isArray(q.options) ? q.options : [];
+    const indexed = opts.map((text, origIdx) => ({
+      text,
+      isCorrect: origIdx === q.correctIndex,
+    }));
+    const shuffledOpts = shuffleWithSeed(indexed, `${seedString}__opt__${q.id}`);
+    const nextCorrect = shuffledOpts.findIndex((item) => item.isCorrect);
+    return {
+      ...q,
+      questionNumber: idx + 1,
+      options: shuffledOpts.map((item) => item.text),
+      correctIndex: nextCorrect >= 0 ? nextCorrect : 0,
+    };
+  });
 }
 
 export function normalizeGradeKey(
@@ -330,7 +420,8 @@ export function normalizeSubjectKey(
     SUBJECT_LABELS_KY[decoded] ||
     (decoded
       ? decoded
-          .split("-")
+          .split(/[-_]+/)
+          .filter(Boolean)
           .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
           .join(" ")
       : "Предмет");
@@ -437,7 +528,6 @@ function buildUniqueQuestions(
     });
   }
 
-  // Базада суроо бар болсо, ойдурма суроо кошулбайт (демо үчүн гана, база бош болгондо)
   const hasDbPool = uniquePool.length > 0;
   let synthIdx = 1;
   while (!hasDbPool && uniquePool.length < count && synthIdx <= count * 4) {
@@ -512,7 +602,7 @@ function hasKyrgyzLetters(text: string): boolean {
   return /[өүңӨҮҢ]/.test(text);
 }
 
-function buildPersonalizedAdvice(
+export function buildPersonalizedAdvice(
   studentName: string,
   percent: number,
   missedSummary: string,
@@ -530,23 +620,25 @@ function buildPersonalizedAdvice(
         Math.round(percent) * 7
     ) || 1;
 
-  if (
+  const isClean =
     !missedSummary ||
     missedSummary.toLowerCase().includes("ката табылган жок") ||
-    missedSummary.toLowerCase().includes("ошибок нет")
-  ) {
+    missedSummary.toLowerCase().includes("ошибок нет") ||
+    missedSummary.toLowerCase().includes("бардык суроолор туура");
+
+  if (isClean) {
     if (lang === "ru") {
       const highTipsRu = [
-        "Отличный результат! Попробуйте решить задания повышенной сложности и олимпиадные задачи по теме.",
-        "Тема усвоена уверенно — закрепите успех разбором нестандартных практических случаев и мини-задач.",
-        "Высокий уровень подготовки: составьте краткую шпаргалку-схему по ключевым правилам и проверьте скорость решения.",
+        `${studentName}: отличный результат (${percent}%)! Ошибок нет — попробуйте задания повышенной сложности и олимпиадные задачи.`,
+        `${studentName}: тема усвоена уверенно (${percent}%) — закрепите успех разбором нестандартных практических случаев.`,
+        `${studentName}: высокий уровень подготовки (${percent}%) — составьте краткую схему по ключевым правилам и проверьте скорость решения.`,
       ];
       return highTipsRu[seed % highTipsRu.length];
     }
     const highTipsKy = [
-      "Эң сонун жыйынтык! Эми татаалдыгы жогору маселелерди жана олимпиадалык тапшырмаларды иштеп көрүңүз.",
-      "Тема жакшы өздөштүрүлдү — практикалык мисалдарды тереңдетип талдап, өз алдынча кошумча тапшырма аткарыңыз.",
-      "Жогорку көрсөткүч: негизги эрежелерден кыскача схема түзүп, ылдамдыкка машыгуучу тапшырмаларды аткарыңыз.",
+      `${studentName}: эң сонун жыйынтык (${percent}%)! Ката табылган жок — татаалдыгы жогору маселелерди жана олимпиадалык тапшырмаларды иштеп көрүңүз.`,
+      `${studentName}: тема жакшы өздөштүрүлдү (${percent}%) — практикалык мисалдарды тереңдетип талдап, кошумча тапшырма аткарыңыз.`,
+      `${studentName}: жогорку көрсөткүч (${percent}%) — негизги эрежелерден кыскача схема түзүп, ылдамдыкка машыгыңыз.`,
     ];
     return highTipsKy[seed % highTipsKy.length];
   }
@@ -713,10 +805,12 @@ function TeacherDiagnosticContent() {
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
 
-  // Бир эле баракчада тест тапшыруу режими
   const [showInPageTest, setShowInPageTest] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>("");
   const [studentStarted, setStudentStarted] = useState<boolean>(false);
+  const [studentQuestions, setStudentQuestions] = useState<
+    DiagnosticQuestionItem[]
+  >([]);
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
     {}
   );
@@ -818,6 +912,10 @@ function TeacherDiagnosticContent() {
           localSessionKey,
           JSON.stringify(activeSession)
         );
+        window.localStorage.setItem(
+          `bilim_diag_session_lookup:${activeSession.id}`,
+          JSON.stringify(activeSession)
+        );
       }
     } catch {
       // ignore
@@ -882,7 +980,7 @@ function TeacherDiagnosticContent() {
 
   useEffect(() => {
     pruneAndLoad();
-    const interval = setInterval(pruneAndLoad, 20000);
+    const interval = setInterval(pruneAndLoad, 8000);
     return () => clearInterval(interval);
   }, [pruneAndLoad]);
 
@@ -891,90 +989,109 @@ function TeacherDiagnosticContent() {
     setStatusMsg(null);
   };
 
-  const prepareSessionRecord = useCallback(async (): Promise<DiagnosticSessionRecord> => {
-    const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
-    const localizedSubject = normalizeSubjectKey(rawSubject, lang);
-    const localizedGrade = normalizeGradeKey(rawGrade, lang);
-    const clampedCount = Math.max(10, Math.min(60, Number(questionCount) || 20));
-    const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-    const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
-      36
-    )}-${Math.random().toString(36).slice(2, 6)}`;
+  const prepareSessionRecord = useCallback(
+    async (): Promise<DiagnosticSessionRecord> => {
+      const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+      const localizedSubject = normalizeSubjectKey(rawSubject, lang);
+      const localizedGrade = normalizeGradeKey(rawGrade, lang);
+      const clampedCount = Math.max(
+        10,
+        Math.min(60, Number(questionCount) || 20)
+      );
+      const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
+      const sessionId = generateUuid();
 
-    saveFailedRef.current = false;
-    let dbRows: any[] = [];
-    try {
-      const { data: dbQuestions } = await supabase
-        .from("diagnostic_questions")
-        .select("*")
-        .eq("class_grade", canonicalGrade)
-        .eq("subject", localizedSubject.slug)
-        .eq("lang", lang);
+      saveFailedRef.current = false;
+      let dbRows: any[] = [];
+      try {
+        const { data: dbQuestions } = await supabase
+          .from("diagnostic_questions")
+          .select("*")
+          .eq("class_grade", canonicalGrade)
+          .eq("subject", localizedSubject.slug)
+          .eq("lang", lang);
 
-      if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
-        dbRows = dbQuestions;
+        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
+          dbRows = dbQuestions;
+        }
+      } catch {
+        // fallback below
       }
-    } catch {
-      // fallback below
-    }
 
-    const selectedQuestions = buildUniqueQuestions(
-      localizedGrade,
-      localizedSubject.label,
-      clampedCount,
-      lang,
-      dbRows
-    );
+      const selectedQuestions = buildUniqueQuestions(
+        localizedGrade,
+        localizedSubject.label,
+        clampedCount,
+        lang,
+        dbRows
+      );
 
-    const newSession: DiagnosticSessionRecord = {
-      id: sessionId,
-      classGrade: canonicalGrade,
-      subject: localizedSubject.slug,
-      subjectLabel: localizedSubject.label,
-      questionCount: selectedQuestions.length,
-      durationMinutes: clampedDuration,
-      lang,
-      questions: selectedQuestions,
-      createdAt: now.toISOString(),
-      expiresAt: expiresAt.toISOString(),
-    };
+      const newSession: DiagnosticSessionRecord = {
+        id: sessionId,
+        classGrade: canonicalGrade,
+        subject: localizedSubject.slug,
+        subjectLabel: localizedSubject.label,
+        questionCount: selectedQuestions.length,
+        durationMinutes: clampedDuration,
+        lang,
+        questions: selectedQuestions,
+        createdAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      };
 
-    try {
-      const { error: sessErr } = await supabase
-        .from("diagnostic_sessions")
-        .insert({
-        id: newSession.id,
-        class_grade: newSession.classGrade,
-        subject: newSession.subject,
-        subject_label: newSession.subjectLabel,
-        question_count: newSession.questionCount,
-        duration_minutes: newSession.durationMinutes,
-        lang: newSession.lang,
-        questions_snapshot: newSession.questions,
-        created_at: newSession.createdAt,
-        expires_at: newSession.expiresAt,
-      });
-      if (sessErr) console.error("diagnostic_sessions insert:", sessErr);
-      saveFailedRef.current = Boolean(sessErr);
-    } catch {
-      saveFailedRef.current = true;
-    }
+      try {
+        if (
+          !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+          !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+        ) {
+          saveFailedRef.current = true;
+        } else {
+          const { error: sessErr } = await supabase
+            .from("diagnostic_sessions")
+            .insert({
+              id: newSession.id,
+              class_grade: newSession.classGrade,
+              subject: newSession.subject,
+              subject_label: newSession.subjectLabel,
+              question_count: newSession.questionCount,
+              duration_minutes: newSession.durationMinutes,
+              lang: newSession.lang,
+              questions_snapshot: newSession.questions,
+              created_at: newSession.createdAt,
+              expires_at: newSession.expiresAt,
+            });
+          if (sessErr) {
+            console.warn("diagnostic_sessions insert:", sessErr.message || sessErr);
+          }
+          saveFailedRef.current = Boolean(sessErr);
+        }
+      } catch {
+        saveFailedRef.current = true;
+      }
 
-    window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
-    window.localStorage.setItem(
-      `bilim_diag_session_lookup:${newSession.id}`,
-      JSON.stringify(newSession)
-    );
-    window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
+      try {
+        window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
+        window.localStorage.setItem(
+          `bilim_diag_session_lookup:${newSession.id}`,
+          JSON.stringify(newSession)
+        );
+        window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
+      } catch {
+        // ignore storage errors
+      }
 
-    setSession(newSession);
-    setSubmissions([]);
-    setStudentAnswers({});
-    setStudentStarted(false);
-    return newSession;
-  }, [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]);
+      langSyncedForRef.current = newSession.id;
+      setSession(newSession);
+      setSubmissions([]);
+      setStudentAnswers({});
+      setStudentQuestions([]);
+      setStudentStarted(false);
+      return newSession;
+    },
+    [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
+  );
 
   const handleCreateSession = async () => {
     setCreating(true);
@@ -983,10 +1100,11 @@ function TeacherDiagnosticContent() {
     setCreating(false);
     const requested = Math.max(10, Math.min(60, Number(questionCount) || 20));
     setStatusMsg(
-      saveFailedRef.current
-        ? UI_TEXT[lang].saveFailed
-        : created.questionCount < requested
-        ? UI_TEXT[lang].fewQuestions.replace("{n}", String(created.questionCount))
+      created.questionCount < requested
+        ? UI_TEXT[lang].fewQuestions.replace(
+            "{n}",
+            String(created.questionCount)
+          )
         : UI_TEXT[lang].sessionCreated
     );
   };
@@ -1000,7 +1118,22 @@ function TeacherDiagnosticContent() {
     }
     setShowInPageTest(true);
     setStudentStarted(false);
+    setStudentQuestions([]);
     setStudentAnswers({});
+  };
+
+  const handleStartStudentInPage = () => {
+    const clean = studentName.trim();
+    if (!clean) {
+      setStatusMsg(t.enterNameFirst);
+      return;
+    }
+    const baseQs = session?.questions || [];
+    const seed = `${session?.id || "local"}__${getOrCreateDeviceId()}__${clean.toLowerCase()}__${Date.now()}`;
+    setStatusMsg(null);
+    setStudentQuestions(prepareQuestionsForStudent(baseQs, seed));
+    setStudentAnswers({});
+    setStudentStarted(true);
   };
 
   const handleSelectStudentAnswer = (questionId: string, optIdx: number) => {
@@ -1021,7 +1154,10 @@ function TeacherDiagnosticContent() {
     setSubmittingStudent(true);
     setStatusMsg(null);
 
-    const qs = activeSess.questions || [];
+    const qs =
+      studentQuestions.length > 0
+        ? studentQuestions
+        : activeSess.questions || [];
     let score = 0;
     const missedBySection = new Map<string, string[]>();
 
@@ -1063,12 +1199,11 @@ function TeacherDiagnosticContent() {
       submissions.length
     );
 
+    const subUuid = generateUuid();
     const newSub: DiagnosticSubmissionRow = {
-      id: `sub-${Date.now().toString(36)}-${Math.random()
-        .toString(36)
-        .slice(2, 6)}`,
+      id: subUuid,
       sessionId: activeSess.id,
-      accountKey: cleanName.toLowerCase().replace(/\s+/g, "_"),
+      accountKey: `${cleanName.toLowerCase().replace(/\s+/g, "_")}_${getOrCreateDeviceId()}`,
       studentName: cleanName,
       score,
       maxScore,
@@ -1083,22 +1218,27 @@ function TeacherDiagnosticContent() {
     };
 
     try {
-      await supabase.from("diagnostic_submissions").insert({
-        id: newSub.id,
-        session_id: newSub.sessionId,
-        account_key: newSub.accountKey,
-        student_name: newSub.studentName,
-        score: newSub.score,
-        max_score: newSub.maxScore,
-        percent: newSub.percent,
-        level_label: newSub.levelLabel,
-        missed_sections: newSub.missedSections,
-        recommendation: newSub.recommendation,
-        auto_closed: newSub.autoClosed,
-        close_reason: newSub.closeReason,
-        submitted_at: newSub.submittedAt,
-        expires_at: newSub.expiresAt,
-      });
+      const { error: insErr } = await supabase
+        .from("diagnostic_submissions")
+        .insert({
+          id: newSub.id,
+          session_id: newSub.sessionId,
+          account_key: newSub.accountKey,
+          student_name: newSub.studentName,
+          score: newSub.score,
+          max_score: newSub.maxScore,
+          percent: newSub.percent,
+          level_label: newSub.levelLabel,
+          missed_sections: newSub.missedSections,
+          recommendation: newSub.recommendation,
+          auto_closed: newSub.autoClosed,
+          close_reason: newSub.closeReason,
+          submitted_at: newSub.submittedAt,
+          expires_at: newSub.expiresAt,
+        });
+      if (insErr) {
+        console.warn("diagnostic_submissions insert:", insErr.message || insErr);
+      }
     } catch {
       // ignore
     }
@@ -1116,6 +1256,7 @@ function TeacherDiagnosticContent() {
 
     setSubmittingStudent(false);
     setStudentStarted(false);
+    setStudentQuestions([]);
     setStudentAnswers({});
     setStudentName("");
     setShowInPageTest(false);
@@ -1251,7 +1392,6 @@ function TeacherDiagnosticContent() {
     return formatDotDate(new Date());
   }, [mounted, session?.createdAt]);
 
-  // PNG сакталгандан 15 мүнөттөн кийин база автоматтык өчүрөт
   const scheduleDeletion = async (): Promise<boolean> => {
     if (!session) return false;
     const deleteAt = new Date(Date.now() + 15 * 60 * 1000);
@@ -1264,7 +1404,10 @@ function TeacherDiagnosticContent() {
         p_minutes: 15,
       });
       if (error) {
-        console.error("schedule_diagnostic_deletion:", error);
+        console.warn(
+          "schedule_diagnostic_deletion:",
+          error.message || error
+        );
         ok = false;
       }
     } catch {
@@ -1275,7 +1418,10 @@ function TeacherDiagnosticContent() {
     const updatedSession = { ...session, expiresAt: iso };
     const updatedSubs = submissions.map((s) => ({ ...s, expiresAt: iso }));
     try {
-      window.localStorage.setItem(localSessionKey, JSON.stringify(updatedSession));
+      window.localStorage.setItem(
+        localSessionKey,
+        JSON.stringify(updatedSession)
+      );
       window.localStorage.setItem(
         `bilim_diag_session_lookup:${session.id}`,
         JSON.stringify(updatedSession)
@@ -1332,7 +1478,11 @@ function TeacherDiagnosticContent() {
         });
       } else {
         submissions.forEach((sub, idx) => {
-          const disp = localizeSubmissionForDisplay(sub, session?.lang ?? lang, idx);
+          const disp = localizeSubmissionForDisplay(
+            sub,
+            session?.lang ?? lang,
+            idx
+          );
           const rowBg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
           const nameText = sub.autoClosed
             ? `${sub.studentName} [${t.autoClosedBadge}${
@@ -1699,7 +1849,8 @@ function TeacherDiagnosticContent() {
     }
   };
 
-  const activeQuestions = session?.questions || [];
+  const activeQuestions =
+    studentQuestions.length > 0 ? studentQuestions : session?.questions || [];
   const answeredCount = Object.keys(studentAnswers).length;
 
   return (
@@ -1711,7 +1862,9 @@ function TeacherDiagnosticContent() {
               type="button"
               onClick={() =>
                 router.push(
-                  `/class/${encodeURIComponent(rawGrade)}/${rawSubject}`
+                  `/class/${encodeURIComponent(rawGrade)}/${encodeURIComponent(
+                    rawSubject
+                  )}`
                 )
               }
               className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -1906,15 +2059,7 @@ function TeacherDiagnosticContent() {
                   <button
                     type="button"
                     style={{ touchAction: "manipulation" }}
-                    onClick={() => {
-                      if (!studentName.trim()) {
-                        setStatusMsg(t.enterNameFirst);
-                        return;
-                      }
-                      setStatusMsg(null);
-                      setStudentAnswers({});
-                      setStudentStarted(true);
-                    }}
+                    onClick={handleStartStudentInPage}
                     className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
                   >
                     {t.startStudentTestBtn}
@@ -2093,7 +2238,11 @@ function TeacherDiagnosticContent() {
                   </tr>
                 ) : (
                   submissions.map((sub, idx) => {
-                    const disp = localizeSubmissionForDisplay(sub, session?.lang ?? lang, idx);
+                    const disp = localizeSubmissionForDisplay(
+                      sub,
+                      session?.lang ?? lang,
+                      idx
+                    );
                     return (
                       <tr key={sub.id} className="even:bg-slate-50/70">
                         <td className="border border-slate-300 px-2.5 py-2 font-bold">
