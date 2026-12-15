@@ -1,6 +1,13 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
@@ -38,7 +45,9 @@ function getOrCreateDeviceId(): string {
   try {
     const existing = window.localStorage.getItem(STUDENT_DEVICE_ID_KEY);
     if (existing && existing.trim()) return existing.trim();
-    const generated = `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const generated = `dev_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 10)}`;
     window.localStorage.setItem(STUDENT_DEVICE_ID_KEY, generated);
     return generated;
   } catch {
@@ -178,7 +187,10 @@ function buildPersonalizedAdvice(
 }
 
 function StudentDiagnosticSessionContent() {
-  const params = useParams<{ sessionId?: string | string[]; id?: string | string[] }>();
+  const params = useParams<{
+    sessionId?: string | string[];
+    id?: string | string[];
+  }>();
   const rawParam = params?.sessionId ?? params?.id;
   const rawSessionId = Array.isArray(rawParam)
     ? String(rawParam[0] ?? "")
@@ -206,6 +218,7 @@ function StudentDiagnosticSessionContent() {
   } | null>(null);
 
   const submittedRef = useRef(false);
+  const autoExitRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -274,6 +287,81 @@ function StudentDiagnosticSessionContent() {
 
   const lang: "ky" | "ru" = session?.lang === "ru" ? "ru" : "ky";
 
+  const checkDuplicateAttempt = useCallback(
+    async (cleanName: string): Promise<boolean> => {
+      if (!session) return false;
+      const normName = cleanName.trim().toLowerCase();
+      const baseAccountKey = normName.replace(/\s+/g, "_");
+      const deviceId = getOrCreateDeviceId();
+
+      if (typeof window !== "undefined") {
+        try {
+          if (
+            window.localStorage.getItem(
+              `bilim_diag_used:${session.id}:${baseAccountKey}`
+            ) ||
+            window.localStorage.getItem(
+              `bilim_diag_used:${session.id}:${deviceId}`
+            )
+          ) {
+            return true;
+          }
+          const rawSubs = window.localStorage.getItem(
+            `bilim_diag_subs_v2:${session.id}`
+          );
+          if (rawSubs) {
+            const arr = JSON.parse(rawSubs) as Array<{
+              studentName?: string;
+              accountKey?: string;
+            }>;
+            if (
+              arr.some(
+                (item) =>
+                  String(item.studentName || "")
+                    .trim()
+                    .toLowerCase() === normName ||
+                  String(item.accountKey || "") === baseAccountKey ||
+                  String(item.accountKey || "").startsWith(`${baseAccountKey}_`)
+              )
+            ) {
+              return true;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      try {
+        const { data: existingRows } = await supabase
+          .from("diagnostic_submissions")
+          .select("id, student_name, account_key")
+          .eq("session_id", session.id);
+
+        if (Array.isArray(existingRows)) {
+          const matched = existingRows.some((row) => {
+            const rowName = String(row.student_name || "")
+              .trim()
+              .toLowerCase();
+            const rowAcc = String(row.account_key || "");
+            return (
+              rowName === normName ||
+              rowAcc === baseAccountKey ||
+              rowAcc.startsWith(`${baseAccountKey}_`) ||
+              rowAcc.endsWith(`_${deviceId}`)
+            );
+          });
+          if (matched) return true;
+        }
+      } catch {
+        // ignore network error
+      }
+
+      return false;
+    },
+    [session]
+  );
+
   const submitTest = useCallback(
     async (autoClosed = false, closeReason: string | null = null) => {
       if (!session || submittedRef.current) return;
@@ -326,12 +414,15 @@ function StudentDiagnosticSessionContent() {
         closeReason
       );
 
+      const normNameKey = cleanName.toLowerCase().replace(/\s+/g, "_");
+      const deviceId = getOrCreateDeviceId();
+
       const submissionPayload = {
         id: `sub-${Date.now().toString(36)}-${Math.random()
           .toString(36)
           .slice(2, 6)}`,
         session_id: session.id,
-        account_key: `${cleanName.toLowerCase().replace(/\s+/g, "_")}_${getOrCreateDeviceId()}`,
+        account_key: `${normNameKey}_${deviceId}`,
         student_name: cleanName,
         score,
         max_score: maxScore,
@@ -346,9 +437,14 @@ function StudentDiagnosticSessionContent() {
       };
 
       try {
-        await supabase.from("diagnostic_submissions").insert(submissionPayload);
-      } catch {
-        // ignore
+        const { error: insErr } = await supabase
+          .from("diagnostic_submissions")
+          .insert(submissionPayload);
+        if (insErr) {
+          console.error("DIAGNOSTIC SUBMISSION INSERT ERROR:", insErr);
+        }
+      } catch (err) {
+        console.error("DIAGNOSTIC SUBMISSION INSERT EXCEPTION:", err);
       }
 
       try {
@@ -371,6 +467,14 @@ function StudentDiagnosticSessionContent() {
           expiresAt: submissionPayload.expires_at,
         });
         window.localStorage.setItem(key, JSON.stringify(prev));
+        window.localStorage.setItem(
+          `bilim_diag_used:${session.id}:${normNameKey}`,
+          "1"
+        );
+        window.localStorage.setItem(
+          `bilim_diag_used:${session.id}:${deviceId}`,
+          "1"
+        );
       } catch {
         // ignore
       }
@@ -390,6 +494,45 @@ function StudentDiagnosticSessionContent() {
   );
 
   useEffect(() => {
+    if (!started || finished || submitting) return;
+
+    const reasonText =
+      lang === "ru"
+        ? "выход на другую страницу / вкладку"
+        : "башка бетке / өтмөккө чыгуу";
+
+    const handleAutoExit = () => {
+      if (autoExitRef.current || submittedRef.current) return;
+      autoExitRef.current = true;
+      void submitTest(true, reasonText);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        handleAutoExit();
+      }
+    };
+
+    const onBlur = () => {
+      handleAutoExit();
+    };
+
+    const onPageHide = () => {
+      handleAutoExit();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [started, finished, submitting, submitTest, lang]);
+
+  useEffect(() => {
     if (!started || finished || secondsLeft <= 0) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
@@ -404,7 +547,7 @@ function StudentDiagnosticSessionContent() {
     return () => clearInterval(timer);
   }, [started, finished, secondsLeft, submitTest, lang]);
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!session) return;
     const clean = studentName.trim();
     if (!clean) {
@@ -415,6 +558,19 @@ function StudentDiagnosticSessionContent() {
       );
       return;
     }
+
+    const alreadyUsed = await checkDuplicateAttempt(clean);
+    if (alreadyUsed) {
+      setErrorMsg(
+        lang === "ru"
+          ? "Этот аккаунт / ФИО уже проходил этот тест. Повторный вход запрещён."
+          : "Бул аккаунт / аты-жөн менен бул тесттен мурда кирип тапшыргансыз. Кайра кирүүгө болбойт."
+      );
+      return;
+    }
+
+    submittedRef.current = false;
+    autoExitRef.current = false;
     setErrorMsg(null);
     const seed = `${session.id}__${getOrCreateDeviceId()}__${clean.toLowerCase()}__${Date.now()}`;
     setQuestions(prepareQuestionsForStudent(session.questions, seed));
