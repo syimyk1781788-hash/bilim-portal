@@ -1,2071 +1,1943 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import {
+  ArrowLeft,
+  Home,
+  Users,
+  Plus,
+  Copy,
+  Check,
+  Play,
+  Clock,
+  Smartphone,
+  Monitor,
+  Share2,
+  RotateCcw,
+  RefreshCw,
+  UserCheck,
+  QrCode,
+  X,
+  Maximize2,
+  Sparkles,
+  FolderOpen,
+  Database,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-const CUSTOM_FOLDER_KEY = "bilim_arena_custom_questions_folder_v1";
-const USED_Q_IDS_KEY = "bilim_arena_used_question_ids_v1";
-const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-const VALLEY_BG_PATH = "/imagesbilim-valley-bg.png";
-
-type QuestionRow = {
+type Question = {
   id: string;
+  tour: 1 | 2 | 3;
   question: string;
-  options: string[];
-  correct_index: number;
-  time_limit: number;
-  is_user_created?: boolean;
+  options: [string, string, string, string];
+  correctIndex: number;
   expires_at?: string | null;
 };
 
-type RoomRow = {
-  id: string;
-  pin_code: string;
-  status: "waiting" | "active" | "finished";
-  current_question_index: number;
-  question_started_at: string | null;
-};
+type PlayerMode = "phone-question" | "board-only";
 
-type PlayerRow = {
-  id: string;
-  room_id: string;
+type JoinedPlayer = {
   nickname: string;
-  score: number;
-  streak: number;
-  last_answered_q: number;
-  updated_at?: string | null;
+  avatar: string;
+  colorClass: string;
+  points: number;
 };
 
-type TourNumber = 1 | 2 | 3;
-type QuestionSourceMode = "database" | "custom_folder";
-type PlayerPhoneMode = "phone_with_question" | "board_only_buttons";
+const FOLDER_STORAGE_KEY = "bilim_quiz_personal_folder_v2";
+const USED_DB_QUESTIONS_KEY = "bilim_quiz_used_db_ids_v2";
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
-type HistorySnapshot = {
-  tab: "host" | "builder";
-  sourceMode: QuestionSourceMode;
-  selectedTour: TourNumber;
-  roomStatus: "waiting" | "active" | "finished" | null;
-  questionIndex: number;
-};
+const KYRGYZ_CLEAN_FONT =
+  "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif";
 
-const OPTION_LABELS = ["A", "B", "C", "D"] as const;
-const OPTION_ICONS = ["🌿", "💎", "☀️", "🔮"] as const;
-const CARTOON_AVATARS = [
-  "🦊",
-  "🐼",
-  "🦁",
-  "🐸",
-  "🐯",
-  "🐰",
-  "🐻",
-  "🦉",
-  "🦄",
-  "🐲",
-  "🐵",
-  "🐧",
-] as const;
+const PLAYER_CARD_COLORS = [
+  "bg-gradient-to-r from-rose-500/85 to-pink-500/85 text-white",
+  "bg-gradient-to-r from-sky-500/85 to-blue-600/85 text-white",
+  "bg-gradient-to-r from-amber-400/90 to-orange-500/90 text-slate-950",
+  "bg-gradient-to-r from-emerald-500/85 to-teal-600/85 text-white",
+  "bg-gradient-to-r from-violet-500/85 to-purple-600/85 text-white",
+  "bg-gradient-to-r from-fuchsia-500/85 to-rose-500/85 text-white",
+  "bg-gradient-to-r from-cyan-500/85 to-sky-600/85 text-white",
+  "bg-gradient-to-r from-lime-400/90 to-emerald-500/90 text-slate-950",
+];
 
-const OPTION_CARD_STYLES = [
-  "bg-gradient-to-br from-emerald-50/98 via-teal-50/95 to-white border-emerald-500 text-emerald-950",
-  "bg-gradient-to-br from-sky-50/98 via-blue-50/95 to-white border-sky-500 text-sky-950",
-  "bg-gradient-to-br from-amber-50/98 via-yellow-50/95 to-white border-amber-500 text-amber-950",
-  "bg-gradient-to-br from-violet-50/98 via-purple-50/95 to-white border-violet-500 text-violet-950",
-] as const;
+const FIREWORK_BURSTS = [
+  { left: "10%", top: "16%", color: "#fb7185", delay: "0s" },
+  { left: "22%", top: "24%", color: "#facc15", delay: "0.35s" },
+  { left: "35%", top: "13%", color: "#38bdf8", delay: "0.7s" },
+  { left: "50%", top: "11%", color: "#34d399", delay: "0.2s" },
+  { left: "65%", top: "15%", color: "#e879f9", delay: "0.55s" },
+  { left: "78%", top: "23%", color: "#fbbf24", delay: "0.85s" },
+  { left: "90%", top: "17%", color: "#22d3ee", delay: "0.4s" },
+  { left: "15%", top: "46%", color: "#a78bfa", delay: "0.6s" },
+  { left: "86%", top: "46%", color: "#fb923c", delay: "0.3s" },
+];
 
-const OPTION_BADGE_STYLES = [
-  "bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-md shadow-emerald-700/25",
-  "bg-gradient-to-br from-sky-600 to-blue-700 text-white shadow-md shadow-sky-700/25",
-  "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md shadow-amber-700/25",
-  "bg-gradient-to-br from-violet-600 to-purple-700 text-white shadow-md shadow-violet-700/25",
-] as const;
+const CONFETTI_PIECES = [
+  { left: "6%", color: "bg-rose-400", duration: "3.4s", delay: "0s" },
+  { left: "14%", color: "bg-amber-300", duration: "4.1s", delay: "0.5s" },
+  { left: "24%", color: "bg-sky-400", duration: "3.7s", delay: "1.1s" },
+  { left: "33%", color: "bg-emerald-400", duration: "4.3s", delay: "0.2s" },
+  { left: "44%", color: "bg-fuchsia-400", duration: "3.6s", delay: "0.9s" },
+  { left: "56%", color: "bg-yellow-300", duration: "4.0s", delay: "0.4s" },
+  { left: "67%", color: "bg-cyan-300", duration: "3.8s", delay: "1.3s" },
+  { left: "77%", color: "bg-pink-400", duration: "4.2s", delay: "0.7s" },
+  { left: "87%", color: "bg-lime-300", duration: "3.5s", delay: "0.15s" },
+  { left: "94%", color: "bg-indigo-300", duration: "4.4s", delay: "1.0s" },
+];
 
-const TOUR_AWARDS = [
-  {
-    place: "1-орун",
-    trophy: "🏆",
-    medal: "🥇",
-    title: "Чоң Кубок & Билим Чемпиону",
-    badge: "Сыйлык: Чемпиондук Кубок + Ардак Грамота + VIP Белек",
-    cardCls:
-      "bg-gradient-to-b from-amber-200 via-yellow-100 to-white border-4 border-amber-400 shadow-2xl shadow-amber-300/80 md:-translate-y-4 ring-4 ring-yellow-300/60",
-  },
-  {
-    place: "2-орун",
-    trophy: "🥈",
-    medal: "🥈",
-    title: "Күмүш Медаль & Чебер Оюнчу",
-    badge: "Сыйлык: Мактоо баракчасы + Китеп топтому",
-    cardCls:
-      "bg-gradient-to-b from-sky-200/80 via-indigo-50 to-white border-2 border-sky-400 shadow-xl shadow-sky-200/70",
-  },
-  {
-    place: "3-орун",
-    trophy: "🥉",
-    medal: "🥉",
-    title: "Коло Медаль & Зирек Катышуучу",
-    badge: "Сыйлык: Сертификат + Эстелик белек",
-    cardCls:
-      "bg-gradient-to-b from-rose-200/80 via-amber-50 to-white border-2 border-rose-400 shadow-xl shadow-rose-200/70",
-  },
-] as const;
+const OPTION_STYLES = [
+  { label: "А", bg: "bg-gradient-to-br from-rose-500 to-red-600" },
+  { label: "Б", bg: "bg-gradient-to-br from-sky-500 to-blue-600" },
+  { label: "В", bg: "bg-gradient-to-br from-amber-400 to-orange-500" },
+  { label: "Г", bg: "bg-gradient-to-br from-emerald-500 to-teal-600" },
+];
 
-const UNIFIED_FONT_STYLE = {
-  fontFamily: "'Noto Sans', 'Inter', 'Segoe UI', 'Roboto', 'Arial', sans-serif",
-  fontVariantCaps: "normal",
-} as const;
+function GoldenTrophyIcon({ className = "w-14 h-14" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 96 96"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-label="Кубок"
+    >
+      <defs>
+        <linearGradient id="trophyGoldMain" x1="20" y1="12" x2="76" y2="68" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF3A1" />
+          <stop offset="40%" stopColor="#FBBF24" />
+          <stop offset="78%" stopColor="#D97706" />
+          <stop offset="100%" stopColor="#92400E" />
+        </linearGradient>
+        <linearGradient id="trophyBaseGrad" x1="26" y1="70" x2="70" y2="88" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#475569" />
+          <stop offset="50%" stopColor="#1E293B" />
+          <stop offset="100%" stopColor="#0F172A" />
+        </linearGradient>
+      </defs>
 
-function cleanQuestionText(raw: string): string {
-  return raw
-    .replace(/^\s*\[[^\]]*\]\s*/g, "")
-    .replace(/^\s*#\d+\s*/g, "")
-    .trim();
-}
-
-function hashSeed(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function formatPlayerWithCartoon(player: PlayerRow): string {
-  const raw = (player.nickname || "").trim();
-  const hasEmoji = /\p{Extended_Pictographic}/u.test(raw);
-  if (hasEmoji) return raw || "Оюнчу";
-  const avatar =
-    CARTOON_AVATARS[hashSeed(`${player.id}:${raw}`) % CARTOON_AVATARS.length];
-  return `${avatar} ${raw || "Оюнчу"}`;
-}
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffleArray<T>(list: T[], seedStr: string): T[] {
-  const rng = mulberry32(hashSeed(seedStr));
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function shuffleQuestionOptions(q: QuestionRow, seedStr: string): QuestionRow {
-  const indexed = q.options.map((text, origIdx) => ({
-    text,
-    isCorrect: origIdx === q.correct_index,
-  }));
-  const shuffled = shuffleArray(indexed, `${seedStr}:${q.id}`);
-  const nextCorrect = Math.max(
-    0,
-    shuffled.findIndex((item) => item.isCorrect)
+      <path
+        d="M28 22H16C13.8 22 12 23.8 12 26V31C12 41.5 19.6 49.5 29.8 50.8"
+        stroke="url(#trophyGoldMain)"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M68 22H80C82.2 22 84 23.8 84 26V31C84 41.5 76.4 49.5 66.2 50.8"
+        stroke="url(#trophyGoldMain)"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M28 16H68V42C68 54.15 58.15 64 48 64C37.85 64 28 54.15 28 42V16Z"
+        fill="url(#trophyGoldMain)"
+        stroke="#FEF08A"
+        strokeWidth="2.5"
+      />
+      <path
+        d="M36 22V41C36 45.5 38 49.5 41 52"
+        stroke="#FFFBEB"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        opacity="0.75"
+      />
+      <path
+        d="M42 63H54L57 73H39L42 63Z"
+        fill="url(#trophyGoldMain)"
+      />
+      <rect
+        x="26"
+        y="73"
+        width="44"
+        height="13"
+        rx="4"
+        fill="url(#trophyBaseGrad)"
+        stroke="#F59E0B"
+        strokeWidth="2"
+      />
+      <path
+        d="M48 26L50.8 31.7L57 32.6L52.5 37L53.6 43.2L48 40.2L42.4 43.2L43.5 37L39 32.6L45.2 31.7L48 26Z"
+        fill="#FFFBEB"
+      />
+    </svg>
   );
-  return {
-    ...q,
-    question: cleanQuestionText(q.question),
-    options: shuffled.map((item) => item.text),
-    correct_index: nextCorrect,
-  };
 }
 
-function readUsedQuestionIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(USED_Q_IDS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
-}
+const CORE_BASE_QUESTIONS: Omit<Question, "id">[] = [
+  {
+    tour: 1,
+    question: "Кыргызстандын эң бийик чокусу кайсы?",
+    options: ["Хан-Теңири", "Жеңиш чокусу", "Ленин чокусу", "Сулайман-Тоо"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "«Манас» эпосу канча бөлүктөн турат?",
+    options: ["2 бөлүк", "3 бөлүк", "4 бөлүк", "5 бөлүк"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Ысык-Көлдүн эң терең жери канча метр?",
+    options: ["368 м", "512 м", "668 м", "820 м"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Кыргыз элинин салттуу турак жайы эмне деп аталат?",
+    options: ["Боз үй", "Кепе", "Чатыр", "Там"],
+    correctIndex: 0,
+  },
+  {
+    tour: 1,
+    question: "Кыргыз Республикасынын мамлекеттик тили кайсы?",
+    options: ["Орус тили", "Кыргыз тили", "Англис тили", "Казак тили"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Токтогул Сатылганов кайсы өнөрдүн залкар чебери?",
+    options: ["Сүрөтчү", "Төкмө акын жана комузчу", "Театр режиссеру", "Космонавт"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Кыргызстанда канча облус бар?",
+    options: ["5", "6", "7", "8"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Чыңгыз Айтматовдун алгачкы повести кайсы?",
+    options: ["«Жамийла»", "«Ак кеме»", "«Бетме-бет»", "«Кылым карытар бир күн»"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Кыргыз желегинде канча нур бар?",
+    options: ["20 нур", "30 нур", "40 нур", "50 нур"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Соң-Көл көлү кайсы облуста жайгашкан?",
+    options: ["Нарын облусу", "Ысык-Көл облусу", "Талас облусу", "Баткен облусу"],
+    correctIndex: 0,
+  },
+  {
+    tour: 1,
+    question: "Кыргызстандын эгемендүүлүк күнү качан белгиленет?",
+    options: ["31-август", "5-май", "23-сентябрь", "3-март"],
+    correctIndex: 0,
+  },
+  {
+    tour: 1,
+    question: "Кыргыз улуттук валютасы сом качан жүгүртүүгө киргизилген?",
+    options: ["1991-жылы", "1993-жылы", "1995-жылы", "1997-жылы"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Бурана мунарасы кайсы шаардын жанында жайгашкан?",
+    options: ["Ош", "Токмок", "Каракол", "Нарын"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Сулайман-Тоо кайсы шаарда жайгашкан?",
+    options: ["Жалал-Абад", "Баткен", "Ош", "Талас"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Сары-Челек коругу кайсы облуста?",
+    options: ["Жалал-Абад облусу", "Чүй облусу", "Нарын облусу", "Ысык-Көл облусу"],
+    correctIndex: 0,
+  },
+  {
+    tour: 1,
+    question: "Кыргызстандын эң узун дарыясы кайсы?",
+    options: ["Чүй", "Талас", "Нарын", "Кара-Дарыя"],
+    correctIndex: 2,
+  },
+  {
+    tour: 1,
+    question: "Комуздун канча кылы бар?",
+    options: ["2 кыл", "3 кыл", "4 кыл", "5 кыл"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Айгүл гүлү Кыргызстандын кайсы облусунда өсөт?",
+    options: ["Талас", "Баткен", "Нарын", "Чүй"],
+    correctIndex: 1,
+  },
+  {
+    tour: 1,
+    question: "Манастын тулпарынын аты эмне?",
+    options: ["Аккула", "Тайбуурул", "Чалкуйрук", "Гүлсарат"],
+    correctIndex: 0,
+  },
+  {
+    tour: 1,
+    question: "Семетейдин тулпары кайсы?",
+    options: ["Аккула", "Тайбуурул", "Сарала", "Торучаар"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Күн системасындагы эң чоң планета кайсы?",
+    options: ["Сатурн", "Юпитер", "Нептун", "Уран"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Суунун химиялык формуласы кандай?",
+    options: ["CO₂", "H₂O", "O₂", "NaCl"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Бир суткада канча мүнөт бар?",
+    options: ["1200 мүнөт", "1440 мүнөт", "1600 мүнөт", "1800 мүнөт"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Үч бурчтуктун ички бурчтарынын суммасы канча градуска барабар?",
+    options: ["90°", "180°", "270°", "360°"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Жер планетасы Күндүн айланасын канча күндө толук айланып чыгат?",
+    options: ["360 күн", "365 күн", "354 күн", "370 күн"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Алтындын химиялык белгиси кайсы?",
+    options: ["Ag", "Au", "Fe", "Cu"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Адамдын денесиндеги эң чоң орган кайсы?",
+    options: ["Боор", "Тери", "Жүрөк", "Өпкө"],
+    correctIndex: 1,
+  },
+  {
+    tour: 2,
+    question: "Дүйнөдөгү эң чоң океан кайсы?",
+    options: ["Атлантика океаны", "Инди океаны", "Тынч океаны", "Түндүк Муз океаны"],
+    correctIndex: 2,
+  },
+  {
+    tour: 2,
+    question: "Кыргыз тилинде канча тамга бар?",
+    options: ["33", "35", "36", "38"],
+    correctIndex: 2,
+  },
+  {
+    tour: 2,
+    question: "«Сынган кылыч» тарыхый романынын автору ким?",
+    options: ["Чыңгыз Айтматов", "Төлөгөн Касымбеков", "Аалы Токомбаев", "Түгөлбай Сыдыкбеков"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "Дүйнөдөгү эң бийик тоо чокусу кайсы?",
+    options: ["Канченджанга", "Эверест (Жомолунгма)", "К2", "Эльбрус"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "Эң кичине жөнөкөй сан кайсы?",
+    options: ["0", "1", "2", "3"],
+    correctIndex: 2,
+  },
+  {
+    tour: 3,
+    question: "Кыргызстан БУУга (ООН) кайсы жылы мүчө болгон?",
+    options: ["1991-жылы", "1992-жылы", "1993-жылы", "1994-жылы"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "Жарыктын вакуумдагы ылдамдыгы болжол менен канча?",
+    options: ["150 000 км/с", "300 000 км/с", "450 000 км/с", "600 000 км/с"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "Дүйнөдөгү эң узун дарыя кайсы?",
+    options: ["Амазонка / Нил", "Волга", "Янцзы", "Миссисипи"],
+    correctIndex: 0,
+  },
+  {
+    tour: 3,
+    question: "1 мегабайтта канча килобайт бар?",
+    options: ["1000 КБ", "1024 КБ", "512 КБ", "2048 КБ"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "Өсүмдүктөрдө фотосинтез процесси үчүн кайсы газ керектелет?",
+    options: ["Кычкылтек", "Көмүркычкыл газы", "Азот", "Гелий"],
+    correctIndex: 1,
+  },
+  {
+    tour: 3,
+    question: "«Биринчи мугалим» повестинин башкы каарманы ким?",
+    options: ["Дүйшөн", "Танабай", "Ильяз", "Момун чал"],
+    correctIndex: 0,
+  },
+  {
+    tour: 3,
+    question: "Кыргыз Республикасынын Конституциясы качан кабыл алынган?",
+    options: ["1993-жыл 5-май", "1991-жыл 31-август", "1992-жыл 3-март", "1994-жыл 10-май"],
+    correctIndex: 0,
+  },
+  {
+    tour: 3,
+    question: "Пи (π) санынын болжолдуу мааниси канчага барабар?",
+    options: ["2.14", "3.14", "3.41", "4.13"],
+    correctIndex: 1,
+  },
+];
 
-function markQuestionsAsUsed(ids: string[]) {
-  if (typeof window === "undefined" || ids.length === 0) return;
-  try {
-    const existing = new Set(readUsedQuestionIds());
-    ids.forEach((id) => existing.add(String(id)));
-    window.localStorage.setItem(USED_Q_IDS_KEY, JSON.stringify([...existing]));
-  } catch {
-    // ignore storage errors
-  }
-}
+function build500DatabaseQuestions(): Question[] {
+  const result: Question[] = [];
 
-function clearUsedQuestionIds() {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(USED_Q_IDS_KEY);
-}
-
-function generatePin(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
-
-function generateQrDataUrl(text: string): string {
-  if (!text) return "";
-  return `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(
-    text
-  )}`;
-}
-
-function readCustomFolderQuestions(): QuestionRow[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(CUSTOM_FOLDER_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const now = Date.now();
-    const valid = parsed.filter((item: QuestionRow) => {
-      if (!item?.expires_at) return true;
-      return new Date(item.expires_at).getTime() > now;
+  CORE_BASE_QUESTIONS.forEach((q, idx) => {
+    result.push({
+      ...q,
+      id: `db-core-${idx + 1}`,
     });
-    if (valid.length !== parsed.length) {
-      window.localStorage.setItem(CUSTOM_FOLDER_KEY, JSON.stringify(valid));
-    }
-    return valid;
-  } catch {
-    return [];
-  }
-}
-
-function writeCustomFolderQuestions(list: QuestionRow[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(CUSTOM_FOLDER_KEY, JSON.stringify(list));
-}
-
-export default function TeacherBilimQuizPage() {
-  const router = useRouter();
-  const [tab, setTab] = useState<"host" | "builder">("host");
-  const [sourceMode, setSourceMode] = useState<QuestionSourceMode>("database");
-  const [playerPhoneMode, setPlayerPhoneMode] =
-    useState<PlayerPhoneMode>("phone_with_question");
-  const [dbQuestions, setDbQuestions] = useState<QuestionRow[]>([]);
-  const [customQuestions, setCustomQuestions] = useState<QuestionRow[]>([]);
-  const [usedQuestionIds, setUsedQuestionIds] = useState<string[]>([]);
-  const [sessionShownIds, setSessionShownIds] = useState<string[]>([]);
-  const [sessionSeed, setSessionSeed] = useState<string>("bilim-arena-init-seed");
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [mounted, setMounted] = useState(false);
-  const [room, setRoom] = useState<RoomRow | null>(null);
-  const [players, setPlayers] = useState<PlayerRow[]>([]);
-  const [loadingRoom, setLoadingRoom] = useState(false);
-  const [statusMsg, setStatusMsg] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [timeLeft, setTimeLeft] = useState<number>(0);
-  const [revealAnswerAfterTime, setRevealAnswerAfterTime] = useState(false);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [publicBaseUrl, setPublicBaseUrl] = useState("");
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const [historyStack, setHistoryStack] = useState<HistorySnapshot[]>([]);
-  const skippingHistoryRef = useRef(false);
-  const advancingRef = useRef<string | null>(null);
-  const revealTimeoutRef = useRef<number | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const lastBeepSecRef = useRef<number | null>(null);
-  const syncChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-
-  const [selectedTour, setSelectedTour] = useState<TourNumber>(1);
-  const [tourConfig, setTourConfig] = useState<
-    Record<TourNumber, { count: number; seconds: number }>
-  >({
-    1: { count: 5, seconds: 15 },
-    2: { count: 7, seconds: 12 },
-    3: { count: 5, seconds: 10 },
   });
 
-  const [draftQ, setDraftQ] = useState("");
-  const [draftOpts, setDraftOpts] = useState<[string, string, string, string]>([
+  let seq = 1;
+  while (result.length < 500) {
+    const type = seq % 5;
+    const tourAssigned: 1 | 2 | 3 = ((seq % 3) + 1) as 1 | 2 | 3;
+
+    if (type === 0) {
+      const a = 12 + ((seq * 7) % 85);
+      const b = 15 + ((seq * 11) % 75);
+      const ans = a + b;
+      result.push({
+        id: `db-gen-${result.length + 1}`,
+        tour: tourAssigned,
+        question: `Эсептеңиз: ${a} + ${b} = ?`,
+        options: [`${ans - 10}`, `${ans}`, `${ans + 10}`, `${ans + 2}`],
+        correctIndex: 1,
+      });
+    } else if (type === 1) {
+      const a = 6 + (seq % 19);
+      const b = 4 + ((seq * 3) % 14);
+      const ans = a * b;
+      result.push({
+        id: `db-gen-${result.length + 1}`,
+        tour: tourAssigned,
+        question: `Көбөйтүндүнү табыңыз: ${a} × ${b} = ?`,
+        options: [`${ans}`, `${ans - a}`, `${ans + b}`, `${ans + 12}`],
+        correctIndex: 0,
+      });
+    } else if (type === 2) {
+      const x = 5 + (seq % 45);
+      const add = 10 + ((seq * 5) % 40);
+      const total = x + add;
+      result.push({
+        id: `db-gen-${result.length + 1}`,
+        tour: tourAssigned,
+        question: `Теңдемени чыгарыңыз: x + ${add} = ${total}`,
+        options: [`x = ${x - 2}`, `x = ${x + 5}`, `x = ${x}`, `x = ${x + 10}`],
+        correctIndex: 2,
+      });
+    } else if (type === 3) {
+      const km = 2 + (seq % 30);
+      const meters = km * 1000;
+      result.push({
+        id: `db-gen-${result.length + 1}`,
+        tour: tourAssigned,
+        question: `${km} километрде канча метр бар?`,
+        options: [`${km * 100} м`, `${km * 10} м`, `${km * 10000} м`, `${meters} м`],
+        correctIndex: 3,
+      });
+    } else {
+      const hours = 2 + (seq % 12);
+      const mins = hours * 60;
+      result.push({
+        id: `db-gen-${result.length + 1}`,
+        tour: tourAssigned,
+        question: `${hours} саатта канча мүнөт бар?`,
+        options: [`${mins} мүнөт`, `${hours * 30} мүнөт`, `${hours * 100} мүнөт`, `${mins + 20} мүнөт`],
+        correctIndex: 0,
+      });
+    }
+    seq++;
+  }
+
+  return result;
+}
+
+const DATABASE_500_QUESTIONS: Question[] = build500DatabaseQuestions();
+
+function filterActiveFolderQuestions(list: Question[], referenceTimeMs: number): Question[] {
+  return list.filter((q) => {
+    if (!q.expires_at) return false;
+    return new Date(q.expires_at).getTime() > referenceTimeMs;
+  });
+}
+
+export default function BilimQuizPage() {
+  const [sourceType, setSourceType] = useState<"database" | "folder">("database");
+  const [playerMode, setPlayerMode] = useState<PlayerMode>("phone-question");
+  const [tour, setTour] = useState<1 | 2 | 3>(1);
+  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [timePerQuestion, setTimePerQuestion] = useState<number>(15);
+  const [roomCode, setRoomCode] = useState<string>("748291");
+  const [copied, setCopied] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [showLobbyQr, setShowLobbyQr] = useState(true);
+
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  // Kahoot сыяктуу секунд үнүн башкаруу
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const [hostAddress, setHostAddress] = useState<string>("https://bilim-bulagy.kg");
+
+  const [folderQuestions, setFolderQuestions] = useState<Question[]>([]);
+  const [usedDbIds, setUsedDbIds] = useState<string[]>([]);
+  const [sessionQuestions, setSessionQuestions] = useState<Question[]>([]);
+
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newQText, setNewQText] = useState("");
+  const [newOptions, setNewOptions] = useState<[string, string, string, string]>([
     "",
     "",
     "",
     "",
   ]);
-  const [draftCorrect, setDraftCorrect] = useState<0 | 1 | 2 | 3>(0);
-  const [draftTime, setDraftTime] = useState(15);
+  const [newCorrect, setNewCorrect] = useState<number>(0);
 
-  useEffect(() => {
-    setMounted(true);
-    if (typeof window !== "undefined") {
-      const origin = window.location.origin;
-      setPublicBaseUrl(
-        origin.includes("localhost") ? "https://bilim-bulagy.kg" : origin
-      );
-      setCustomQuestions(readCustomFolderQuestions());
-      setUsedQuestionIds(readUsedQuestionIds());
-      const saved = window.localStorage.getItem("bilim_arena_player_phone_mode");
-      if (saved === "phone_with_question" || saved === "board_only_buttons") {
-        setPlayerPhoneMode(saved);
-      }
-      setSessionSeed(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    }
-  }, []);
+  const [screen, setScreen] = useState<"setup" | "waiting-lobby" | "playing" | "finished">("setup");
+  const [joinedPlayers, setJoinedPlayers] = useState<JoinedPlayer[]>([]);
 
-  useEffect(() => {
-    return () => {
-      if (revealTimeoutRef.current !== null) {
-        window.clearTimeout(revealTimeoutRef.current);
-      }
-    };
-  }, []);
+  const lobbyScrollRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, []);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [questionEndTime, setQuestionEndTime] = useState<number>(0);
+  const [timeLeft, setTimeLeft] = useState<number>(15);
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [answeredPlayers, setAnsweredPlayers] = useState<string[]>([]);
+  const advancedForIdxRef = useRef<number>(-1);
+  const lastTickSecRef = useRef<number>(-1);
 
-  const toggleFullscreen = useCallback(async () => {
-    if (typeof document === "undefined") return;
-    try {
-      if (!document.fullscreenElement) {
-        const el = stageRef.current || document.documentElement;
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // ignore fullscreen errors
-    }
-  }, []);
-
-  const ensureAudioContext = useCallback(() => {
+  const getAudioContext = useCallback(() => {
     if (typeof window === "undefined") return null;
-    const AudioContextClass =
+    const Ctx =
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return null;
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
     if (!audioCtxRef.current) {
-      audioCtxRef.current = new AudioContextClass();
+      audioCtxRef.current = new Ctx();
     }
     if (audioCtxRef.current.state === "suspended") {
-      void audioCtxRef.current.resume();
+      audioCtxRef.current.resume().catch(() => {});
     }
     return audioCtxRef.current;
   }, []);
 
-  const playPleasantSound = useCallback(
-    (kind: "tick" | "urgent" | "end" | "select" | "next") => {
+  // Kahoot-стилиндеги ар бир секунд сайын чыгуучу ритмдүү үн
+  const playSecondTickSound = useCallback(
+    (remainingSec: number) => {
       if (!soundEnabled) return;
-      try {
-        const ctx = ensureAudioContext();
-        if (!ctx) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
 
-        const now = ctx.currentTime;
-        const playTone = (
-          freqStart: number,
-          freqEnd: number,
-          duration: number,
-          peakGain: number,
-          delay = 0,
-          type: OscillatorType = "sine"
-        ) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          const startAt = now + delay;
+      const now = ctx.currentTime;
+      const isUrgent = remainingSec <= 5 && remainingSec > 0;
 
-          osc.type = type;
-          osc.frequency.setValueAtTime(freqStart, startAt);
-          if (freqEnd !== freqStart) {
-            osc.frequency.exponentialRampToValueAtTime(freqEnd, startAt + duration);
+      // Негизги сокку ("тик")
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = isUrgent ? "sawtooth" : "triangle";
+      osc1.frequency.setValueAtTime(isUrgent ? 880 : 660, now);
+      osc1.frequency.exponentialRampToValueAtTime(isUrgent ? 440 : 330, now + 0.09);
+
+      gain1.gain.setValueAtTime(0.001, now);
+      gain1.gain.linearRampToValueAtTime(isUrgent ? 0.14 : 0.1, now + 0.01);
+      gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.1);
+
+      osc1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.11);
+
+      // Кыска экинчи пульс ("так" — Kahoot таймерине окшош ритм)
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(isUrgent ? 1174.66 : 987.77, now + 0.12);
+      osc2.frequency.exponentialRampToValueAtTime(isUrgent ? 783.99 : 659.25, now + 0.2);
+
+      gain2.gain.setValueAtTime(0.0001, now);
+      gain2.gain.setValueAtTime(0.001, now + 0.12);
+      gain2.gain.linearRampToValueAtTime(isUrgent ? 0.12 : 0.075, now + 0.13);
+      gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.21);
+
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.12);
+      osc2.stop(now + 0.22);
+    },
+    [soundEnabled, getAudioContext]
+  );
+
+  // Бир жолку клиенттик инициализация (эч кандай чексиз циклсиз)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const initialNow = Date.now();
+    setNowMs(initialNow);
+    if (window.location.origin) {
+      setHostAddress(window.location.origin);
+    }
+
+    try {
+      const savedUsed = window.localStorage.getItem(USED_DB_QUESTIONS_KEY);
+      if (savedUsed) {
+        const parsed = JSON.parse(savedUsed);
+        if (Array.isArray(parsed)) {
+          setUsedDbIds(parsed);
+        }
+      }
+
+      const savedFolder = window.localStorage.getItem(FOLDER_STORAGE_KEY);
+      if (savedFolder) {
+        const parsedFolder = JSON.parse(savedFolder);
+        if (Array.isArray(parsedFolder)) {
+          const activeOnly = filterActiveFolderQuestions(parsedFolder, initialNow);
+          setFolderQuestions(activeOnly);
+          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(activeOnly));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const clockTimer = setInterval(() => {
+      const tickNow = Date.now();
+      setNowMs(tickNow);
+      setFolderQuestions((prev) => {
+        const cleaned = filterActiveFolderQuestions(prev, tickNow);
+        if (cleaned.length !== prev.length) {
+          try {
+            window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(cleaned));
+          } catch {
+            // ignore storage errors
           }
-
-          gain.gain.setValueAtTime(0.0001, startAt);
-          gain.gain.linearRampToValueAtTime(peakGain, startAt + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-
-          osc.start(startAt);
-          osc.stop(startAt + duration + 0.02);
-        };
-
-        if (kind === "tick") {
-          playTone(587.33, 587.33, 0.11, 0.09, 0, "sine");
-        } else if (kind === "urgent") {
-          playTone(783.99, 880.0, 0.14, 0.14, 0, "triangle");
-        } else if (kind === "end") {
-          playTone(659.25, 659.25, 0.18, 0.12, 0, "sine");
-          playTone(523.25, 523.25, 0.28, 0.12, 0.15, "sine");
-        } else if (kind === "select") {
-          playTone(523.25, 659.25, 0.12, 0.1, 0, "sine");
-        } else if (kind === "next") {
-          playTone(440.0, 587.33, 0.14, 0.08, 0, "sine");
+          return cleaned;
         }
-      } catch {
-        // ignore audio errors
+        return prev;
+      });
+    }, 30000);
+
+    return () => clearInterval(clockTimer);
+  }, []);
+
+  const pickNonRepeatingDatabaseQuestions = useCallback(
+    (selectedTour: 1 | 2 | 3, count: number) => {
+      const tourPool = DATABASE_500_QUESTIONS.filter((q) => q.tour === selectedTour);
+      const pool = tourPool.length > 0 ? tourPool : DATABASE_500_QUESTIONS;
+
+      const usedSet = new Set(usedDbIds);
+      let unusedPool = pool.filter((q) => !usedSet.has(q.id));
+
+      let nextUsedIds = [...usedDbIds];
+      if (unusedPool.length < count) {
+        const poolIds = new Set(pool.map((p) => p.id));
+        nextUsedIds = nextUsedIds.filter((id) => !poolIds.has(id));
+        unusedPool = [...pool];
       }
-    },
-    [soundEnabled, ensureAudioContext]
-  );
 
-  const loadDbQuestions = useCallback(async () => {
-    const nowIso = new Date().toISOString();
-    await supabase.from("quiz_questions").delete().lt("expires_at", nowIso);
+      const shuffled = [...unusedPool];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
 
-    const { data, error } = await supabase
-      .from("quiz_questions")
-      .select("id, question, options, correct_index, time_limit, is_user_created, expires_at")
-      .order("id", { ascending: true })
-      .limit(1000);
+      const chosen = shuffled.slice(0, Math.min(count, shuffled.length));
+      const updatedUsed = Array.from(new Set([...nextUsedIds, ...chosen.map((c) => c.id)]));
 
-    if (!error && data) {
-      const sorted = [...data].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-      setDbQuestions(
-        sorted.map((row) => ({
-          id: String(row.id),
-          question: cleanQuestionText(row.question),
-          options: Array.isArray(row.options) ? row.options.map(String) : ["", "", "", ""],
-          correct_index: Number(row.correct_index) || 0,
-          time_limit: Number(row.time_limit) || 15,
-          is_user_created: Boolean(row.is_user_created),
-          expires_at: row.expires_at ?? null,
-        }))
-      );
-    }
-  }, []);
-
-  const loadRoomPlayers = useCallback(async (roomId: string) => {
-    const { data, error } = await supabase
-      .from("quiz_players")
-      .select("id, room_id, nickname, score, streak, last_answered_q, updated_at")
-      .eq("room_id", roomId)
-      .order("score", { ascending: false })
-      .limit(200);
-
-    if (!error && data) {
-      setPlayers((data as PlayerRow[]).filter((p) => p.room_id === roomId));
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadDbQuestions();
-  }, [loadDbQuestions]);
-
-  const effectiveSeed = useMemo(() => {
-    if (room) {
-      return `${sessionSeed}-${room.pin_code}`;
-    }
-    return sessionSeed;
-  }, [sessionSeed, room]);
-
-  const shuffledPoolQuestions = useMemo(() => {
-    const rawPool =
-      sourceMode === "custom_folder" ? readCustomFolderQuestions() : dbQuestions;
-    if (rawPool.length === 0) return [];
-
-    const combinedUsed = new Set<string>([
-      ...usedQuestionIds.map(String),
-      ...sessionShownIds.map(String),
-    ]);
-    const unusedPool = rawPool.filter((q) => !combinedUsed.has(String(q.id)));
-    const candidatePool = unusedPool.length > 0 ? unusedPool : rawPool;
-
-    const sortedPool = [...candidatePool].sort((a, b) =>
-      String(a.id).localeCompare(String(b.id))
-    );
-    const mixedQuestions = shuffleArray(sortedPool, `pool-${effectiveSeed}-${sourceMode}`);
-    return mixedQuestions.map((q, idx) =>
-      shuffleQuestionOptions(q, `opt-${effectiveSeed}-${idx}-${q.id}`)
-    );
-  }, [
-    sourceMode,
-    customQuestions,
-    dbQuestions,
-    usedQuestionIds,
-    sessionShownIds,
-    effectiveSeed,
-  ]);
-
-  const remainingUnusedCount = useMemo(() => {
-    const rawPool =
-      sourceMode === "custom_folder" ? customQuestions : dbQuestions;
-    if (rawPool.length === 0) return 0;
-    const combinedUsed = new Set<string>([
-      ...usedQuestionIds.map(String),
-      ...sessionShownIds.map(String),
-    ]);
-    const unused = rawPool.filter((q) => !combinedUsed.has(String(q.id))).length;
-    return unused === 0 ? rawPool.length : unused;
-  }, [sourceMode, customQuestions, dbQuestions, usedQuestionIds, sessionShownIds]);
-
-  const tourQuestions = useMemo(() => {
-    if (shuffledPoolQuestions.length === 0) return [];
-    if (sourceMode === "custom_folder") {
-      return shuffledPoolQuestions;
-    }
-    const desiredCount = Math.max(1, tourConfig[selectedTour].count);
-    return shuffledPoolQuestions.slice(0, desiredCount);
-  }, [shuffledPoolQuestions, sourceMode, selectedTour, tourConfig]);
-
-  const currentQuestion = useMemo(() => {
-    if (!room || tourQuestions.length === 0) return null;
-    return tourQuestions[room.current_question_index] ?? null;
-  }, [room, tourQuestions]);
-
-  const activeSeconds = tourConfig[selectedTour].seconds;
-
-  const broadcastRoomSync = useCallback(
-    (
-      targetRoom: RoomRow,
-      questionsList: QuestionRow[],
-      secondsVal: number,
-      seedVal: string
-    ) => {
+      setUsedDbIds(updatedUsed);
       if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(
-            `bilim_arena_room_questions_${targetRoom.pin_code}`,
-            JSON.stringify({
-              questions: questionsList,
-              seconds: secondsVal,
-              seed: seedVal,
-              sourceMode,
-              selectedTour,
-              updatedAt: Date.now(),
-            })
-          );
-        } catch {
-          // ignore storage errors
-        }
+        window.localStorage.setItem(USED_DB_QUESTIONS_KEY, JSON.stringify(updatedUsed));
       }
 
-      if (syncChannelRef.current) {
-        void syncChannelRef.current.send({
-          type: "broadcast",
-          event: "room_sync",
-          payload: {
-            room: targetRoom,
-            questions: questionsList,
-            seconds: secondsVal,
-            seed: seedVal,
-            sourceMode,
-            selectedTour,
-          },
-        });
-      }
+      return chosen;
     },
-    [sourceMode, selectedTour]
+    [usedDbIds]
   );
 
-  useEffect(() => {
-    if (!room?.id) {
-      setPlayers([]);
-      syncChannelRef.current = null;
+  const pickFolderQuestions = useCallback(
+    (selectedTour: 1 | 2 | 3, count: number) => {
+      const currentNow = Date.now();
+      const validFolder = filterActiveFolderQuestions(folderQuestions, currentNow);
+      const tourMatches = validFolder.filter((q) => q.tour === selectedTour);
+      const pool = tourMatches.length > 0 ? tourMatches : validFolder;
+      return pool.slice(0, Math.min(count, pool.length));
+    },
+    [folderQuestions]
+  );
+
+  const validFolderList = useMemo(() => {
+    if (!nowMs) return folderQuestions;
+    return filterActiveFolderQuestions(folderQuestions, nowMs);
+  }, [folderQuestions, nowMs]);
+
+  const availableCountForCurrentSource = useMemo(() => {
+    if (sourceType === "folder") {
+      const tourSpecific = validFolderList.filter((q) => q.tour === tour);
+      const pool = tourSpecific.length > 0 ? tourSpecific : validFolderList;
+      return Math.min(questionCount, pool.length);
+    }
+    const tourPool = DATABASE_500_QUESTIONS.filter((q) => q.tour === tour);
+    return Math.min(questionCount, tourPool.length);
+  }, [sourceType, validFolderList, tour, questionCount]);
+
+  const activeQuestions = sessionQuestions;
+  const currentQuestion = activeQuestions[currentIdx];
+
+  const topThreePlayers = useMemo(() => {
+    return [...joinedPlayers].sort((a, b) => b.points - a.points).slice(0, 3);
+  }, [joinedPlayers]);
+
+  const firstPlace = topThreePlayers[0];
+  const secondPlace = topThreePlayers[1];
+  const thirdPlace = topThreePlayers[2];
+
+  const cleanHostOrigin = useMemo(() => {
+    return hostAddress.trim().replace(/\/+$/, "") || "https://bilim-bulagy.kg";
+  }, [hostAddress]);
+
+  const shareUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      room: roomCode,
+      tour: String(tour),
+      sec: String(timePerQuestion),
+      mode: playerMode,
+    });
+    return `${cleanHostOrigin}/games/bilim-quiz/play?${params.toString()}`;
+  }, [cleanHostOrigin, roomCode, tour, timePerQuestion, playerMode]);
+
+  const qrImageUrl = useMemo(() => {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=10&data=${encodeURIComponent(
+      shareUrl
+    )}`;
+  }, [shareUrl]);
+
+  const broadcastToRoom = useCallback((pin: string, message: Record<string, unknown>) => {
+    if (typeof window === "undefined" || !("BroadcastChannel" in window) || !pin.trim()) {
       return;
     }
-    void loadRoomPlayers(room.id);
+    const bc = new BroadcastChannel(`bilim-quiz-room-${pin.trim()}`);
+    bc.postMessage(message);
+    setTimeout(() => bc.close(), 150);
+  }, []);
 
-    const channel = supabase
-      .channel(`room-host-${room.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "quiz_players",
-          filter: `room_id=eq.${room.id}`,
-        },
-        () => {
-          void loadRoomPlayers(room.id);
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "quiz_rooms",
-          filter: `id=eq.${room.id}`,
-        },
-        (payload) => {
-          if (skippingHistoryRef.current) return;
-          const nextRoom = payload.new as RoomRow;
-          setRoom(nextRoom);
-          setRevealAnswerAfterTime(false);
-          broadcastRoomSync(nextRoom, tourQuestions, activeSeconds, effectiveSeed);
-        }
-      )
-      .on("broadcast", { event: "request_sync" }, () => {
-        broadcastRoomSync(room, tourQuestions, activeSeconds, effectiveSeed);
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          broadcastRoomSync(room, tourQuestions, activeSeconds, effectiveSeed);
-        }
-      });
+  useEffect(() => {
+    if (!roomCode.trim()) return;
+    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
 
-    syncChannelRef.current = channel;
+    const bc = new BroadcastChannel(`bilim-quiz-room-${roomCode.trim()}`);
+    bc.onmessage = (event) => {
+      const data = event.data;
+      if (!data) return;
+
+      if (data.type === "PLAYER_JOINED" && typeof data.nickname === "string") {
+        const name = data.nickname.trim();
+        const avatar = typeof data.avatar === "string" && data.avatar ? data.avatar : "😎";
+        if (name) {
+          setJoinedPlayers((prev) => {
+            if (prev.some((p) => p.nickname === name)) return prev;
+            const colorClass = PLAYER_CARD_COLORS[prev.length % PLAYER_CARD_COLORS.length];
+            return [...prev, { nickname: name, avatar, colorClass, points: 0 }];
+          });
+        }
+      }
+
+      if (data.type === "PLAYER_ANSWERED") {
+        setAnsweredCount((prev) => prev + 1);
+        if (typeof data.nickname === "string" && data.nickname.trim()) {
+          const name = data.nickname.trim();
+          const earnedPoints = typeof data.points === "number" ? data.points : 0;
+          setAnsweredPlayers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+          setJoinedPlayers((prev) =>
+            prev.map((p) =>
+              p.nickname === name
+                ? { ...p, points: Math.max(p.points, earnedPoints) }
+                : p
+            )
+          );
+        }
+      }
+    };
 
     return () => {
-      syncChannelRef.current = null;
-      supabase.removeChannel(channel);
+      bc.close();
     };
-  }, [room?.id, loadRoomPlayers, broadcastRoomSync, tourQuestions, activeSeconds, effectiveSeed]);
+  }, [roomCode]);
 
   useEffect(() => {
-    if (!room || room.status !== "active" || !currentQuestion) return;
-    markQuestionsAsUsed([currentQuestion.id]);
-    setSessionShownIds((prev) =>
-      prev.includes(String(currentQuestion.id))
-        ? prev
-        : [...prev, String(currentQuestion.id)]
-    );
-  }, [room?.id, room?.status, room?.current_question_index, currentQuestion?.id]);
+    if (screen !== "waiting-lobby") return;
+    const el = lobbyScrollRef.current;
+    if (!el) return;
 
-  const recordStep = useCallback(() => {
-    if (skippingHistoryRef.current) return;
-    setHistoryStack((prev) => [
-      ...prev.slice(-29),
-      {
-        tab,
-        sourceMode,
-        selectedTour,
-        roomStatus: room ? room.status : null,
-        questionIndex: room ? room.current_question_index : 0,
-      },
-    ]);
-  }, [tab, sourceMode, selectedTour, room]);
+    const timer = setInterval(() => {
+      if (!lobbyScrollRef.current) return;
+      const container = lobbyScrollRef.current;
+      const maxScroll = container.scrollHeight - container.clientHeight;
+      if (maxScroll <= 4) return;
 
-  const advanceToIndex = useCallback(
-    async (targetRoom: RoomRow, nextIdx: number, pushHistory = true) => {
-      if (revealTimeoutRef.current !== null) {
-        window.clearTimeout(revealTimeoutRef.current);
-        revealTimeoutRef.current = null;
+      if (container.scrollTop + 2 >= maxScroll) {
+        container.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        container.scrollBy({ top: 36, behavior: "smooth" });
       }
+    }, 1400);
 
-      if (pushHistory) recordStep();
+    return () => clearInterval(timer);
+  }, [screen, joinedPlayers.length]);
 
-      const lockKey = `${targetRoom.id}:${targetRoom.current_question_index}->${nextIdx}`;
-      if (advancingRef.current === lockKey) return;
-      advancingRef.current = lockKey;
+  const handleGenerateNewPin = () => {
+    const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
+    setRoomCode(randomPin);
+    setJoinedPlayers([]);
+    setAnsweredCount(0);
+    setAnsweredPlayers([]);
+  };
 
-      setRevealAnswerAfterTime(false);
-      lastBeepSecRef.current = null;
-
-      if (nextIdx >= tourQuestions.length) {
-        const allIds = tourQuestions.map((q) => String(q.id));
-        markQuestionsAsUsed(allIds);
-        const nextUsed = readUsedQuestionIds();
-        setUsedQuestionIds(nextUsed);
-        const totalPool =
-          sourceMode === "custom_folder" ? customQuestions : dbQuestions;
-        if (totalPool.length > 0 && nextUsed.length >= totalPool.length) {
-          clearUsedQuestionIds();
-          setUsedQuestionIds([]);
-          setSessionShownIds([]);
-        }
-        const { data } = await supabase
-          .from("quiz_rooms")
-          .update({ status: "finished" })
-          .eq("id", targetRoom.id)
-          .select()
-          .single();
-        if (data) {
-          const finishedRoom = data as RoomRow;
-          setRoom(finishedRoom);
-          broadcastRoomSync(finishedRoom, tourQuestions, activeSeconds, effectiveSeed);
-        }
-        return;
-      }
-
-      const startedAtIso = new Date().toISOString();
-      const { data } = await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "active",
-          current_question_index: nextIdx,
-          question_started_at: startedAtIso,
-        })
-        .eq("id", targetRoom.id)
-        .select()
-        .single();
-
-      if (data) {
-        const activeRoom = data as RoomRow;
-        setRoom(activeRoom);
-        broadcastRoomSync(activeRoom, tourQuestions, activeSeconds, effectiveSeed);
-      }
-    },
-    [
-      tourQuestions,
-      recordStep,
-      sourceMode,
-      customQuestions,
-      dbQuestions,
-      broadcastRoomSync,
-      activeSeconds,
-      effectiveSeed,
-    ]
-  );
-
-  const triggerTimeExpiredRevealAndAdvance = useCallback(
-    (targetRoom: RoomRow) => {
-      if (revealAnswerAfterTime) return;
-      setRevealAnswerAfterTime(true);
-      playPleasantSound("end");
-      if (revealTimeoutRef.current !== null) {
-        window.clearTimeout(revealTimeoutRef.current);
-      }
-      revealTimeoutRef.current = window.setTimeout(() => {
-        void advanceToIndex(targetRoom, targetRoom.current_question_index + 1, false);
-      }, 2200);
-    },
-    [revealAnswerAfterTime, playPleasantSound, advanceToIndex]
-  );
-
-  useEffect(() => {
-    if (!room || room.status !== "active" || !currentQuestion) {
-      setTimeLeft(0);
-      setRevealAnswerAfterTime(false);
+  const handleOpenLobby = () => {
+    getAudioContext();
+    if (sourceType === "folder" && validFolderList.length === 0) {
+      setStatusMessage("«Өзүнчө папка» азырынча бош. Алгач «+ Суроо кошуу» аркылуу суроо түзүңүз.");
       return;
     }
+    setJoinedPlayers([]);
+    setShowLobbyQr(true);
+    setScreen("waiting-lobby");
+  };
 
-    const startMs = room.question_started_at
-      ? new Date(room.question_started_at).getTime()
-      : Date.now();
+  const handleStartGame = () => {
+    getAudioContext();
+    let chosen: Question[] = [];
+
+    if (sourceType === "folder") {
+      chosen = pickFolderQuestions(tour, questionCount);
+      if (chosen.length === 0) {
+        setStatusMessage("«Өзүнчө папкада» суроо жок же 12 сааттык мөөнөтү бүткөн.");
+        setScreen("setup");
+        return;
+      }
+    } else {
+      chosen = pickNonRepeatingDatabaseQuestions(tour, questionCount);
+    }
+
+    setSessionQuestions(chosen);
+
+    const endTime = Date.now() + timePerQuestion * 1000;
+    advancedForIdxRef.current = -1;
+    lastTickSecRef.current = -1;
+    setJoinedPlayers((prev) => prev.map((p) => ({ ...p, points: 0 })));
+    setCurrentIdx(0);
+    setAnsweredCount(0);
+    setAnsweredPlayers([]);
+    setQuestionEndTime(endTime);
+    setTimeLeft(timePerQuestion);
+    setScreen("playing");
+
+    broadcastToRoom(roomCode, {
+      type: "START_GAME",
+      sec: timePerQuestion,
+      endTime,
+      questionIndex: 0,
+      totalQuestions: chosen.length,
+      tour,
+      questions: chosen,
+    });
+  };
+
+  const advanceToNextQuestion = useCallback(() => {
+    if (advancedForIdxRef.current === currentIdx) return;
+    advancedForIdxRef.current = currentIdx;
+
+    if (currentIdx + 1 < activeQuestions.length) {
+      const nextIndex = currentIdx + 1;
+      const nextEndTime = Date.now() + timePerQuestion * 1000;
+      lastTickSecRef.current = -1;
+      setCurrentIdx(nextIndex);
+      setAnsweredCount(0);
+      setAnsweredPlayers([]);
+      setQuestionEndTime(nextEndTime);
+      setTimeLeft(timePerQuestion);
+
+      broadcastToRoom(roomCode, {
+        type: "NEXT_QUESTION",
+        questionIndex: nextIndex,
+        totalQuestions: activeQuestions.length,
+        sec: timePerQuestion,
+        endTime: nextEndTime,
+        questions: activeQuestions,
+      });
+    } else {
+      setScreen("finished");
+      broadcastToRoom(roomCode, {
+        type: "FINISH_GAME",
+      });
+    }
+  }, [currentIdx, activeQuestions, timePerQuestion, roomCode, broadcastToRoom]);
+
+  useEffect(() => {
+    if (screen !== "playing" || !questionEndTime) return;
 
     const tick = () => {
-      const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-      const rem = Math.max(0, activeSeconds - elapsed);
-      setTimeLeft(rem);
+      const remaining = Math.max(0, Math.ceil((questionEndTime - Date.now()) / 1000));
+      setTimeLeft(remaining);
 
-      if (rem > 0 && lastBeepSecRef.current !== rem) {
-        lastBeepSecRef.current = rem;
-        playPleasantSound(rem <= 3 ? "urgent" : "tick");
+      if (remaining > 0 && lastTickSecRef.current !== remaining) {
+        lastTickSecRef.current = remaining;
+        playSecondTickSound(remaining);
       }
 
-      if (rem === 0 && lastBeepSecRef.current !== 0) {
-        lastBeepSecRef.current = 0;
-        triggerTimeExpiredRevealAndAdvance(room);
+      if (remaining <= 0) {
+        advanceToNextQuestion();
       }
     };
 
     tick();
-    const interval = window.setInterval(tick, 250);
-    return () => window.clearInterval(interval);
-  }, [room, currentQuestion, activeSeconds, triggerTimeExpiredRevealAndAdvance, playPleasantSound]);
+    const interval = setInterval(tick, 180);
+    return () => clearInterval(interval);
+  }, [screen, questionEndTime, advanceToNextQuestion, playSecondTickSound]);
 
-  const answeredPlayersThisRound = useMemo(() => {
-    if (!room) return [];
-    return players
-      .filter((p) => p.last_answered_q === room.current_question_index)
-      .sort((a, b) => {
-        const ta = a.updated_at ? new Date(a.updated_at).getTime() : 0;
-        const tb = b.updated_at ? new Date(b.updated_at).getTime() : 0;
-        return ta - tb;
-      });
-  }, [players, room]);
-
-  const answeredThisRoundCount = answeredPlayersThisRound.length;
-
-  useEffect(() => {
-    if (!room || room.status !== "active" || revealAnswerAfterTime) return;
-    if (players.length > 0 && answeredThisRoundCount >= players.length) {
-      triggerTimeExpiredRevealAndAdvance(room);
-    }
-  }, [
-    room,
-    players.length,
-    answeredThisRoundCount,
-    revealAnswerAfterTime,
-    triggerTimeExpiredRevealAndAdvance,
-  ]);
-
-  const createNewRoom = async () => {
-    ensureAudioContext();
-    recordStep();
-    const freshCustom = readCustomFolderQuestions();
-    setCustomQuestions(freshCustom);
-    await loadDbQuestions();
-
-    const pool = sourceMode === "custom_folder" ? freshCustom : dbQuestions;
-    if (pool.length === 0) {
-      setStatusMsg(
-        sourceMode === "custom_folder"
-          ? "Өзүнчө папкада азырынча суроо жок. Алгач «Суроо кошуу» бөлүмүнөн суроо түзүңүз."
-          : "Базада суроолор табылган жок."
-      );
-      return;
-    }
-
-    let currentUsed = readUsedQuestionIds();
-    const combined = new Set<string>([
-      ...currentUsed.map(String),
-      ...sessionShownIds.map(String),
-    ]);
-    const unusedCount = pool.filter((q) => !combined.has(String(q.id))).length;
-    if (unusedCount === 0) {
-      clearUsedQuestionIds();
-      currentUsed = [];
-      setSessionShownIds([]);
-    }
-    setUsedQuestionIds(currentUsed);
-
-    const nextSeed = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setSessionSeed(nextSeed);
-
-    advancingRef.current = null;
-    setRevealAnswerAfterTime(false);
-    setPlayers([]);
-    setLoadingRoom(true);
-    setStatusMsg("");
-
-    if (room?.id) {
-      await supabase.from("quiz_players").delete().eq("room_id", room.id);
-    }
-
-    const pin = generatePin();
-    const { data, error } = await supabase
-      .from("quiz_rooms")
-      .insert({
-        pin_code: pin,
-        status: "waiting",
-        current_question_index: 0,
-        question_started_at: null,
-      })
-      .select()
-      .single();
-
-    setLoadingRoom(false);
-
-    if (error || !data) {
-      setStatusMsg("Бөлмө түзүүдө ката чыкты: " + (error?.message ?? ""));
-      return;
-    }
-
-    const createdRoom = data as RoomRow;
-    await supabase.from("quiz_players").delete().eq("room_id", createdRoom.id);
-    setRoom(createdRoom);
-    setPlayers([]);
-    setStatusMsg(
-      `Жаңы оюн ачылды! PIN: ${pin}. Калган жаңы суроолор: ${
-        unusedCount === 0 ? pool.length : unusedCount
-      }/${pool.length}.`
-    );
-  };
-
-  const handleSelectTour = async (t: TourNumber) => {
-    recordStep();
-    advancingRef.current = null;
-    setRevealAnswerAfterTime(false);
-    setSelectedTour(t);
-    setSessionSeed(`${Date.now()}-${t}-${Math.random().toString(36).slice(2, 6)}`);
-    if (room) {
-      await supabase.from("quiz_players").delete().eq("room_id", room.id);
-      setPlayers([]);
-      const { data } = await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "waiting",
-          current_question_index: 0,
-          question_started_at: null,
-        })
-        .eq("id", room.id)
-        .select()
-        .single();
-      if (data) setRoom(data as RoomRow);
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
     }
   };
 
-  const handleSourceChange = (mode: QuestionSourceMode) => {
-    recordStep();
-    advancingRef.current = null;
-    setSourceMode(mode);
-    setSessionSeed(`${Date.now()}-${mode}-${Math.random().toString(36).slice(2, 6)}`);
-    setCustomQuestions(readCustomFolderQuestions());
-    setUsedQuestionIds(readUsedQuestionIds());
-    setStatusMsg(
-      mode === "custom_folder"
-        ? "Өзүнчө тест папкасы (12 саат сакталат) тандалды."
-        : "Негизги база тандалды."
-    );
-  };
-
-  const handlePhoneModeChange = (mode: PlayerPhoneMode) => {
-    setPlayerPhoneMode(mode);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("bilim_arena_player_phone_mode", mode);
-    }
-    setStatusMsg(
-      mode === "phone_with_question"
-        ? "Настройка: Окуучунун телефонуна суроо жана варианттар чыгып, ошол жактан белгилейт."
-        : "Настройка: Суроо толук интерактивдүү доскадан окулуп, окуучу телефонунан белгилейт."
-    );
-  };
-
-  const handleAddCustomQuestion = (e: React.FormEvent) => {
+  const handleAddQuestion = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftQ.trim() || draftOpts.some((o) => !o.trim())) return;
+    if (!newQText.trim() || newOptions.some((opt) => !opt.trim())) return;
 
     const now = Date.now();
-    const newItem: QuestionRow = {
-      id: `custom-${now}-${Math.random().toString(36).slice(2, 7)}`,
-      question: cleanQuestionText(draftQ.trim()),
-      options: [
-        draftOpts[0].trim(),
-        draftOpts[1].trim(),
-        draftOpts[2].trim(),
-        draftOpts[3].trim(),
-      ],
-      correct_index: draftCorrect,
-      time_limit: Math.max(5, Math.min(120, draftTime)),
-      is_user_created: true,
-      expires_at: new Date(now + TWELVE_HOURS_MS).toISOString(),
+    setNowMs(now);
+    const expiresAtIso = new Date(now + TWELVE_HOURS_MS).toISOString();
+    const cleanedOptions: [string, string, string, string] = [
+      newOptions[0].trim(),
+      newOptions[1].trim(),
+      newOptions[2].trim(),
+      newOptions[3].trim(),
+    ];
+
+    const created: Question = {
+      id: `personal-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      tour,
+      question: newQText.trim(),
+      options: cleanedOptions,
+      correctIndex: newCorrect,
+      expires_at: expiresAtIso,
     };
 
-    const currentList = readCustomFolderQuestions();
-    const updatedList = [...currentList, newItem];
-    writeCustomFolderQuestions(updatedList);
-    setCustomQuestions(updatedList);
+    setFolderQuestions((prev) => {
+      const updated = [created, ...filterActiveFolderQuestions(prev, now)];
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(updated));
+      }
+      return updated;
+    });
 
-    setDraftQ("");
-    setDraftOpts(["", "", "", ""]);
-    setDraftCorrect(0);
-    setDraftTime(15);
-    setStatusMsg("Суроо өзүнчө папкага сакталды — 12 саат бою сакталат.");
+    setSourceType("folder");
+    setStatusMessage("Тест жеке «Өзүнчө папка» бөлүмүнө 12 саатка сакталды (башкаларга көрүнбөйт).");
+    setNewQText("");
+    setNewOptions(["", "", "", ""]);
+    setNewCorrect(0);
+    setShowAddModal(false);
   };
 
-  const handleDeleteCustomQuestion = (id: string) => {
-    const updated = readCustomFolderQuestions().filter((q) => q.id !== id);
-    writeCustomFolderQuestions(updated);
-    setCustomQuestions(updated);
+  const handleDeleteFolderQuestion = (id: string) => {
+    setFolderQuestions((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(updated));
+      }
+      return updated;
+    });
   };
 
-  const handleStepBack = useCallback(async () => {
-    if (revealTimeoutRef.current !== null) {
-      window.clearTimeout(revealTimeoutRef.current);
-      revealTimeoutRef.current = null;
-    }
-    skippingHistoryRef.current = true;
-    advancingRef.current = null;
-    setRevealAnswerAfterTime(false);
-    lastBeepSecRef.current = null;
-    setStatusMsg("");
-
-    if (tab === "builder") {
-      setTab("host");
-      window.setTimeout(() => {
-        skippingHistoryRef.current = false;
-      }, 200);
-      return;
-    }
-
-    if (room && room.status === "finished") {
-      const targetIdx = Math.max(0, tourQuestions.length - 1);
-      const nextStartedAt = new Date().toISOString();
-      const { data } = await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "active",
-          current_question_index: targetIdx,
-          question_started_at: nextStartedAt,
-        })
-        .eq("id", room.id)
-        .select()
-        .single();
-      if (data) {
-        const nextR = data as RoomRow;
-        setRoom(nextR);
-        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
-      }
-      window.setTimeout(() => {
-        skippingHistoryRef.current = false;
-      }, 250);
-      return;
-    }
-
-    if (room && room.status === "active" && room.current_question_index > 0) {
-      const prevIdx = room.current_question_index - 1;
-      const nextStartedAt = new Date().toISOString();
-      const { data } = await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "active",
-          current_question_index: prevIdx,
-          question_started_at: nextStartedAt,
-        })
-        .eq("id", room.id)
-        .select()
-        .single();
-      if (data) {
-        const nextR = data as RoomRow;
-        setRoom(nextR);
-        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
-      }
-      window.setTimeout(() => {
-        skippingHistoryRef.current = false;
-      }, 250);
-      return;
-    }
-
-    if (room && room.status === "active" && room.current_question_index === 0) {
-      const { data } = await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "waiting",
-          current_question_index: 0,
-          question_started_at: null,
-        })
-        .eq("id", room.id)
-        .select()
-        .single();
-      if (data) {
-        const nextR = data as RoomRow;
-        setRoom(nextR);
-        broadcastRoomSync(nextR, tourQuestions, activeSeconds, effectiveSeed);
-      }
-      window.setTimeout(() => {
-        skippingHistoryRef.current = false;
-      }, 250);
-      return;
-    }
-
-    router.push("/");
-  }, [
-    tab,
-    room,
-    tourQuestions,
-    activeSeconds,
-    effectiveSeed,
-    broadcastRoomSync,
-    router,
-  ]);
-
-  const joinUrl = useMemo(() => {
-    const base =
-      publicBaseUrl ||
-      (mounted && typeof window !== "undefined"
-        ? window.location.origin.includes("localhost")
-          ? "https://bilim-bulagy.kg"
-          : window.location.origin
-        : "https://bilim-bulagy.kg");
-    const cleanBase = base.replace(/\/+$/, "");
-    const params = new URLSearchParams();
-    if (room) {
-      params.set("pin", room.pin_code);
-      params.set("roomId", room.id);
-      params.set("status", room.status);
-      params.set("q", String(room.current_question_index));
-      if (room.question_started_at) {
-        params.set("startedAt", room.question_started_at);
-      }
-    }
-    if (playerPhoneMode === "board_only_buttons") params.set("mode", "board");
-    params.set("seed", effectiveSeed);
-    params.set("source", sourceMode);
-    params.set("tour", String(selectedTour));
-    params.set("c1", String(Math.max(1, tourConfig[1].count)));
-    params.set("c2", String(Math.max(1, tourConfig[2].count)));
-    params.set("c3", String(Math.max(1, tourConfig[3].count)));
-    params.set("sec", String(Math.max(5, tourConfig[selectedTour].seconds)));
-    return `${cleanBase}/games/bilim-quiz/play?${params.toString()}`;
-  }, [
-    mounted,
-    publicBaseUrl,
-    room,
-    playerPhoneMode,
-    effectiveSeed,
-    sourceMode,
-    selectedTour,
-    tourConfig,
-  ]);
-
-  useEffect(() => {
-    if (!mounted) return;
-    setQrDataUrl(generateQrDataUrl(joinUrl));
-  }, [mounted, joinUrl]);
-
-  const shareText = useMemo(() => {
-    const modeLabel =
-      sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`;
-    return room
-      ? `Билим Арена (${modeLabel}) оюнуна кошулуңуз! PIN код: ${room.pin_code}. Шилтеме: ${joinUrl}`
-      : `Билим Арена оюнуна кошулуңуз: ${joinUrl}`;
-  }, [room, sourceMode, selectedTour, joinUrl]);
-
-  const whatsappUrl = useMemo(
-    () => `https://wa.me/?text=${encodeURIComponent(shareText)}`,
-    [shareText]
-  );
-
-  const telegramUrl = useMemo(
-    () =>
-      `https://t.me/share/url?url=${encodeURIComponent(joinUrl)}&text=${encodeURIComponent(
-        room
-          ? `PIN код: ${room.pin_code} (${sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`})`
-          : "Билим Арена оюну"
-      )}`,
-    [joinUrl, room, sourceMode, selectedTour]
-  );
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setStatusMsg("Шилтеме: " + joinUrl);
-    }
-  };
-
-  const renderSinglePageActiveQuestion = () => {
-    if (!room || room.status !== "active" || !currentQuestion) return null;
-
-    const progressPct = Math.max(
-      0,
-      Math.min(100, (timeLeft / Math.max(1, activeSeconds)) * 100)
-    );
-    const showCorrectNow = revealAnswerAfterTime || timeLeft === 0;
-
-    return (
-      <div
-        style={UNIFIED_FONT_STYLE}
-        className="w-full max-w-[1440px] mx-auto bg-white/95 backdrop-blur-md border-2 border-indigo-300 rounded-3xl p-4 sm:p-7 shadow-xl shadow-indigo-950/15 space-y-4"
-      >
-        <div className="h-3 w-full rounded-full bg-slate-200 overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${
-              timeLeft <= 3
-                ? "bg-gradient-to-r from-rose-500 to-red-600"
-                : "bg-gradient-to-r from-indigo-600 via-sky-500 to-emerald-500"
-            }`}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-100 text-indigo-950 border border-indigo-300">
-            <span>🎯</span>
-            <span>
-              {sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`} •
-              Суроо {room.current_question_index + 1}/{tourQuestions.length}
-            </span>
-          </span>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                ensureAudioContext();
-                setSoundEnabled((s) => !s);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-950 border border-slate-300 text-xs font-bold cursor-pointer transition active:scale-95"
-            >
-              <span>{soundEnabled ? "🔊" : "🔇"}</span>
-              <span>{soundEnabled ? "Үн" : "Өчүк"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 text-white text-xs font-bold shadow-xs cursor-pointer transition active:scale-95"
-            >
-              <span>{isFullscreen ? "🗗" : "⛶"}</span>
-              <span>{isFullscreen ? "Кичирейтүү" : "Толук экран"}</span>
-            </button>
-
-            <span
-              className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-full text-sm sm:text-base font-extrabold transition-transform ${
-                timeLeft <= 3
-                  ? "bg-rose-600 text-white animate-bounce shadow-md shadow-rose-500/30"
-                  : "bg-amber-300 text-amber-950 border border-amber-500"
-              }`}
-            >
-              <span>⏳</span>
-              <span>{timeLeft} сек</span>
-            </span>
-          </div>
-        </div>
-
-        <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold text-center text-slate-950 leading-tight py-2">
-          {cleanQuestionText(currentQuestion.question)}
-        </h1>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_240px] gap-4 items-stretch">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {currentQuestion.options.map((opt, idx) => {
-              const isRightOption = idx === currentQuestion.correct_index;
-              const stateRing = showCorrectNow
-                ? isRightOption
-                  ? "ring-4 ring-emerald-500 border-emerald-700 scale-[1.01]"
-                  : "opacity-75"
-                : "";
-
-              return (
-                <div
-                  key={idx}
-                  className={`${OPTION_CARD_STYLES[idx % 4]} ${stateRing} border-2 rounded-3xl p-4 sm:p-5 min-h-[96px] sm:min-h-[112px] flex items-center justify-between gap-3 text-left shadow-md transition-all duration-200 cursor-default select-none`}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span
-                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ${
-                        OPTION_BADGE_STYLES[idx % 4]
-                      } flex items-center justify-center font-extrabold text-lg sm:text-xl shrink-0`}
-                    >
-                      {OPTION_LABELS[idx]}
-                    </span>
-                    <span className="text-lg sm:text-2xl font-extrabold leading-snug break-words">
-                      {opt}
-                    </span>
-                  </div>
-                  <span className="text-2xl sm:text-3xl shrink-0 opacity-90">
-                    {showCorrectNow && isRightOption ? "✅" : OPTION_ICONS[idx % 4]}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <aside className="bg-gradient-to-b from-indigo-50 via-white to-sky-50 border-2 border-indigo-200 rounded-3xl p-4 flex flex-col justify-between items-center text-center shadow-md">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
-              📊 Жооп бергендер
-            </div>
-
-            <div className="my-2 flex flex-col items-center justify-center">
-              <span className="text-4xl sm:text-5xl font-extrabold text-indigo-700 leading-none">
-                {answeredThisRoundCount}
-              </span>
-              <span className="text-xs font-bold text-slate-600 mt-1">
-                / {players.length} окуучу
-              </span>
-            </div>
-
-            <div className="w-full h-24 bg-slate-200/90 rounded-2xl p-1.5 flex items-end justify-center overflow-hidden border border-indigo-100">
-              <div
-                className="w-full rounded-xl bg-gradient-to-t from-emerald-600 via-teal-500 to-sky-400 transition-all duration-300"
-                style={{
-                  height: `${
-                    players.length > 0
-                      ? Math.max(8, Math.min(100, (answeredThisRoundCount / players.length) * 100))
-                      : 8
-                  }%`,
-                }}
-              />
-            </div>
-
-            <div className="text-[11px] font-bold text-slate-700 mt-2">
-              {showCorrectNow
-                ? `✅ Туура жооп: ${OPTION_LABELS[currentQuestion.correct_index]}`
-                : "Убакыт бүткөндө туура жооп чыгат"}
-            </div>
-          </aside>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 bg-slate-50 border border-indigo-200 rounded-2xl px-3.5 py-2 text-xs font-bold text-slate-900">
-          <span className="text-indigo-950 font-extrabold">
-            ✍️ Белгилегендер ({answeredThisRoundCount}/{players.length}):
-          </span>
-          {answeredPlayersThisRound.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {answeredPlayersThisRound.map((p, idx) => (
-                <span
-                  key={p.id}
-                  className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-950 border border-indigo-200 font-bold"
-                >
-                  {idx + 1}. {formatPlayerWithCartoon(p)}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <span className="text-slate-600 font-semibold">
-              Азырынча эч ким белгилей элек
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-blue-100">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="bg-gradient-to-r from-blue-600 to-sky-600 text-white rounded-2xl px-4 py-2 shadow-md flex items-center gap-2.5">
-              <span className="text-lg">🔑</span>
-              <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-blue-100 leading-none">
-                  PIN КОД
-                </span>
-                <span className="text-xl sm:text-2xl font-extrabold tracking-widest text-white leading-tight">
-                  {room.pin_code}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setQrModalOpen(true)}
-              title="QR кодду чоңойтуу"
-              className="bg-white p-1.5 rounded-2xl border-2 border-blue-300 shadow-sm hover:scale-105 transition cursor-pointer flex items-center gap-2 pr-3"
-            >
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt="QR код"
-                  width={50}
-                  height={50}
-                  className="w-[50px] h-[50px] object-contain rounded-lg"
-                />
-              ) : (
-                <div className="w-[50px] h-[50px] rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-500">
-                  QR
-                </div>
-              )}
-              <span className="text-xs font-extrabold text-blue-700">
-                🔍 QR Чоңойтуу
-              </span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              playPleasantSound("next");
-              void advanceToIndex(room, room.current_question_index + 1, true);
-            }}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:brightness-105 text-white text-sm font-bold shadow-md cursor-pointer transition active:scale-95"
-          >
-            <span>Кийинки суроо</span>
-            <span>→</span>
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  const valleyBackgroundStyle = {
-    backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.22) 0%, rgba(224, 242, 254, 0.24) 48%, rgba(15, 23, 42, 0.28) 100%), url("${VALLEY_BG_PATH}")`,
-    backgroundSize: "cover",
-    backgroundPosition: "center bottom",
-    backgroundRepeat: "no-repeat",
-    backgroundAttachment: "fixed",
-  } as const;
+  const isFinishedScreen = screen === "finished";
 
   return (
     <div
-      ref={stageRef}
-      style={{ ...UNIFIED_FONT_STYLE, ...valleyBackgroundStyle }}
-      className="relative min-h-screen overflow-x-clip bg-gradient-to-br from-sky-200 via-blue-100 to-amber-100 text-slate-950 flex flex-col"
+      style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+      className={`w-full bg-cover bg-center bg-no-repeat bg-fixed relative text-slate-800 ${
+        isFinishedScreen ? "h-screen overflow-hidden" : "min-h-screen"
+      }`}
     >
-      <header className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void handleStepBack()}
-            className="px-4 py-2 rounded-2xl bg-white/94 backdrop-blur-md hover:bg-amber-50 border-2 border-indigo-300 text-sm font-bold text-indigo-950 shadow-md transition active:scale-95 cursor-pointer"
-          >
-            ← Артка
-          </button>
-          <Link
-            href="/"
-            className="px-4 py-2 rounded-2xl bg-white/92 backdrop-blur-md hover:bg-white border border-indigo-200 text-sm font-semibold text-slate-900 shadow-sm transition"
-          >
-            🏠 Башкы бет
-          </Link>
-          <Link
-            href={joinUrl}
-            target="_blank"
-            className="px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:brightness-105 text-sm font-bold text-white shadow-md shadow-emerald-950/15 transition active:scale-95"
-          >
-            📱 Оюнчу бети
-          </Link>
-        </div>
+      <div
+        className="fixed inset-0 bg-cover bg-center bg-no-repeat -z-10"
+        style={{ backgroundImage: `url('/imagesbilim-valley-bg.png')` }}
+      />
 
-        <div className="flex items-center gap-1.5 bg-white/92 backdrop-blur-md p-1.5 rounded-2xl border-2 border-indigo-300 shadow-md">
-          <button
-            type="button"
-            onClick={() => {
-              recordStep();
-              setTab("host");
-            }}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-              tab === "host"
-                ? "bg-gradient-to-r from-indigo-600 via-blue-600 to-sky-600 text-white shadow-sm"
-                : "text-slate-900 hover:bg-indigo-50"
-            }`}
-          >
-            🎤 Алып баруучу
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              recordStep();
-              setTab("builder");
-            }}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-              tab === "builder"
-                ? "bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 text-white shadow-sm"
-                : "text-slate-900 hover:bg-violet-50"
-            }`}
-          >
-            ➕ Суроо кошуу ({customQuestions.length})
-          </button>
-        </div>
-      </header>
+      <style jsx global>{`
+        @keyframes fireworkRing {
+          0% {
+            transform: scale(0.15);
+            opacity: 0;
+          }
+          35% {
+            transform: scale(1.25);
+            opacity: 1;
+          }
+          100% {
+            transform: scale(1.9);
+            opacity: 0;
+          }
+        }
+        @keyframes confettiFall {
+          0% {
+            transform: translateY(-10vh) rotate(0deg);
+            opacity: 0;
+          }
+          15% {
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(95vh) rotate(540deg);
+            opacity: 0;
+          }
+        }
+        @keyframes trophyGlow {
+          0%, 100% {
+            transform: translateY(0px) scale(1);
+            filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.65));
+          }
+          50% {
+            transform: translateY(-6px) scale(1.05);
+            filter: drop-shadow(0 0 24px rgba(250, 204, 21, 0.95));
+          }
+        }
+        .animate-firework-ring {
+          animation: fireworkRing 1.9s infinite ease-out;
+        }
+        .animate-confetti-fall {
+          animation-name: confettiFall;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+        }
+        .animate-trophy-glow {
+          animation: trophyGlow 2s infinite ease-in-out;
+        }
+      `}</style>
 
-      <main className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 space-y-4">
-        {statusMsg && (
-          <div className="bg-emerald-50/96 backdrop-blur-md border-2 border-emerald-500 text-emerald-950 rounded-2xl px-4 py-2.5 text-sm font-bold shadow-md transition-all duration-300">
-            {statusMsg}
-          </div>
-        )}
+      <div
+        className={`w-full bg-sky-900/15 px-3 sm:px-5 flex flex-col ${
+          isFinishedScreen ? "h-screen py-2.5 overflow-hidden" : "min-h-screen py-3"
+        }`}
+      >
+        <div
+          className={`mx-auto w-full flex-1 flex flex-col ${
+            isFinishedScreen
+              ? "max-w-[1320px] gap-2.5 min-h-0"
+              : screen === "waiting-lobby"
+              ? "max-w-[1320px] gap-3.5"
+              : "max-w-6xl gap-3.5"
+          }`}
+        >
+          <header className="flex flex-wrap items-center justify-between gap-2 bg-white/88 backdrop-blur-md border border-white shadow-lg rounded-2xl px-4 py-2 z-20 relative shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setScreen("setup")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Орнотуулар
+              </button>
 
-        {tab === "host" && room?.status === "active" && currentQuestion ? (
-          renderSinglePageActiveQuestion()
-        ) : (
-          <>
-            {tab === "host" && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-                <div className="bg-white/92 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-6 shadow-xl shadow-indigo-950/15 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <span className="text-base font-extrabold text-indigo-950 flex items-center gap-1.5">
-                      <span>📚</span>
-                      <span>Тест булагын жана турду тандоо</span>
+              <a
+                href="/"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs sm:text-sm font-semibold transition"
+              >
+                <Home className="w-4 h-4" />
+                Башкы бет
+              </a>
+
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+              >
+                <Users className="w-4 h-4" />
+                Оюнчу бети • PIN:{" "}
+                <span className="px-1.5 py-0.5 rounded-md bg-blue-950/40 text-sky-100 font-bold">
+                  {roomCode}
+                </span>
+              </a>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  getAudioContext();
+                  setSoundEnabled((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+                  soundEnabled
+                    ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-300"
+                }`}
+                title="Секунд үнүн күйгүзүү/өчүрүү"
+              >
+                {soundEnabled ? (
+                  <>
+                    <Volume2 className="w-4 h-4 text-amber-600" />
+                    Секунд үнү күйүк
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="w-4 h-4 text-slate-500" />
+                    Секунд үнү өчүк
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenLobby}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" />
+                Лобби / QR
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-700 hover:to-pink-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Суроо кошуу ({validFolderList.length})
+              </button>
+            </div>
+          </header>
+
+          {statusMessage && !isFinishedScreen && (
+            <div className="bg-emerald-50/95 border border-emerald-300 text-emerald-900 text-xs font-bold px-4 py-2 rounded-2xl flex items-center justify-between shadow-xs shrink-0">
+              <span>{statusMessage}</span>
+              <button
+                type="button"
+                onClick={() => setStatusMessage(null)}
+                className="text-emerald-700 hover:text-emerald-950 font-black cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {screen === "setup" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto">
+              <section className="lg:col-span-7 bg-white/85 backdrop-blur-md rounded-3xl shadow-xl border border-white p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-blue-600" />
+                    Тест булагын жана турду тандоо
+                  </h2>
+                  <span className="text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Билим Арена
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSourceType("database")}
+                    className={`p-4 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex items-center justify-between ${
+                      sourceType === "database"
+                        ? "border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+                        : "border-slate-200 bg-white/90 text-slate-700 hover:border-blue-300"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Database className="w-4 h-4 shrink-0" />
+                      База ({DATABASE_500_QUESTIONS.length})
                     </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSourceChange("database")}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
-                          sourceMode === "database"
-                            ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-sm"
-                            : "bg-indigo-50 text-indigo-950 border border-indigo-200 hover:bg-indigo-100"
-                        }`}
-                      >
-                        🗄️ База ({remainingUnusedCount}/{dbQuestions.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSourceChange("custom_folder")}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
-                          sourceMode === "custom_folder"
-                            ? "bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 shadow-sm"
-                            : "bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100"
-                        }`}
-                      >
-                        📁 Өзүнчө папка ({customQuestions.length})
-                      </button>
-                    </div>
-                  </div>
+                    <span
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                        sourceType === "database"
+                          ? "bg-white/20 text-white"
+                          : "bg-blue-50 text-blue-700"
+                      }`}
+                    >
+                      {sourceType === "database" ? "Тандалды" : "Тандоо"}
+                    </span>
+                  </button>
 
-                  <div className="bg-slate-50/95 border border-indigo-200 rounded-2xl p-4 space-y-2.5">
-                    <div className="text-sm font-bold text-indigo-950 flex items-center gap-1.5">
-                      <span>⚙️</span>
-                      <span>Настройка — Окуучунун телефонунда кандай көрүнсүн?</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handlePhoneModeChange("phone_with_question")}
-                        className={`px-4 py-3 rounded-xl text-left text-xs sm:text-sm font-bold border transition cursor-pointer ${
-                          playerPhoneMode === "phone_with_question"
-                            ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white border-indigo-700 shadow-sm"
-                            : "bg-white text-slate-900 border-slate-300 hover:bg-sky-50"
-                        }`}
-                      >
-                        📱 1. Суроо өз телефонуна чыгып, ошол жактан белгилейт
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePhoneModeChange("board_only_buttons")}
-                        className={`px-4 py-3 rounded-xl text-left text-xs sm:text-sm font-bold border transition cursor-pointer ${
-                          playerPhoneMode === "board_only_buttons"
-                            ? "bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 text-slate-950 border-amber-600 shadow-sm"
-                            : "bg-white text-slate-900 border-slate-300 hover:bg-amber-50"
-                        }`}
-                      >
-                        🖥️ 2. Доскадан окуп, өз телефонунан гана белгилейт
-                      </button>
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSourceType("folder")}
+                    className={`p-4 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex items-center justify-between ${
+                      sourceType === "folder"
+                        ? "border-amber-500 bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md"
+                        : "border-slate-200 bg-white/90 text-slate-700 hover:border-amber-300"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <FolderOpen className="w-4 h-4 shrink-0" />
+                      Өзүнчө папка ({validFolderList.length})
+                    </span>
+                    <span
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                        sourceType === "folder"
+                          ? "bg-black/15 text-slate-950"
+                          : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {sourceType === "folder" ? "Тандалды" : "Тандоо"}
+                    </span>
+                  </button>
+                </div>
 
-                  {sourceMode === "database" ? (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        <span className="text-sm font-bold text-slate-800">Турду тандаңыз:</span>
-                        <div className="flex items-center gap-2">
-                          {([1, 2, 3] as const).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => void handleSelectTour(t)}
-                              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition active:scale-95 cursor-pointer ${
-                                selectedTour === t
-                                  ? "bg-amber-400 text-slate-950 border border-amber-600 shadow-sm"
-                                  : "bg-white text-slate-800 hover:bg-slate-100 border border-slate-300"
-                              }`}
-                            >
-                              {t}-тур
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-800 mb-1">
-                            {selectedTour}-турдагы суроо саны
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={100}
-                            value={tourConfig[selectedTour].count}
-                            onChange={(e) => {
-                              const val = Math.max(1, Math.min(100, Number(e.target.value) || 5));
-                              setTourConfig((prev) => ({
-                                ...prev,
-                                [selectedTour]: { ...prev[selectedTour], count: val },
-                              }));
-                            }}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-bold text-slate-950"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-800 mb-1">
-                            Ар бир суроого убакыт (сек)
-                          </label>
-                          <input
-                            type="number"
-                            min={5}
-                            max={120}
-                            value={tourConfig[selectedTour].seconds}
-                            onChange={(e) => {
-                              const val = Math.max(5, Math.min(120, Number(e.target.value) || 15));
-                              setTourConfig((prev) => ({
-                                ...prev,
-                                [selectedTour]: { ...prev[selectedTour], seconds: val },
-                              }));
-                            }}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-bold text-slate-950"
-                          />
-                        </div>
-
-                        <div className="flex flex-col justify-end">
-                          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-100 border border-emerald-400 text-xs sm:text-sm font-extrabold text-emerald-950 text-center">
-                            ⏱️ {tourQuestions.length} суроо • {activeSeconds} сек
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="bg-amber-100/95 border border-amber-400 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="font-bold text-amber-950">
-                        📁 Өзүнчө папкадагы суроолор (12 саат сакталат): {tourQuestions.length} суроо
+                {sourceType === "folder" && (
+                  <div className="bg-amber-50/95 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-950">
+                        📂 Жеке папкаңыз ({validFolderList.length} тест — 12 саат сакталат)
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          recordStep();
-                          setTab("builder");
-                        }}
-                        className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer shadow-xs"
+                        onClick={() => setShowAddModal(true)}
+                        className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer"
                       >
-                        + Суроо кошуу
+                        + Жаңы кошуу
                       </button>
                     </div>
-                  )}
-                </div>
 
-                <div className="bg-white/92 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-6 shadow-xl shadow-indigo-950/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-                  <div className="space-y-3 flex-1 min-w-0">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1">
-                        🌐 Катышуучулар кире турган дарек (домен же IP)
-                      </label>
-                      <input
-                        type="text"
-                        value={publicBaseUrl}
-                        onChange={(e) => setPublicBaseUrl(e.target.value)}
-                        placeholder="https://bilim-bulagy.kg же http://192.168.1.50:3000"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-indigo-200 text-xs sm:text-sm font-bold text-indigo-950"
-                      />
-                    </div>
-
-                    <div className="text-xs sm:text-sm text-slate-800 font-semibold">
-                      🔗 Шилтеме:{" "}
-                      <a
-                        href={joinUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-blue-700 underline font-bold break-all"
-                      >
-                        {joinUrl}
-                      </a>
-                    </div>
-
-                    {room ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <div className="bg-blue-50 border-2 border-blue-200 rounded-2xl px-4 py-2">
-                          <span className="text-xs font-bold text-amber-800 block">🔑 PIN код</span>
-                          <span className="text-3xl font-extrabold tracking-widest text-blue-700">
-                            {room.pin_code}
-                          </span>
-                        </div>
-                        <div className="px-4 py-2.5 rounded-2xl bg-amber-200/90 border border-amber-400 text-xs sm:text-sm font-extrabold text-amber-950">
-                          👥 Катышуучулар: {players.length}
-                        </div>
+                    {validFolderList.length > 0 ? (
+                      <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1">
+                        {validFolderList.map((item, i) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-xl border border-amber-200 text-xs"
+                          >
+                            <span className="truncate font-semibold text-slate-800">
+                              {i + 1}. [{item.tour}-тур] {item.question}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFolderQuestion(item.id)}
+                              title="Өчүрүү"
+                              className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     ) : (
-                      <div className="text-sm font-bold text-indigo-950">
-                        {sourceMode === "custom_folder"
-                          ? "Өзүнчө тестти баштоо үчүн бөлмө ачыңыз."
-                          : `${selectedTour}-турду баштоо үчүн бөлмө ачыңыз.`}
-                      </div>
+                      <p className="text-xs text-amber-800">
+                        Жеке папкаңыз азырынча бош. Түзгөн тестиңиз 12 саат ушул жерде гана сакталат.
+                      </p>
                     )}
-
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={copyLink}
-                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs sm:text-sm font-bold text-slate-900 transition active:scale-95 cursor-pointer"
-                      >
-                        {copied ? "📋 Көчүрүлдү ✓" : "📋 Шилтемени көчүрүү"}
-                      </button>
-
-                      <a
-                        href={whatsappUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95"
-                      >
-                        💬 WhatsApp группага
-                      </a>
-
-                      <a
-                        href={telegramUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95"
-                      >
-                        ✈️ Telegram группага
-                      </a>
-                    </div>
                   </div>
+                )}
 
-                  <div className="flex flex-col items-center gap-2.5 shrink-0 mx-auto sm:mx-0">
+                <div className="bg-sky-50/80 border border-sky-200 rounded-2xl p-4 space-y-3">
+                  <p className="text-xs sm:text-sm font-semibold text-slate-700">
+                    📱 Окуучунун телефонунда кандай көрүнсүн?
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setQrModalOpen(true)}
-                      title="Чоңойтуп көрүү"
-                      className="bg-white p-3 rounded-3xl border-2 border-indigo-300 shadow-md hover:shadow-lg hover:scale-[1.03] transition-all duration-300 cursor-pointer"
+                      onClick={() => setPlayerMode("phone-question")}
+                      className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                        playerMode === "phone-question"
+                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
+                      }`}
                     >
-                      {qrDataUrl ? (
-                        <img
-                          src={qrDataUrl}
-                          alt="Оюнга кошулуу QR коду"
-                          width={150}
-                          height={150}
-                          className="w-[150px] h-[150px] object-contain rounded-xl"
-                        />
-                      ) : (
-                        <div className="w-[150px] h-[150px] rounded-xl bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600">
-                          QR жүктөлүүдө...
-                        </div>
-                      )}
+                      <div className="flex items-center gap-2 font-semibold text-xs sm:text-sm">
+                        <Smartphone className="w-4 h-4 shrink-0" />
+                        1. Суроо өз телефонуна чыгып, ошол жактан белгилейт
+                      </div>
                     </button>
-                    <span className="text-xs text-slate-900 font-bold bg-white/90 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                      🔍 Басып чоңойтуңуз
-                    </span>
 
-                    <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPlayerMode("board-only")}
+                      className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                        playerMode === "board-only"
+                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-semibold text-xs sm:text-sm">
+                        <Monitor className="w-4 h-4 shrink-0" />
+                        2. Доскадан окуп, өз телефонунан гана белгилейт
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <span className="text-sm font-semibold text-slate-700">
+                    Турду тандаңыз:
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {([1, 2, 3] as const).map((t) => (
                       <button
+                        key={t}
                         type="button"
-                        disabled={loadingRoom}
-                        onClick={() => void createNewRoom()}
-                        className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 cursor-pointer"
+                        onClick={() => setTour(t)}
+                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                          tour === t
+                            ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-md ring-2 ring-amber-200"
+                            : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200"
+                        }`}
                       >
-                        {loadingRoom ? "Ачылууда..." : room ? "🔄 Жаңы бөлмө" : "🚪 Бөлмө ачуу"}
+                        {t}-тур
                       </button>
-
-                      {room && room.status === "waiting" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            ensureAudioContext();
-                            playPleasantSound("next");
-                            void advanceToIndex(room, 0, true);
-                          }}
-                          className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 cursor-pointer"
-                        >
-                          🚀 Баштоо
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {tab === "host" && (
-              <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
-                <div>
-                  {!room && (
-                    <div className="bg-white/92 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-8 text-center shadow-xl shadow-indigo-950/15 space-y-2">
-                      <h1 className="text-2xl font-extrabold text-indigo-950">
-                        🏆{" "}
-                        {sourceMode === "custom_folder"
-                          ? "Билим Арена — Өзүнчө тест папкасы"
-                          : `Билим Арена — ${selectedTour}-тур`}
-                      </h1>
-                      <p className="text-sm text-slate-800 font-semibold">
-                        «Бөлмө ачуу» баскычын басыңыз. Оюн башталганда суроо чоң экранда автоматтык ачылат.
-                      </p>
-                    </div>
-                  )}
-
-                  {room && room.status === "waiting" && (
-                    <div className="bg-white/92 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-8 text-center shadow-xl shadow-indigo-950/15 space-y-2">
-                      <div className="inline-block px-4 py-1 rounded-full bg-indigo-100 border border-indigo-300 text-xs sm:text-sm font-bold text-indigo-950">
-                        ⏳ {sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`} • Күтүү режими
-                      </div>
-                      <h1 className="text-2xl font-extrabold text-slate-950">
-                        Оюнга кошулуңуздар! ✨
-                      </h1>
-                      <p className="text-sm text-slate-800 font-semibold">
-                        PIN код: <span className="font-extrabold text-blue-700">{room.pin_code}</span> • Суроо:{" "}
-                        <span className="font-extrabold text-slate-950">{tourQuestions.length}</span> • Убакыт:{" "}
-                        <span className="font-extrabold text-slate-950">{activeSeconds} сек</span>
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <aside className="bg-white/92 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-6 shadow-xl shadow-indigo-950/15 space-y-3">
-                  <h2 className="text-base font-extrabold text-indigo-950 flex items-center gap-1.5">
-                    <span>🏅</span>
-                    <span>Рейтинг ({players.length})</span>
-                  </h2>
-                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                    {players.slice(0, 20).map((p, idx) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between bg-slate-50 border border-indigo-100 rounded-2xl px-4 py-2.5 text-sm transition-all duration-200"
-                      >
-                        <div className="flex items-center gap-2.5 font-bold truncate">
-                          <span className="text-blue-700 font-extrabold">
-                            {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`}
-                          </span>
-                          <span className="truncate text-slate-950">{formatPlayerWithCartoon(p)}</span>
-                        </div>
-                        <span className="font-extrabold text-emerald-700 shrink-0">{p.score}</span>
-                      </div>
                     ))}
-                    {players.length === 0 && (
-                      <p className="text-sm text-slate-700 font-semibold bg-sky-100/90 border border-sky-200 rounded-xl px-3 py-2 inline-block">
-                        Азырынча жаңы катышуучулар жок.
-                      </p>
-                    )}
                   </div>
-                </aside>
-              </div>
-            )}
+                </div>
 
-            {tab === "builder" && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <form
-                  onSubmit={handleAddCustomQuestion}
-                  className="bg-white/94 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-6 shadow-xl space-y-4 transition-all duration-300"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h1 className="text-lg font-extrabold text-slate-950">
-                      ✍️ Өзүнчө папкага суроо кошуу
-                    </h1>
-                    <span className="px-3 py-1 rounded-full bg-amber-200 text-amber-950 text-xs font-bold">
-                      🕒 12 саат сакталат
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Суроо</label>
-                    <textarea
-                      rows={2}
-                      value={draftQ}
-                      onChange={(e) => setDraftQ(e.target.value)}
-                      placeholder="Жаңы тест суроосун жазыңыз..."
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm font-semibold text-slate-950"
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      {tour}-турдагы суроо саны
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={questionCount}
+                      onChange={(e) => setQuestionCount(Number(e.target.value) || 1)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {([0, 1, 2, 3] as const).map((i) => (
-                      <div key={i}>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          {OPTION_ICONS[i]} Вариант {OPTION_LABELS[i]}
-                        </label>
-                        <input
-                          type="text"
-                          value={draftOpts[i]}
-                          onChange={(e) => {
-                            const next = [...draftOpts] as [string, string, string, string];
-                            next[i] = e.target.value;
-                            setDraftOpts(next);
-                          }}
-                          placeholder={`${OPTION_LABELS[i]} жообу`}
-                          className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm font-semibold text-slate-950"
-                        />
-                      </div>
-                    ))}
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      Ар бир суроого убакыт (сек)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={120}
+                      value={timePerQuestion}
+                      onChange={(e) => setTimePerQuestion(Number(e.target.value) || 10)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ✅ Туура жооп
-                      </label>
-                      <select
-                        value={draftCorrect}
-                        onChange={(e) => setDraftCorrect(Number(e.target.value) as 0 | 1 | 2 | 3)}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm font-bold text-slate-950"
-                      >
-                        <option value={0}>Вариант A</option>
-                        <option value={1}>Вариант B</option>
-                        <option value={2}>Вариант C</option>
-                        <option value={3}>Вариант D</option>
-                      </select>
+                  <div className="sm:col-span-4">
+                    <div className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs sm:text-sm text-center">
+                      ⚡ {availableCountForCurrentSource} суроо • {timePerQuestion} сек
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="lg:col-span-5 bg-white/85 backdrop-blur-md rounded-3xl shadow-xl border border-white p-5 sm:p-6 flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 space-y-2">
+                      <h2 className="text-sm sm:text-base font-bold text-slate-800">
+                        🌐 Катышуучулар кире турган дарек
+                      </h2>
+                      <input
+                        type="text"
+                        value={hostAddress}
+                        onChange={(e) => setHostAddress(e.target.value)}
+                        placeholder="http://192.168.1.5:3000 же https://bilim-bulagy.kg"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        ⏳ Убакыт (сек)
-                      </label>
-                      <input
-                        type="number"
-                        min={5}
-                        max={120}
-                        value={draftTime}
-                        onChange={(e) => setDraftTime(Number(e.target.value) || 15)}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm font-bold text-slate-950"
+                    <button
+                      type="button"
+                      onClick={() => setShowQrModal(true)}
+                      className="p-2 bg-white rounded-2xl border border-slate-200 shadow-sm hover:border-blue-400 transition cursor-pointer shrink-0 flex flex-col items-center"
+                      title="QR кодду чоңойтуу"
+                    >
+                      <img
+                        src={qrImageUrl}
+                        alt="QR код"
+                        className="w-20 h-20 object-contain"
                       />
+                      <span className="text-[10px] font-semibold text-blue-700 mt-0.5 flex items-center gap-0.5">
+                        <Maximize2 className="w-2.5 h-2.5" /> Чоңойтуу
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-950 break-all">
+                    <span className="font-semibold">🔗 Шилтеме:</span>{" "}
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline hover:text-blue-700"
+                    >
+                      {shareUrl}
+                    </a>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyLink}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          Көчүрүлдү!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          Шилтемени көчүрүү
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `Билим Аренага кошулуңуз! PIN: ${roomCode} — ${shareUrl}`
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold transition"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      WhatsApp группага
+                    </a>
+                  </div>
+
+                  <a
+                    href={`https://t.me/share/url?url=${encodeURIComponent(
+                      shareUrl
+                    )}&text=${encodeURIComponent(
+                      `Билим Арена (${tour}-тур) • PIN: ${roomCode}`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition"
+                  >
+                    ✈️ Telegram группага
+                  </a>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+                  <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md">
+                    <p className="text-[10px] uppercase tracking-wider font-semibold text-blue-100">
+                      Оюн PIN коду
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-2xl font-bold tracking-widest text-white">
+                        {roomCode}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleGenerateNewPin}
+                        title="Жаңы PIN түзүү"
+                        className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
 
                   <button
-                    type="submit"
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md transition active:scale-95 cursor-pointer"
+                    type="button"
+                    onClick={handleOpenLobby}
+                    className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-bold text-sm sm:text-base shadow-lg transition transform active:scale-95 cursor-pointer"
                   >
-                    💾 Өзүнчө папкага сактоо (12 саат)
+                    Оюнга кирүү
                   </button>
-                </form>
+                </div>
+              </section>
+            </div>
+          )}
 
-                <div className="bg-white/94 backdrop-blur-md border-2 border-indigo-200 rounded-3xl p-6 shadow-xl space-y-3 h-fit">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-extrabold text-indigo-950">
-                      📁 Өзүнчө тест папкасы ({customQuestions.length})
-                    </h2>
+          {screen === "waiting-lobby" && (
+            <div className="flex-1 bg-white/25 backdrop-blur-[2px] rounded-3xl shadow-2xl border border-white/70 p-4 sm:p-6 text-slate-900 relative flex flex-col justify-between gap-4">
+              <div className="flex flex-col md:flex-row items-center justify-between gap-3 z-20 relative">
+                <div className="flex items-center gap-2.5">
+                  <div className="px-4 py-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-bold text-base sm:text-lg tracking-wide shadow-md">
+                    БИЛИМ АРЕНА
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-rose-500/90 text-white text-xs font-bold uppercase tracking-wider shadow-xs">
+                    • {tour}-тур ({sourceType === "folder" ? "Өзүнчө папка" : "База"})
+                  </span>
+                </div>
+
+                <div className="bg-white/95 backdrop-blur-md text-slate-900 rounded-2xl shadow-lg border border-blue-200 flex items-center divide-x divide-blue-100 overflow-hidden">
+                  <div className="px-4 py-2 text-left">
+                    <p className="text-[10px] font-semibold text-slate-500">
+                      Телефондон кирүү дареги:
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-blue-700 truncate max-w-[220px] sm:max-w-xs">
+                      {cleanHostOrigin.replace(/^https?:\/\//, "")}/games/bilim-quiz/play
+                    </p>
+                  </div>
+                  <div className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white text-center">
+                    <p className="text-[10px] uppercase font-semibold text-blue-100">
+                      PIN код:
+                    </p>
+                    <p className="text-xl sm:text-2xl font-bold tracking-widest text-white">
+                      {roomCode.slice(0, 3)} {roomCode.slice(3)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowLobbyQr((v) => !v)}
+                    className="px-3.5 py-2.5 rounded-2xl bg-white/90 hover:bg-white text-slate-700 border border-white shadow-xs text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5"
+                  >
+                    <QrCode className="w-4 h-4 text-blue-600" />
+                    {showLobbyQr ? "QR жабуу" : "QR ачуу"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStartGame}
+                    className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold text-sm sm:text-base shadow-lg transition transform active:scale-95 cursor-pointer flex items-center gap-2"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    Баштоо ({joinedPlayers.length})
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative flex-1 min-h-[430px] flex items-start justify-start rounded-3xl bg-white/15 border border-white/60 p-4 overflow-hidden">
+                <div
+                  ref={lobbyScrollRef}
+                  className="w-full h-[410px] overflow-y-auto no-scrollbar z-0 flex flex-wrap content-start items-start justify-start gap-2.5 pr-1"
+                >
+                  {joinedPlayers.map((player) => (
+                    <div
+                      key={player.nickname}
+                      className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 shadow-sm backdrop-blur-xs border border-white/60 transition ${player.colorClass}`}
+                    >
+                      <span className="w-7 h-7 rounded-xl bg-white/30 flex items-center justify-center text-base shrink-0">
+                        {player.avatar}
+                      </span>
+                      <span className="font-bold text-xs sm:text-sm whitespace-nowrap">
+                        {player.nickname}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {showLobbyQr && (
+                  <div className="absolute inset-0 m-auto w-fit h-fit z-10 bg-white/95 backdrop-blur-md p-4 sm:p-5 rounded-3xl shadow-2xl border-4 border-blue-300/80 flex flex-col items-center">
                     <button
                       type="button"
-                      onClick={() => {
-                        recordStep();
-                        setSourceMode("custom_folder");
-                        setTab("host");
-                      }}
-                      className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer shadow-xs"
+                      onClick={() => setShowLobbyQr(false)}
+                      className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-slate-700 shadow-md border border-slate-200 flex items-center justify-center hover:bg-rose-500 hover:text-white transition cursor-pointer"
+                      title="QR кодду жашыруу"
                     >
-                      Өзүнчө тестти ачуу →
+                      <X className="w-4 h-4" />
                     </button>
+                    <img
+                      src={qrImageUrl}
+                      alt="QR Code"
+                      className="w-56 h-56 sm:w-64 sm:h-64 object-contain"
+                    />
+                    <span className="text-xs font-semibold text-blue-800 mt-1.5">
+                      📱 Сканерлеп телефондон кириңиз
+                    </span>
                   </div>
-                  <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
-                    {customQuestions.map((q, idx) => (
-                      <div
-                        key={q.id}
-                        className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex items-start justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="text-xs font-bold text-indigo-800 flex flex-wrap items-center gap-2">
-                            <span>#{idx + 1}</span>
-                            <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[11px] font-bold">
-                              12 саат сакталат
-                            </span>
-                          </div>
-                          <div className="text-sm font-bold text-slate-950">
-                            {cleanQuestionText(q.question)}
-                          </div>
-                          <div className="text-xs text-emerald-800 font-bold">
-                            ✅ Туурасы: {q.options[q.correct_index]}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCustomQuestion(q.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer shrink-0"
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-900 bg-white/80 backdrop-blur-xs rounded-xl px-3.5 py-2 font-semibold z-20 relative border border-white">
+                <span>👥 Кошулгандар: {joinedPlayers.length}</span>
+              </div>
+            </div>
+          )}
+
+          {screen === "playing" && currentQuestion && (
+            <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-2xl border border-white p-5 sm:p-7 space-y-5 my-auto">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-800 text-xs sm:text-sm font-bold">
+                    {tour}-тур • Суроо {currentIdx + 1} / {activeQuestions.length}
+                  </span>
+
+                  <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-bold">
+                    <UserCheck className="w-4 h-4 text-emerald-700" />
+                    Белгилеген оюнчулар: {answeredCount} / {joinedPlayers.length || answeredCount}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 font-bold text-xl">
+                  <Clock className="w-5 h-5" />
+                  {timeLeft} сек
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-r from-blue-800 via-indigo-800 to-sky-900 text-white rounded-3xl p-6 sm:p-7 text-center shadow-lg">
+                <h2 className="text-xl sm:text-3xl font-bold leading-snug">
+                  {currentQuestion.question}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {currentQuestion.options.map((opt, idx) => {
+                  const style = OPTION_STYLES[idx];
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-4 sm:p-5 rounded-2xl text-left font-semibold text-base sm:text-lg shadow-md flex items-center gap-4 text-white ${style.bg}`}
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center font-bold shrink-0">
+                        {style.label}
+                      </span>
+                      <span>{opt}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+                  <span>✅ Белгилеген оюнчулар ({answeredPlayers.length}):</span>
+                </div>
+
+                {answeredPlayers.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {answeredPlayers.map((name, i) => {
+                      const found = joinedPlayers.find((p) => p.nickname === name);
+                      const badgeColor =
+                        found?.colorClass ||
+                        PLAYER_CARD_COLORS[i % PLAYER_CARD_COLORS.length];
+                      return (
+                        <span
+                          key={`${name}-${i}`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs border border-white/60 ${badgeColor}`}
                         >
-                          🗑️ Өчүрүү
-                        </button>
-                      </div>
-                    ))}
-                    {customQuestions.length === 0 && (
-                      <p className="text-xs text-slate-700 font-medium">
-                        Азырынча өзүнчө папкада суроо жок. Сол жактагы форма менен кошуңуз.
+                          <span>{found?.avatar || "✔️"}</span>
+                          <span>{name}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">
+                    Оюнчулар жооп белгилегенде аттары ушул жерге катар-катар тизилип чыгат...
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {isFinishedScreen && (
+            <div
+              style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+              className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-950/75 via-indigo-950/75 to-slate-950/85 backdrop-blur-md rounded-3xl shadow-2xl border border-white/30 px-4 sm:px-7 py-3.5 text-white overflow-hidden flex flex-col justify-between"
+            >
+              <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+                {FIREWORK_BURSTS.map((fw, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      left: fw.left,
+                      top: fw.top,
+                      animationDelay: fw.delay,
+                      boxShadow: `0 0 22px 6px ${fw.color}, inset 0 0 12px ${fw.color}`,
+                      borderColor: fw.color,
+                    }}
+                    className="absolute w-7 h-7 rounded-full border-2 animate-firework-ring"
+                  />
+                ))}
+
+                {CONFETTI_PIECES.map((cf, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      left: cf.left,
+                      animationDuration: cf.duration,
+                      animationDelay: cf.delay,
+                    }}
+                    className={`absolute -top-4 w-2.5 h-4 rounded-xs animate-confetti-fall ${cf.color}`}
+                  />
+                ))}
+              </div>
+
+              <div className="relative z-10 text-center space-y-1 shrink-0">
+                <div
+                  style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                  className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-300 text-xs font-bold uppercase tracking-wider"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {tour}-тур аяктады • Сыйлык тапшыруу
+                </div>
+
+                <h2
+                  style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                  className="text-xl sm:text-3xl font-extrabold tracking-tight text-white drop-shadow"
+                >
+                  Жеңүүчүлөрдү куттуктайбыз!
+                </h2>
+
+                {firstPlace && (
+                  <p
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="text-xs sm:text-sm text-amber-200 font-bold"
+                  >
+                    Башкы кубок ээси: {firstPlace.avatar} {firstPlace.nickname} ({firstPlace.points} упай)
+                  </p>
+                )}
+              </div>
+
+              <div className="relative z-10 grid grid-cols-3 gap-2.5 sm:gap-5 items-end max-w-4xl w-full mx-auto flex-1 min-h-0 pt-2">
+                <div className="flex flex-col items-center h-full justify-end min-h-0">
+                  <div
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="mb-1.5 px-2.5 sm:px-4 py-1.5 rounded-2xl bg-white/95 text-slate-900 shadow-lg border border-slate-200 text-center w-full max-w-[180px]"
+                  >
+                    <div className="text-lg sm:text-xl leading-none">{secondPlace?.avatar || "🥈"}</div>
+                    <p className="font-bold text-xs sm:text-sm truncate mt-0.5">
+                      {secondPlace?.nickname || "2-орун"}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      {secondPlace ? `${secondPlace.points} упай` : "Күтүлүүдө"}
+                    </p>
+                  </div>
+                  <div
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="w-full h-[46%] rounded-t-3xl bg-gradient-to-b from-slate-200 via-slate-300 to-slate-500 text-slate-950 flex flex-col items-center justify-center shadow-xl border-t-4 border-white"
+                  >
+                    <span className="text-2xl sm:text-3xl font-extrabold">2</span>
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+                      2-орун
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center h-full justify-end min-h-0">
+                  <div className="mb-1.5 flex flex-col items-center w-full max-w-[205px]">
+                    <div className="p-1.5 rounded-2xl bg-gradient-to-b from-amber-300/30 to-amber-500/10 ring-2 ring-amber-300/70 animate-trophy-glow mb-1">
+                      <GoldenTrophyIcon className="w-11 h-11 sm:w-14 sm:h-14" />
+                    </div>
+
+                    <div
+                      style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                      className="px-3 sm:px-5 py-1.5 sm:py-2 rounded-2xl bg-white text-slate-900 shadow-2xl border-2 border-amber-300 text-center w-full"
+                    >
+                      <div className="text-lg sm:text-xl leading-none">{firstPlace?.avatar || "👑"}</div>
+                      <p className="font-extrabold text-xs sm:text-base text-slate-950 truncate mt-0.5">
+                        {firstPlace?.nickname || "Чемпион"}
                       </p>
-                    )}
+                      <p className="text-[11px] font-bold text-amber-600">
+                        {firstPlace ? `${firstPlace.points} упай • 1-ОРУН` : "1-орун"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="w-full h-[58%] rounded-t-3xl bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 text-slate-950 flex flex-col items-center justify-center shadow-2xl border-t-4 border-yellow-100"
+                  >
+                    <span className="text-3xl sm:text-4xl font-extrabold">1</span>
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">
+                      1-орун • Чемпион
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center h-full justify-end min-h-0">
+                  <div
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="mb-1.5 px-2.5 sm:px-4 py-1.5 rounded-2xl bg-white/95 text-slate-900 shadow-lg border border-amber-200 text-center w-full max-w-[180px]"
+                  >
+                    <div className="text-lg sm:text-xl leading-none">{thirdPlace?.avatar || "🥉"}</div>
+                    <p className="font-bold text-xs sm:text-sm truncate mt-0.5">
+                      {thirdPlace?.nickname || "3-орун"}
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-700">
+                      {thirdPlace ? `${thirdPlace.points} упай` : "Күтүлүүдө"}
+                    </p>
+                  </div>
+                  <div
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="w-full h-[38%] rounded-t-3xl bg-gradient-to-b from-amber-500 via-amber-600 to-orange-800 text-white flex flex-col items-center justify-center shadow-xl border-t-4 border-amber-300"
+                  >
+                    <span className="text-2xl sm:text-3xl font-extrabold">3</span>
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+                      3-орун
+                    </span>
                   </div>
                 </div>
               </div>
-            )}
-          </>
-        )}
-      </main>
 
-      {room && room.status === "finished" && (
-        <div
-          style={{ ...UNIFIED_FONT_STYLE, ...valleyBackgroundStyle }}
-          className="fixed inset-0 z-50 overflow-y-auto bg-gradient-to-br from-sky-200 via-blue-100 to-amber-200 p-4 sm:p-8 flex flex-col justify-center"
-        >
-          <div className="max-w-5xl w-full mx-auto bg-white/95 backdrop-blur-lg border-4 border-amber-300 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-8">
-            <div className="text-center space-y-2">
-              <div className="inline-block px-4 py-1 rounded-full bg-amber-300 text-amber-950 text-xs font-extrabold shadow-2xs">
-                🏆 {sourceMode === "custom_folder" ? "Өзүнчө тест" : `${selectedTour}-тур`} жыйынтыгы
-              </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-indigo-950">
-                1-, 2-, 3-орундун Жеңүүчүлөрү жана Сыйлыктар
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-700 font-bold">
-                👥 Катышуучулар: {players.length} • 🔑 PIN код: {room.pin_code}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end pt-2">
-              {TOUR_AWARDS.map((award, i) => {
-                const p = players[i];
-                const isChampion = i === 0;
-                return (
-                  <div
-                    key={award.place}
-                    className={`rounded-3xl p-6 flex flex-col justify-between gap-4 transition-all duration-300 ${award.cardCls}`}
-                  >
-                    <div className="space-y-2 text-center">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                        <span className="px-2.5 py-0.5 rounded-full bg-white/80">{award.place}</span>
-                        <span>{award.medal}</span>
-                      </div>
-
-                      <div
-                        className={`mx-auto flex items-center justify-center rounded-full ${
-                          isChampion
-                            ? "w-20 h-20 text-5xl bg-gradient-to-br from-yellow-300 to-amber-400 shadow-lg animate-bounce"
-                            : "w-16 h-16 text-4xl bg-white/80 shadow-sm"
-                        }`}
-                      >
-                        {award.trophy}
-                      </div>
-
-                      <div className="text-xl font-extrabold text-slate-950 truncate pt-1">
-                        {p ? formatPlayerWithCartoon(p) : "Катышуучу күтүлүүдө"}
-                      </div>
-                      <div className="text-base font-extrabold text-indigo-700">
-                        {p ? `${p.score} упай` : "0 упай"}
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-black/10 space-y-2 text-center">
-                      <div className="text-sm font-bold text-slate-900">{award.title}</div>
-                      <div className="text-xs font-bold text-emerald-950 bg-white/95 rounded-xl px-3 py-2 shadow-2xs">
-                        {award.badge}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {sourceMode === "database" && selectedTour < 3 && (
+              <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 pt-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => void handleSelectTour((selectedTour + 1) as TourNumber)}
-                  className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-lg transition active:scale-95 cursor-pointer"
+                  onClick={handleStartGame}
+                  style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-slate-950 font-bold text-xs sm:text-sm shadow-xl transition cursor-pointer"
                 >
-                  {selectedTour + 1}-турга өтүү →
+                  <RotateCcw className="w-4 h-4" />
+                  Кайра ойноо
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => void createNewRoom()}
-                className="px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg transition active:scale-95 cursor-pointer"
-              >
-                🔄 Жаңы бөлмө ачуу
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleStepBack()}
-                className="px-6 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs sm:text-sm font-bold transition active:scale-95 cursor-pointer"
-              >
-                ← Артка
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setScreen("setup")}
+                  style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                  className="px-5 py-2.5 rounded-2xl bg-white/95 hover:bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-lg transition cursor-pointer"
+                >
+                  Орнотууларга кайтуу
+                </button>
+              </div>
             </div>
+          )}
+        </div>
+      </div>
+
+      {showQrModal && (
+        <div
+          onClick={() => setShowQrModal(false)}
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl shadow-2xl p-6 max-w-sm w-full text-center space-y-4 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setShowQrModal(false)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <h3 className="text-lg font-bold text-slate-800">
+              📱 Оюнга кошулуу QR-коду
+            </h3>
+            <img
+              src={qrImageUrl}
+              alt="Чоң QR код"
+              className="w-64 h-64 mx-auto object-contain border border-slate-200 rounded-2xl p-2"
+            />
+            <p className="text-xl font-bold tracking-widest text-blue-700">
+              PIN: {roomCode}
+            </p>
+            <p className="text-xs text-slate-500 break-all">{shareUrl}</p>
           </div>
         </div>
       )}
 
-      {qrModalOpen && (
-        <div
-          onClick={() => setQrModalOpen(false)}
-          style={UNIFIED_FONT_STYLE}
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 transition-opacity"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white border-2 border-indigo-300 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl"
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddQuestion}
+            className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4"
           >
-            <h3 className="text-lg font-extrabold text-slate-950">📱 Оюнга сканерлеп кириңиз</h3>
-            <div className="bg-white p-4 rounded-2xl border-2 border-indigo-300 inline-block mx-auto">
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt="Чоңойтулган QR код"
-                  width={230}
-                  height={230}
-                  className="w-[230px] h-[230px] object-contain mx-auto"
-                />
-              ) : (
-                <div className="w-[230px] h-[230px] flex items-center justify-center text-xs font-bold text-slate-600">
-                  QR жүктөлүүдө...
-                </div>
-              )}
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-800">
+                ➕ Өзүнчө папкага суроо кошуу ({tour}-тур)
+              </h3>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                ⏳ 12 саат сакталат
+              </span>
             </div>
-            {room && (
-              <div className="text-2xl font-extrabold tracking-widest text-blue-700">
-                🔑 PIN: {room.pin_code}
-              </div>
-            )}
-            <a
-              href={joinUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="block w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-            >
-              🔗 Шилтемени ачуу
-            </a>
-            <button
-              type="button"
-              onClick={() => setQrModalOpen(false)}
-              className="w-full py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer"
-            >
-              Жабуу
-            </button>
-          </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Суроонун тексти
+              </label>
+              <input
+                type="text"
+                required
+                value={newQText}
+                onChange={(e) => setNewQText(e.target.value)}
+                placeholder="Мисалы: Бишкек шаары кайсы өрөөндө жайгашкан?"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {newOptions.map((opt, idx) => (
+                <div key={idx}>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Вариант {OPTION_STYLES[idx].label}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={opt}
+                    onChange={(e) => {
+                      const copy = [...newOptions] as [string, string, string, string];
+                      copy[idx] = e.target.value;
+                      setNewOptions(copy);
+                    }}
+                    placeholder={`Жооп ${OPTION_STYLES[idx].label}`}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Туура жоопту тандаңыз
+              </label>
+              <select
+                value={newCorrect}
+                onChange={(e) => setNewCorrect(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+              >
+                {OPTION_STYLES.map((st, idx) => (
+                  <option key={st.label} value={idx}>
+                    Вариант {st.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+              >
+                Жабуу
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
+              >
+                Папкага сактоо
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
