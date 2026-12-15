@@ -58,6 +58,14 @@ interface DiagnosticSubmissionRow {
   expiresAt: string;
 }
 
+export interface WrongQuestionDetail {
+  questionNumber: number;
+  sectionTitle: string;
+  questionText: string;
+  chosenOption?: string | null;
+  correctOption?: string;
+}
+
 const SUBJECT_LABELS_KY: Record<string, string> = {
   math: "Математика",
   matematika: "Математика",
@@ -206,6 +214,7 @@ const UI_TEXT = {
     missedAdvice:
       "Төмөнкү упай алган окуучулар менен кошумча кайталоо жана жекече тапшырмаларды аткаруу.",
     qualityRow: "КЛАССТЫН БИЛИМ САПАТЫ",
+    classAvgLabel: "Класстын орточо пайызы",
     qualityLabel: "Билим сапаты",
     passLabel: "Жетишүү",
     mainTopicsRepeat: "Негизги темалар боюнча кайталоо",
@@ -290,6 +299,7 @@ const UI_TEXT = {
     missedAdvice:
       "Дополнительное повторение и индивидуальные задания с учениками, получившими низкие баллы.",
     qualityRow: "КАЧЕСТВО ЗНАНИЙ КЛАССА",
+    classAvgLabel: "Средний балл класса",
     qualityLabel: "Качество знаний",
     passLabel: "Успеваемость",
     mainTopicsRepeat: "Повторение основных тем",
@@ -609,22 +619,25 @@ export function buildPersonalizedAdvice(
   lang: "ky" | "ru",
   studentIndex: number,
   autoClosed = false,
-  closeReason?: string | null
+  closeReason?: string | null,
+  wrongItems: WrongQuestionDetail[] = []
 ): string {
   const seed =
     Math.abs(
       (studentName || "")
         .split("")
         .reduce((acc, ch) => acc + ch.charCodeAt(0), 0) +
-        studentIndex * 19 +
-        Math.round(percent) * 7
+        studentIndex * 23 +
+        Math.round(percent) * 11 +
+        wrongItems.length * 5
     ) || 1;
 
   const isClean =
-    !missedSummary ||
-    missedSummary.toLowerCase().includes("ката табылган жок") ||
-    missedSummary.toLowerCase().includes("ошибок нет") ||
-    missedSummary.toLowerCase().includes("бардык суроолор туура");
+    wrongItems.length === 0 &&
+    (!missedSummary ||
+      missedSummary.toLowerCase().includes("ката табылган жок") ||
+      missedSummary.toLowerCase().includes("ошибок нет") ||
+      missedSummary.toLowerCase().includes("бардык суроолор туура"));
 
   if (isClean) {
     if (lang === "ru") {
@@ -641,6 +654,71 @@ export function buildPersonalizedAdvice(
       `${studentName}: жогорку көрсөткүч (${percent}%) — негизги эрежелерден кыскача схема түзүп, ылдамдыкка машыгыңыз.`,
     ];
     return highTipsKy[seed % highTipsKy.length];
+  }
+
+  const prefix = autoClosed
+    ? lang === "ru"
+      ? `Тест завершён досрочно (${closeReason || "выход с экрана"}). `
+      : `Тест мөөнөтүнөн мурда аяктады (${closeReason || "экрандан чыгуу"}). `
+    : "";
+
+  if (wrongItems.length > 0) {
+    const itemAdvices = wrongItems.slice(0, 4).map((item, idx) => {
+      const shortQ =
+        item.questionText.length > 75
+          ? `${item.questionText.slice(0, 72).trim()}...`
+          : item.questionText;
+
+      if (lang === "ru") {
+        if (!item.chosenOption) {
+          const unansweredRu = [
+            `В вопросе №${item.questionNumber} («${shortQ}») ответ не был выбран — разберите тему «${item.sectionTitle}» и выполните задание на закрепление.`,
+            `Вопрос №${item.questionNumber} (${item.sectionTitle}) остался без ответа: повторите правило по «${shortQ}» и решите похожий пример.`,
+          ];
+          return unansweredRu[(seed + idx) % unansweredRu.length];
+        }
+        const wrongRu = [
+          `По вопросу №${item.questionNumber} («${shortQ}») вы выбрали «${item.chosenOption}», но верный ориентир — «${item.correctOption || "основное правило темы"}». Повторите раздел «${item.sectionTitle}».`,
+          `В №${item.questionNumber} («${shortQ}») ошибка связана с выбором «${item.chosenOption}» вместо «${item.correctOption || "точного ответа"}». Сравните эти понятия в теме «${item.sectionTitle}».`,
+          `Для исправления ошибки в №${item.questionNumber} (${item.sectionTitle}) разберите, почему «${item.chosenOption}» не подходит к вопросу «${shortQ}», и закрепите на 2–3 примерах.`,
+        ];
+        return wrongRu[(seed + idx) % wrongRu.length];
+      }
+
+      if (!item.chosenOption) {
+        const unansweredKy = [
+          `${item.questionNumber}-суроого («${shortQ}») жооп белгиленбей калган — «${item.sectionTitle}» бөлүмүн карап, ушул темага көнүгүү иштеңиз.`,
+          `${item.questionNumber}-суроо (${item.sectionTitle}) жоопсуз калды: «${shortQ}» боюнча эрежени кайталап, окшош суроого жооп берип көрүңүз.`,
+        ];
+        return unansweredKy[(seed + idx) % unansweredKy.length];
+      }
+
+      const wrongKy = [
+        `${item.questionNumber}-суроодо («${shortQ}») «${item.chosenOption}» вариантын тандапсыз, бирок туура багыт — «${item.correctOption || "теманын негизги эрежеси"}». «${item.sectionTitle}» бөлүмүн кайталаңыз.`,
+        `${item.questionNumber}-суроонун («${shortQ}») катасы «${item.chosenOption}» менен «${item.correctOption || "туура жооптун"}» айырмасын тактабагандан болгон. «${item.sectionTitle}» темасынан мисалдарды салыштырыңыз.`,
+        `${item.questionNumber}-суроону (${item.sectionTitle}) тууралоо үчүн «${shortQ}» суроосуна «${item.chosenOption}» эмне үчүн туура келбесин дептерге жазып, 2–3 мисал чыгарыңыз.`,
+      ];
+      return wrongKy[(seed + idx) % wrongKy.length];
+    });
+
+    const extraCount = wrongItems.length - Math.min(4, wrongItems.length);
+    const extraNote =
+      extraCount > 0
+        ? lang === "ru"
+          ? ` Также проверьте остальные ${extraCount} вопроса с ошибками.`
+          : ` Ошондой эле калган ${extraCount} ката кеткен суроону да кайталаңыз.`
+        : "";
+
+    const pace =
+      lang === "ru"
+        ? percent < 45
+          ? " Занимайтесь по 15–20 минут в день и проверяйте каждый ответ."
+          : " Небольшая тренировка по этим вопросам быстро повысит балл."
+        : percent < 45
+        ? " Күн сайын 15–20 мүнөт бөлүп, ар бир суроону шашпай талдап чыгыңыз."
+        : " Ушул суроолорду бир жолу кайталасаңыз, жыйынтыгыңыз кыйла жакшырат.";
+
+    return `${prefix}${itemAdvices.join(" ")}${extraNote}${pace}`;
   }
 
   const segments = missedSummary
@@ -685,12 +763,6 @@ export function buildPersonalizedAdvice(
       : percent < 65
       ? "Алгач эң көп ката кеткен бөлүмдү бышыктап, андан кийин калганына өтүңүз."
       : "Бир нече бөлүмдү тактасаңыз, жыйынтыгыңызды жогорку деңгээлге чыгара аласыз.";
-
-  const prefix = autoClosed
-    ? lang === "ru"
-      ? `Тест завершён досрочно (${closeReason || "выход с экрана"}). `
-      : `Тест мөөнөтүнөн мурда аяктады (${closeReason || "экрандан чыгуу"}). `
-    : "";
 
   return `${prefix}${sectionTips.join(" ")} ${paceNote}`;
 }
@@ -1160,6 +1232,7 @@ function TeacherDiagnosticContent() {
         : activeSess.questions || [];
     let score = 0;
     const missedBySection = new Map<string, string[]>();
+    const wrongDetails: WrongQuestionDetail[] = [];
 
     qs.forEach((q, idx) => {
       const qNum = idx + 1;
@@ -1179,6 +1252,15 @@ function TeacherDiagnosticContent() {
         const list = missedBySection.get(sec) || [];
         list.push(tag);
         missedBySection.set(sec, list);
+
+        wrongDetails.push({
+          questionNumber: qNum,
+          sectionTitle: sec,
+          questionText: q.questionText,
+          chosenOption:
+            chosen === undefined ? null : q.options[chosen] ?? null,
+          correctOption: q.options[q.correctIndex] ?? "",
+        });
       }
     });
 
@@ -1196,7 +1278,10 @@ function TeacherDiagnosticContent() {
       percent,
       missedSummary,
       lang,
-      submissions.length
+      submissions.length,
+      false,
+      null,
+      wrongDetails
     );
 
     const subUuid = generateUuid();
@@ -1657,7 +1742,7 @@ function TeacherDiagnosticContent() {
           },
           {
             colSpan: 4,
-            text: `${t.qualityLabel}: ${analytics.qualityRate}% • ${t.passLabel}: ${analytics.passRate}%`,
+            text: `${t.classAvgLabel}: ${analytics.avgPercent}% • ${t.qualityLabel}: ${analytics.qualityRate}% • ${t.passLabel}: ${analytics.passRate}%`,
             bg: "#ecfdf5",
             bold: true,
             color: "#0f172a",
@@ -2346,6 +2431,7 @@ function TeacherDiagnosticContent() {
                     colSpan={4}
                     className="border border-slate-300 px-3 py-2 font-bold"
                   >
+                    {t.classAvgLabel}: {analytics.avgPercent}% •{" "}
                     {t.qualityLabel}: {analytics.qualityRate}% • {t.passLabel}:{" "}
                     {analytics.passRate}%
                   </td>
