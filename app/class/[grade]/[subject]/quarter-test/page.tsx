@@ -152,6 +152,9 @@ const UI_TEXT = {
     studentNamePlaceholder: "Мисалы: Алина Каримова",
     startStudentTestBtn: "Тестти баштоо",
     enterNameFirst: "Тестти баштоо үчүн окуучунун аты-жөнүн жазыңыз.",
+    alreadySubmittedError:
+      "Бул аккаунт / аты-жөн менен бул тесттен мурда кирип тапшыргансыз. Кайра кирүүгө болбойт.",
+    leftTabReason: "башка бетке / өтмөккө чыгуу",
     answeredLabel: "Белгиленди",
     submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
     submittingTestBtn: "Жыйынтык сакталууда...",
@@ -236,6 +239,9 @@ const UI_TEXT = {
     studentNamePlaceholder: "Например: Алина Каримова",
     startStudentTestBtn: "Начать тест",
     enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
+    alreadySubmittedError:
+      "Этот аккаунт / ФИО уже проходил тест в этой сессии. Повторный вход запрещён.",
+    leftTabReason: "выход на другую страницу / вкладку",
     answeredLabel: "Отвечено",
     submitTestBtn: "Завершить тест и сохранить результат",
     submittingTestBtn: "Сохранение результата...",
@@ -783,6 +789,7 @@ function TeacherDiagnosticContent() {
   const tableExportRef = useRef<HTMLDivElement | null>(null);
   const langSyncedForRef = useRef<string | null>(null);
   const saveFailedRef = useRef(false);
+  const autoExitTriggeredRef = useRef(false);
 
   const rawGrade = Array.isArray(params?.grade)
     ? String(params.grade[0] ?? "8")
@@ -1121,12 +1128,39 @@ function TeacherDiagnosticContent() {
     setStudentAnswers({});
   };
 
+  const hasAlreadyEnteredSession = useCallback(
+    (accountKey: string, cleanName: string): boolean => {
+      const normName = cleanName.trim().toLowerCase();
+      const matchedInState = submissions.some(
+        (s) =>
+          s.accountKey === accountKey ||
+          s.studentName.trim().toLowerCase() === normName
+      );
+      if (matchedInState) return true;
+      if (!session || typeof window === "undefined") return false;
+      try {
+        const lockKey = `bilim_diag_used_account:${session.id}:${accountKey}`;
+        if (window.localStorage.getItem(lockKey)) return true;
+      } catch {
+        // ignore
+      }
+      return false;
+    },
+    [submissions, session]
+  );
+
   const handleStartStudentInPage = () => {
     const clean = studentName.trim();
     if (!clean) {
       setStatusMsg(t.enterNameFirst);
       return;
     }
+    const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
+    if (hasAlreadyEnteredSession(accountKey, clean)) {
+      setStatusMsg(t.alreadySubmittedError);
+      return;
+    }
+    autoExitTriggeredRef.current = false;
     const baseQs = session?.questions || [];
     const seed = `${session?.id || "local"}__${getOrCreateDeviceId()}__${clean.toLowerCase()}__${Date.now()}`;
     setStatusMsg(null);
@@ -1142,120 +1176,190 @@ function TeacherDiagnosticContent() {
     }));
   };
 
-  const handleSubmitInPageStudentTest = async () => {
-    const cleanName = studentName.trim();
-    if (!cleanName) {
-      setStatusMsg(t.enterNameFirst);
-      return;
-    }
-
-    const activeSess = session || (await prepareSessionRecord());
-    setSubmittingStudent(true);
-    setStatusMsg(null);
-
-    const qs =
-      studentQuestions.length > 0
-        ? studentQuestions
-        : activeSess.questions || [];
-    let score = 0;
-    const missedBySection = new Map<string, string[]>();
-
-    qs.forEach((q, idx) => {
-      const qNum = idx + 1;
-      const chosen = studentAnswers[q.id];
-      if (chosen === q.correctIndex) {
-        score += 1;
-      } else {
-        const sec =
-          q.sectionTitle ||
-          (lang === "ru" ? "Основной раздел" : "Негизги бөлүм");
-        const tag =
-          chosen === undefined
-            ? lang === "ru"
-              ? `№${qNum} (без ответа)`
-              : `№${qNum} (жоопсуз)`
-            : `№${qNum}`;
-        const list = missedBySection.get(sec) || [];
-        list.push(tag);
-        missedBySection.set(sec, list);
+  const finalizeInPageStudentTest = useCallback(
+    async (autoClosed = false, closeReason?: string | null) => {
+      const cleanName = studentName.trim();
+      if (!cleanName) {
+        if (!autoClosed) setStatusMsg(t.enterNameFirst);
+        return;
       }
-    });
+      const accountKey = cleanName.toLowerCase().replace(/\s+/g, "_");
+      if (hasAlreadyEnteredSession(accountKey, cleanName)) {
+        if (!autoClosed) setStatusMsg(t.alreadySubmittedError);
+        setStudentStarted(false);
+        setShowInPageTest(false);
+        return;
+      }
 
-    const maxScore = qs.length || activeSess.questionCount;
-    const percent =
-      maxScore > 0 ? Math.round((score / maxScore) * 1000) / 10 : 0;
-    const levelLabel = getKnowledgeLevel(percent, lang).label;
-    const missedSummary = Array.from(missedBySection.entries())
-      .map(([sec, nums]) => `${sec} (${nums.join(", ")})`)
-      .join("; ");
-    const missedSections =
-      missedSummary || (lang === "ru" ? "Ошибок нет" : "Ката табылган жок");
-    const recommendation = buildPersonalizedAdvice(
-      cleanName,
-      percent,
-      missedSummary,
+      const activeSess = session || (await prepareSessionRecord());
+      setSubmittingStudent(true);
+      if (!autoClosed) setStatusMsg(null);
+
+      const qs =
+        studentQuestions.length > 0
+          ? studentQuestions
+          : activeSess.questions || [];
+      let score = 0;
+      const missedBySection = new Map<string, string[]>();
+
+      qs.forEach((q, idx) => {
+        const qNum = idx + 1;
+        const chosen = studentAnswers[q.id];
+        if (chosen === q.correctIndex) {
+          score += 1;
+        } else {
+          const sec =
+            q.sectionTitle ||
+            (lang === "ru" ? "Основной раздел" : "Негизги бөлүм");
+          const tag =
+            chosen === undefined
+              ? lang === "ru"
+                ? `№${qNum} (без ответа)`
+                : `№${qNum} (жоопсуз)`
+              : `№${qNum}`;
+          const list = missedBySection.get(sec) || [];
+          list.push(tag);
+          missedBySection.set(sec, list);
+        }
+      });
+
+      const maxScore = qs.length || activeSess.questionCount;
+      const percent =
+        maxScore > 0 ? Math.round((score / maxScore) * 1000) / 10 : 0;
+      const levelLabel = getKnowledgeLevel(percent, lang).label;
+      const missedSummary = Array.from(missedBySection.entries())
+        .map(([sec, nums]) => `${sec} (${nums.join(", ")})`)
+        .join("; ");
+      const missedSections =
+        missedSummary || (lang === "ru" ? "Ошибок нет" : "Ката табылган жок");
+      const recommendation = buildPersonalizedAdvice(
+        cleanName,
+        percent,
+        missedSummary,
+        lang,
+        submissions.length,
+        autoClosed,
+        closeReason
+      );
+
+      const newSub: DiagnosticSubmissionRow = {
+        id: `sub-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+        sessionId: activeSess.id,
+        accountKey,
+        studentName: cleanName,
+        score,
+        maxScore,
+        percent,
+        levelLabel,
+        missedSections,
+        recommendation,
+        autoClosed,
+        closeReason: autoClosed ? closeReason ?? t.leftTabReason : null,
+        submittedAt: new Date().toISOString(),
+        expiresAt: activeSess.expiresAt,
+      };
+
+      try {
+        await supabase.from("diagnostic_submissions").insert({
+          id: newSub.id,
+          session_id: newSub.sessionId,
+          account_key: newSub.accountKey,
+          student_name: newSub.studentName,
+          score: newSub.score,
+          max_score: newSub.maxScore,
+          percent: newSub.percent,
+          level_label: newSub.levelLabel,
+          missed_sections: newSub.missedSections,
+          recommendation: newSub.recommendation,
+          auto_closed: newSub.autoClosed,
+          close_reason: newSub.closeReason,
+          submitted_at: newSub.submittedAt,
+          expires_at: newSub.expiresAt,
+        });
+      } catch {
+        // ignore
+      }
+
+      const updatedSubs = [...submissions, newSub];
+      setSubmissions(updatedSubs);
+      try {
+        window.localStorage.setItem(
+          `bilim_diag_subs_v2:${activeSess.id}`,
+          JSON.stringify(updatedSubs)
+        );
+        window.localStorage.setItem(
+          `bilim_diag_used_account:${activeSess.id}:${accountKey}`,
+          "1"
+        );
+      } catch {
+        // ignore
+      }
+
+      setSubmittingStudent(false);
+      setStudentStarted(false);
+      setStudentQuestions([]);
+      setStudentAnswers({});
+      setStudentName("");
+      setShowInPageTest(false);
+      setStatusMsg(t.testSubmittedMsg);
+    },
+    [
+      studentName,
+      t,
+      hasAlreadyEnteredSession,
+      session,
+      prepareSessionRecord,
+      studentQuestions,
+      studentAnswers,
       lang,
-      submissions.length
-    );
+      submissions,
+    ]
+  );
 
-    const newSub: DiagnosticSubmissionRow = {
-      id: `sub-${Date.now().toString(36)}-${Math.random()
-        .toString(36)
-        .slice(2, 6)}`,
-      sessionId: activeSess.id,
-      accountKey: cleanName.toLowerCase().replace(/\s+/g, "_"),
-      studentName: cleanName,
-      score,
-      maxScore,
-      percent,
-      levelLabel,
-      missedSections,
-      recommendation,
-      autoClosed: false,
-      closeReason: null,
-      submittedAt: new Date().toISOString(),
-      expiresAt: activeSess.expiresAt,
+  useEffect(() => {
+    if (!showInPageTest || !studentStarted || submittingStudent) return;
+
+    const triggerAutoExit = () => {
+      if (autoExitTriggeredRef.current) return;
+      autoExitTriggeredRef.current = true;
+      void finalizeInPageStudentTest(true, t.leftTabReason);
     };
 
-    try {
-      await supabase.from("diagnostic_submissions").insert({
-        id: newSub.id,
-        session_id: newSub.sessionId,
-        account_key: newSub.accountKey,
-        student_name: newSub.studentName,
-        score: newSub.score,
-        max_score: newSub.maxScore,
-        percent: newSub.percent,
-        level_label: newSub.levelLabel,
-        missed_sections: newSub.missedSections,
-        recommendation: newSub.recommendation,
-        auto_closed: newSub.autoClosed,
-        close_reason: newSub.closeReason,
-        submitted_at: newSub.submittedAt,
-        expires_at: newSub.expiresAt,
-      });
-    } catch {
-      // ignore
-    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        triggerAutoExit();
+      }
+    };
 
-    const updatedSubs = [...submissions, newSub];
-    setSubmissions(updatedSubs);
-    try {
-      window.localStorage.setItem(
-        `bilim_diag_subs_v2:${activeSess.id}`,
-        JSON.stringify(updatedSubs)
-      );
-    } catch {
-      // ignore
-    }
+    const handleWindowBlur = () => {
+      triggerAutoExit();
+    };
 
-    setSubmittingStudent(false);
-    setStudentStarted(false);
-    setStudentQuestions([]);
-    setStudentAnswers({});
-    setStudentName("");
-    setShowInPageTest(false);
-    setStatusMsg(t.testSubmittedMsg);
+    const handlePageHide = () => {
+      triggerAutoExit();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, [
+    showInPageTest,
+    studentStarted,
+    submittingStudent,
+    finalizeInPageStudentTest,
+    t.leftTabReason,
+  ]);
+
+  const handleSubmitInPageStudentTest = async () => {
+    await finalizeInPageStudentTest(false, null);
   };
 
   const shareUrl = useMemo(() => {
