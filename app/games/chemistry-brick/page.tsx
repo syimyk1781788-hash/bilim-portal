@@ -60,10 +60,16 @@ type GamePhase =
   | "SETUP"
   | "COIN_SPIN"
   | "QUESTION"
+  | "TEAM_TRANSFER"
   | "AIMING"
   | "SHOOTING"
   | "TURN_SUMMARY"
   | "GAMEOVER";
+
+export interface ChemistryBrickGameProps {
+  initialGrade?: number;
+  onBack?: () => void;
+}
 
 const STORAGE_KEY = "bilim_bulagy_chem_brick_used_v1";
 const LAST_STARTER_KEY = "bilim_bulagy_chem_brick_last_starter_v1";
@@ -71,6 +77,7 @@ const COLS = 13;
 const ROWS = 12;
 const BASE_BALL_COUNT = 22;
 const QUESTION_SECONDS = 15;
+const TRANSFER_SECONDS = 3;
 const QUESTION_COUNTS = [10, 20, 30, 40, 50, 60] as const;
 
 function createShuffledQuestion(q: ChemQuestion): ShuffledQuestion {
@@ -116,13 +123,16 @@ const UI_TEXT = {
     turnLabel: "Кезек:",
     secWord: "сек",
     finalDoubleTag: "🔥 ФИНАЛ x2",
-    timeUpSteal: "15 сек бүттү! Экинчи командага өттү (жаңы 15 сек):",
-    stealAlert: "Туура эмес! Экинчи командага өттү (жаңы 15 сек):",
+    timeUpReason: "15 сек убакыт бүттү!",
+    wrongReason: "Туура эмес жооп берилди!",
+    transferTitlePrefix: "Кезек",
+    transferTitleSuffix: "командасына өттү!",
+    transferSub: "Жаңы 15 секунд берилет. Команда жооп берүүгө даярданыңыз!",
     bothFailedPrefix: "Эки команда тең таба алган жок! Туура жооп:",
     correctBanner: "Туура! Суроо өчтү — аткычты жылдырып же мээлеп атыңыз!",
     speedBonusBanner: "⚡ Тездик бонусу: 6 сек ичинде туура! +4 шарик кошулду!",
     acidPulseBtn: "⚡ Кислота импульсу",
-    acidReadyHint: "⚡ Кислота импульсу даяр! Басып блокторду тешип өтүңүз!",
+    acidReadyHint: "⚡ Кислота импульсу даяр! Оң бурчтагы баскычты басып блокторду тешип өтүңүз!",
     aimHint: "Сол/Оң баскыч же экранды сүйрөп аткычты жылдырып, коё берип атыңыз!",
     moveLeft: "◀ Сол",
     moveRight: "Оң ▶",
@@ -164,13 +174,16 @@ const UI_TEXT = {
     turnLabel: "Ход:",
     secWord: "сек",
     finalDoubleTag: "🔥 ФИНАЛ x2",
-    timeUpSteal: "15 сек вышло! Ход переходит другой команде (новые 15 сек):",
-    stealAlert: "Неверно! Ход переходит другой команде (новые 15 сек):",
+    timeUpReason: "15 сек вышло!",
+    wrongReason: "Дан неверный ответ!",
+    transferTitlePrefix: "Ход перешёл команде",
+    transferTitleSuffix: "!",
+    transferSub: "Даются новые 15 секунд. Приготовьтесь к ответу!",
     bothFailedPrefix: "Обе команды ошиблись! Правильный ответ:",
     correctBanner: "Верно! Вопрос закрыт — двигайте пушку или цельтесь для выстрела!",
     speedBonusBanner: "⚡ Бонус скорости: верно за 6 сек! Добавлено +4 шарика!",
     acidPulseBtn: "⚡ Кислотный импульс",
-    acidReadyHint: "⚡ Кислотный импульс готов! Нажмите, чтобы пробить блоки насквозь!",
+    acidReadyHint: "⚡ Кислотный импульс готов! Нажмите кнопку в правом верхнем углу!",
     aimHint: "Двигайте пушку влево/вправо или тяните по экрану и отпустите для выстрела!",
     moveLeft: "◀ Влево",
     moveRight: "Вправо ▶",
@@ -194,7 +207,7 @@ const UI_TEXT = {
   },
 };
 
-export default function ChemistryBrickGamePage() {
+export function ChemistryBrickGame({ initialGrade, onBack }: ChemistryBrickGameProps) {
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("ky");
   const t = UI_TEXT[lang];
@@ -209,7 +222,10 @@ export default function ChemistryBrickGamePage() {
   const [activeTeam, setActiveTeam] = useState<0 | 1>(0);
   const [questionOwnerTeam, setQuestionOwnerTeam] = useState<0 | 1>(0);
 
-  // Рулетка абалдары: "IDLE" -> "SPINNING" -> "DONE"
+  const [transferTargetTeam, setTransferTargetTeam] = useState<0 | 1>(1);
+  const [transferReason, setTransferReason] = useState<string>("");
+  const [transferSecondsLeft, setTransferSecondsLeft] = useState<number>(TRANSFER_SECONDS);
+
   const [spinStatus, setSpinStatus] = useState<"IDLE" | "SPINNING" | "DONE">("IDLE");
   const [spinnerHighlightTeam, setSpinnerHighlightTeam] = useState<0 | 1>(0);
 
@@ -230,7 +246,6 @@ export default function ChemistryBrickGamePage() {
   const [isStealTurn, setIsStealTurn] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
 
-  // Аудио кыймылдаткыч (Web Audio API)
   const audioCtxRef = useRef<AudioContext | null>(null);
   const bgmTimerRef = useRef<number | null>(null);
   const bgmStepRef = useRef<number>(0);
@@ -342,7 +357,6 @@ export default function ChemistryBrickGamePage() {
     });
   }, [playTone]);
 
-  // Фондук музыка
   useEffect(() => {
     if (bgmTimerRef.current) {
       window.clearInterval(bgmTimerRef.current);
@@ -369,7 +383,6 @@ export default function ChemistryBrickGamePage() {
     };
   }, [soundEnabled, phase, playTone]);
 
-  // Мээлөө эскертмесин 6 секунддан кийин автоматтык өчүрүү
   useEffect(() => {
     if (phase !== "AIMING") {
       setShowAimTip(false);
@@ -382,7 +395,6 @@ export default function ChemistryBrickGamePage() {
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  // Canvas & Физикалык кыймылдаткыч
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bricksRef = useRef<Brick[]>([]);
@@ -415,7 +427,8 @@ export default function ChemistryBrickGamePage() {
   const brickIdCounter = useRef<number>(1);
 
   const isFinalDoubleQuestion =
-    phase === "QUESTION" && selectedQuestionCount - askedInSession < 3;
+    (phase === "QUESTION" || phase === "TEAM_TRANSFER") &&
+    selectedQuestionCount - askedInSession < 3;
 
   useEffect(() => {
     activeTeamRef.current = activeTeam;
@@ -506,7 +519,41 @@ export default function ChemistryBrickGamePage() {
     [allQuestions, usedIds, markQuestionUsed]
   );
 
-  // Суроого ар бир жооп берүүчүгө башынан 15 секунддук таймер
+  const startTeamTransferScreen = useCallback(
+    (nextTeam: 0 | 1, reasonText: string) => {
+      activeTeamRef.current = nextTeam;
+      setActiveTeam(nextTeam);
+      setTransferTargetTeam(nextTeam);
+      setTransferReason(reasonText);
+      setTransferSecondsLeft(TRANSFER_SECONDS);
+      setIsStealTurn(true);
+      setStatusMessage("");
+      phaseRef.current = "TEAM_TRANSFER";
+      setPhase("TEAM_TRANSFER");
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (phase !== "TEAM_TRANSFER") return;
+
+    const countdown = window.setInterval(() => {
+      setTransferSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(countdown);
+          setTimeLeft(QUESTION_SECONDS);
+          setTimerCycleKey((k) => k + 1);
+          phaseRef.current = "QUESTION";
+          setPhase("QUESTION");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(countdown);
+  }, [phase]);
+
   useEffect(() => {
     if (phase !== "QUESTION" || !currentQuestion || revealedCorrectIndex !== null) return;
 
@@ -518,12 +565,8 @@ export default function ChemistryBrickGamePage() {
 
           if (!isStealTurn) {
             const otherTeam: 0 | 1 = activeTeamRef.current === 0 ? 1 : 0;
-            activeTeamRef.current = otherTeam;
-            setActiveTeam(otherTeam);
-            setIsStealTurn(true);
-            setStatusMessage(t.timeUpSteal);
-            setTimerCycleKey((k) => k + 1);
-            return QUESTION_SECONDS;
+            startTeamTransferScreen(otherTeam, t.timeUpReason);
+            return 0;
           } else {
             const nextOwner: 0 | 1 = questionOwnerTeamRef.current === 0 ? 1 : 0;
             setRevealedCorrectIndex(currentQuestion[lang].answerIndex);
@@ -548,12 +591,12 @@ export default function ChemistryBrickGamePage() {
     timerCycleKey,
     lang,
     playWrongSound,
+    startTeamTransferScreen,
     presentQuestionForTeam,
-    t.timeUpSteal,
+    t.timeUpReason,
     t.bothFailedPrefix,
   ]);
 
-  // Жаңы катар блокторду кошуу: ар раундда көптүгү, аздыгы жана тизилиш үлгүсү ар башка болот
   const spawnTopRow = useCallback((currentRound: number): boolean => {
     let moved = bricksRef.current;
 
@@ -738,12 +781,7 @@ export default function ChemistryBrickGamePage() {
       if (!isStealTurn) {
         const otherTeam: 0 | 1 = activeTeamRef.current === 0 ? 1 : 0;
         setDisabledOptions((prev) => [...prev, optIndex]);
-        setIsStealTurn(true);
-        activeTeamRef.current = otherTeam;
-        setActiveTeam(otherTeam);
-        setTimeLeft(QUESTION_SECONDS);
-        setTimerCycleKey((k) => k + 1);
-        setStatusMessage(t.stealAlert);
+        startTeamTransferScreen(otherTeam, t.wrongReason);
       } else {
         const nextOwner: 0 | 1 = questionOwnerTeamRef.current === 0 ? 1 : 0;
         setDisabledOptions((prev) => [...prev, optIndex]);
@@ -884,7 +922,6 @@ export default function ChemistryBrickGamePage() {
     };
   }, [fireBalls]);
 
-  // Canvas анимация
   useEffect(() => {
     let animId: number;
     let firstLandedX: number | null = null;
@@ -929,8 +966,8 @@ export default function ChemistryBrickGamePage() {
       const cellW = W / COLS;
       const cellH = (H - 85) / ROWS;
 
-      const brickW = Math.max(30, cellW * 0.84);
-      const brickH = Math.max(20, cellH * 0.62);
+      const brickW = Math.max(24, cellW * 0.84);
+      const brickH = Math.max(18, cellH * 0.62);
       const getBrickRect = (b: Brick) => ({
         bx: b.col * cellW + (cellW - brickW) / 2,
         by: b.row * cellH + (cellH - brickH) / 2,
@@ -985,7 +1022,7 @@ export default function ChemistryBrickGamePage() {
         ctx.stroke();
 
         ctx.fillStyle = "#ffffff";
-        ctx.font = `bold ${Math.max(11, Math.floor(bh * 0.48))}px sans-serif`;
+        ctx.font = `bold ${Math.max(10, Math.floor(bh * 0.48))}px sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(b.hp), bx + bw / 2, by + bh / 2 + 1);
@@ -999,10 +1036,10 @@ export default function ChemistryBrickGamePage() {
               : b.bonus === "INHIBITOR"
               ? "❄️"
               : "⚛️";
-          ctx.font = `${Math.max(10, Math.floor(bh * 0.36))}px sans-serif`;
+          ctx.font = `${Math.max(9, Math.floor(bh * 0.36))}px sans-serif`;
           ctx.textAlign = "left";
           ctx.textBaseline = "top";
-          ctx.fillText(badge, bx + 3, by + 1);
+          ctx.fillText(badge, bx + 2, by + 1);
         }
       });
 
@@ -1368,6 +1405,11 @@ export default function ChemistryBrickGamePage() {
       return;
     }
 
+    if (onBack) {
+      onBack();
+      return;
+    }
+
     if (typeof window !== "undefined") {
       const refUrl = document.referrer || "";
       const isExternalOrBlank =
@@ -1388,36 +1430,41 @@ export default function ChemistryBrickGamePage() {
   const winnerIndex: 0 | 1 | null =
     scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1;
 
+  const gradeBadgeText = initialGrade
+    ? lang === "ky"
+      ? `${initialGrade}-класс • Химия`
+      : `${initialGrade} класс • Химия`
+    : t.subtitle;
+
   return (
     <div
       ref={containerRef}
-      className="relative flex h-screen w-full flex-col overflow-hidden bg-slate-950 text-white select-none"
-      style={{ touchAction: "manipulation" }}
+      className="relative flex h-dvh w-full flex-col overflow-hidden bg-slate-950 text-white select-none"
+      style={{ touchAction: "none" }}
     >
-      {/* ЖОГОРКУ ПАНЕЛЬ */}
-      <header className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-blue-800/60 bg-blue-950/95 px-3 py-2 shadow-lg md:px-6">
+      <header className="z-20 flex flex-wrap items-center justify-between gap-1.5 border-b border-blue-800/60 bg-blue-950/95 px-2.5 py-1.5 shadow-lg sm:px-4 sm:py-2 md:px-6">
         <div
-          className={`flex items-center gap-3 rounded-xl px-3 py-1.5 transition-all ${
+          className={`flex items-center gap-2 rounded-xl px-2.5 py-1 transition-all sm:gap-3 sm:px-3 sm:py-1.5 ${
             activeTeam === 0
-              ? "bg-emerald-600 ring-2 ring-yellow-300 shadow-md"
+              ? "bg-emerald-600 ring-2 ring-yellow-300 shadow-md scale-[1.02]"
               : "bg-blue-900/70 opacity-75"
           }`}
         >
-          <span className="text-sm font-bold md:text-lg">{teamNames[0]}</span>
-          <span className="rounded-lg bg-black/35 px-3 py-0.5 text-xl font-black text-yellow-300 md:text-3xl">
+          <span className="text-xs font-bold sm:text-sm md:text-lg">{teamNames[0]}</span>
+          <span className="rounded-lg bg-black/35 px-2 py-0.5 text-base font-black text-yellow-300 sm:px-3 sm:text-xl md:text-3xl">
             {scores[0]}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {phase !== "SETUP" && (
-            <span className="rounded-lg bg-blue-900 px-3 py-1 text-xs font-extrabold text-yellow-300 sm:text-sm">
+            <span className="rounded-lg bg-blue-900 px-2.5 py-1 text-[11px] font-extrabold text-yellow-300 sm:text-sm">
               {t.progressQ} {Math.min(askedInSession, selectedQuestionCount)} / {selectedQuestionCount}
             </span>
           )}
 
           {freezeNextDrop && (
-            <span className="rounded-lg bg-sky-500/20 border border-sky-400 px-2.5 py-1 text-xs font-extrabold text-sky-300">
+            <span className="rounded-lg bg-sky-500/20 border border-sky-400 px-2 py-0.5 text-[11px] font-extrabold text-sky-300 sm:text-xs">
               {t.freezeActive}
             </span>
           )}
@@ -1430,7 +1477,7 @@ export default function ChemistryBrickGamePage() {
               setSoundEnabled(next);
               if (next) ensureAudioContext();
             }}
-            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold shadow active:scale-95 md:text-sm ${
+            className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold shadow active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs md:text-sm ${
               soundEnabled ? "bg-sky-500 text-slate-950" : "bg-slate-700 text-slate-200"
             }`}
           >
@@ -1440,7 +1487,7 @@ export default function ChemistryBrickGamePage() {
           <button
             type="button"
             onClick={() => setLang((prev) => (prev === "ky" ? "ru" : "ky"))}
-            className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow hover:bg-amber-400 active:scale-95 md:text-sm"
+            className="rounded-xl bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow hover:bg-amber-400 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs md:text-sm"
           >
             {t.langToggle}
           </button>
@@ -1448,7 +1495,7 @@ export default function ChemistryBrickGamePage() {
           <button
             type="button"
             onClick={toggleFullScreen}
-            className="rounded-xl bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 active:scale-95 md:text-sm"
+            className="rounded-xl bg-blue-800 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs md:text-sm"
           >
             ⛶ {t.fullscreen}
           </button>
@@ -1456,40 +1503,40 @@ export default function ChemistryBrickGamePage() {
           <button
             type="button"
             onClick={handleBackStep}
-            className="rounded-xl bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 active:scale-95 md:text-sm"
+            className="rounded-xl bg-blue-800 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs md:text-sm"
           >
-            {lang === "ky" ? "← Арка" : "← Назад"}
+            {lang === "ky" ? "← Артка" : "← Назад"}
           </button>
 
           <button
             type="button"
             onClick={goToHome}
-            className="rounded-xl bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 active:scale-95 md:text-sm"
+            className="rounded-xl bg-blue-800 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs md:text-sm"
           >
             {t.homeBtn}
           </button>
         </div>
 
         <div
-          className={`flex items-center gap-3 rounded-xl px-3 py-1.5 transition-all ${
+          className={`flex items-center gap-2 rounded-xl px-2.5 py-1 transition-all sm:gap-3 sm:px-3 sm:py-1.5 ${
             activeTeam === 1
-              ? "bg-rose-600 ring-2 ring-yellow-300 shadow-md"
+              ? "bg-rose-600 ring-2 ring-yellow-300 shadow-md scale-[1.02]"
               : "bg-blue-900/70 opacity-75"
           }`}
         >
-          <span className="text-sm font-bold md:text-lg">{teamNames[1]}</span>
-          <span className="rounded-lg bg-black/35 px-3 py-0.5 text-xl font-black text-yellow-300 md:text-3xl">
+          <span className="text-xs font-bold sm:text-sm md:text-lg">{teamNames[1]}</span>
+          <span className="rounded-lg bg-black/35 px-2 py-0.5 text-base font-black text-yellow-300 sm:px-3 sm:text-xl md:text-3xl">
             {scores[1]}
           </span>
         </div>
       </header>
 
-      {/* ОЮН ТАЛААСЫ (CANVAS) */}
-      <main className="relative flex-1 w-full overflow-hidden">
+      <main className="relative flex-1 w-full overflow-hidden touch-none">
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => {
             if (phase !== "AIMING") return;
+            e.currentTarget.setPointerCapture(e.pointerId);
             isAimingDragRef.current = true;
             updateAimFromPointer(e.clientX, e.clientY);
           }}
@@ -1497,15 +1544,20 @@ export default function ChemistryBrickGamePage() {
             if (!isAimingDragRef.current || phase !== "AIMING") return;
             updateAimFromPointer(e.clientX, e.clientY);
           }}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
             if (!isAimingDragRef.current || phase !== "AIMING") return;
             isAimingDragRef.current = false;
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
             fireBalls();
           }}
-          className="block h-full w-full cursor-crosshair"
+          onPointerCancel={() => {
+            isAimingDragRef.current = false;
+          }}
+          className="block h-full w-full cursor-crosshair touch-none"
         />
 
-        {/* КАЙСЫ КОМАНДА БАШТАЙТ РУЛЕТКАСЫ */}
         {phase === "COIN_SPIN" && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md rounded-3xl border-2 border-yellow-300/70 bg-slate-900/95 p-7 text-center shadow-2xl">
@@ -1577,26 +1629,65 @@ export default function ChemistryBrickGamePage() {
           </div>
         )}
 
-        {/* АТУУ УЧУРУНДА ҮСТҮНДӨГҮ УПАЙ ЖАНА БОНУС БИЛДИРҮҮСҮ */}
+        {phase === "TEAM_TRANSFER" && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md">
+            <div
+              className={`w-full max-w-2xl rounded-3xl border-4 p-8 text-center shadow-2xl transition-all md:p-12 ${
+                transferTargetTeam === 0
+                  ? "border-emerald-300 bg-gradient-to-b from-emerald-950 via-slate-900 to-slate-950"
+                  : "border-rose-300 bg-gradient-to-b from-rose-950 via-slate-900 to-slate-950"
+              }`}
+            >
+              <div className="inline-block rounded-full bg-amber-400 px-5 py-1.5 text-sm font-black uppercase tracking-wider text-slate-950 shadow md:text-base">
+                {transferReason}
+              </div>
+
+              <div className="my-5 text-5xl md:text-6xl">
+                {transferTargetTeam === 0 ? "🟢" : "🔴"}
+              </div>
+
+              <p className="text-lg font-extrabold uppercase tracking-wide text-slate-200 md:text-2xl">
+                {t.transferTitlePrefix}
+              </p>
+
+              <h2 className="my-3 text-4xl font-black text-yellow-300 drop-shadow-lg sm:text-5xl md:text-6xl">
+                {teamNames[transferTargetTeam]}
+              </h2>
+
+              <p className="text-2xl font-black text-white md:text-4xl">
+                {t.transferTitleSuffix}
+              </p>
+
+              <p className="mt-4 text-sm font-semibold text-slate-300 md:text-base">
+                {t.transferSub}
+              </p>
+
+              <div className="mt-6 inline-flex items-center gap-2 rounded-2xl border border-yellow-300/50 bg-black/45 px-6 py-2.5 text-xl font-black text-yellow-300 md:text-2xl">
+                <span>⏱ {transferSecondsLeft}</span>
+                <span>{t.secWord}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {phase === "SHOOTING" && (
-          <div className="pointer-events-none absolute top-3 left-1/2 z-10 flex w-[92%] max-w-xl -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-yellow-300/60 bg-slate-950/85 px-5 py-2 text-center shadow-xl">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold text-slate-300 md:text-base">
+          <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 flex w-[90%] max-w-md -translate-x-1/2 flex-col items-center gap-0.5 rounded-xl border border-yellow-300/45 bg-slate-950/75 px-4 py-1.5 text-center shadow-lg backdrop-blur-[1px]">
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-bold text-slate-200 md:text-sm">
                 {teamNames[activeTeam]} • {t.turnPoints}
               </span>
-              <span className="text-2xl font-black text-yellow-300 md:text-3xl">
+              <span className="text-xl font-black text-yellow-300 md:text-2xl">
                 +{turnEarnedScore}
               </span>
             </div>
             {bonusBanner && (
-              <span className="text-xs font-extrabold text-amber-300 md:text-sm">
+              <span className="text-[11px] font-extrabold text-amber-300 md:text-xs">
                 {bonusBanner}
               </span>
             )}
           </div>
         )}
 
-        {/* АКЫРКЫ ШАРИК КИРГЕНДЕН КИЙИН ОРТОГО ЧОҢ БОЛУП ЧЫГУУЧУ УПАЙ */}
         {phase === "TURN_SUMMARY" && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]">
             <div className="flex flex-col items-center rounded-3xl border-4 border-yellow-300 bg-slate-900/95 px-10 py-8 text-center shadow-2xl">
@@ -1620,66 +1711,74 @@ export default function ChemistryBrickGamePage() {
           </div>
         )}
 
-        {/* МЭЭЛӨӨ ЭСКЕРТМЕСИ (6 СЕКУНД ТУРУП ӨЧӨТ), КИСЛОТА ИМПУЛЬСУ ЖАНА АТКЫЧ БАШКАРУУСУ */}
         {phase === "AIMING" && (
           <>
+            {acidPulseAvailable && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerAcidPulse();
+                }}
+                className="fixed top-16 right-3 z-30 rounded-2xl border-2 border-emerald-300 bg-emerald-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow-xl hover:bg-emerald-400 active:scale-95 sm:top-20 sm:right-5 sm:px-5 sm:py-3 sm:text-sm md:text-base"
+              >
+                {t.acidPulseBtn}
+              </button>
+            )}
+
             {showAimTip && (
-              <div className="pointer-events-none absolute top-3 left-1/2 z-10 w-[92%] max-w-xl -translate-x-1/2 rounded-2xl border border-emerald-400/50 bg-emerald-950/85 px-4 py-2 text-center shadow-xl backdrop-blur transition-opacity duration-500">
-                <p className="text-sm font-extrabold text-emerald-300 md:text-base">
+              <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 w-[90%] max-w-xl -translate-x-1/2 rounded-2xl border border-emerald-400/50 bg-emerald-950/85 px-3.5 py-2 text-center shadow-xl backdrop-blur transition-opacity duration-500 sm:bottom-20">
+                <p className="text-xs font-extrabold text-emerald-300 sm:text-sm md:text-base">
                   {speedBonusBalls > 0 ? t.speedBonusBanner : t.correctBanner}
                 </p>
-                <p className="text-xs text-white/90 md:text-sm">
+                <p className="text-[11px] text-white/90 sm:text-xs md:text-sm">
                   {acidPulseAvailable ? t.acidReadyHint : t.aimHint}
                 </p>
               </div>
             )}
 
-            <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+            <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-3 pointer-events-none sm:bottom-4 sm:left-5 sm:right-5">
               <button
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   moveDirRef.current = -1;
                 }}
                 onPointerUp={(e) => {
                   e.stopPropagation();
                   moveDirRef.current = 0;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
                 }}
-                onPointerLeave={() => {
+                onPointerCancel={() => {
                   moveDirRef.current = 0;
                 }}
-                className="pointer-events-auto rounded-2xl border border-yellow-300/50 bg-blue-900/90 px-4 py-2.5 text-sm font-black text-yellow-300 shadow-lg active:scale-95 md:px-6 md:py-3 md:text-base"
+                className="pointer-events-auto rounded-2xl border-2 border-yellow-300/60 bg-blue-900/95 px-5 py-3 text-sm font-black text-yellow-300 shadow-lg active:scale-95 sm:px-7 sm:py-3.5 sm:text-base md:px-8 md:py-4 md:text-lg"
               >
                 {t.moveLeft}
               </button>
-
-              {acidPulseAvailable && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    triggerAcidPulse();
-                  }}
-                  className="pointer-events-auto rounded-2xl border-2 border-emerald-300 bg-emerald-500 px-4 py-2.5 text-sm font-black text-slate-950 shadow-lg hover:bg-emerald-400 active:scale-95 md:px-6 md:py-3 md:text-base"
-                >
-                  {t.acidPulseBtn}
-                </button>
-              )}
 
               <button
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   moveDirRef.current = 1;
                 }}
                 onPointerUp={(e) => {
                   e.stopPropagation();
                   moveDirRef.current = 0;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
                 }}
-                onPointerLeave={() => {
+                onPointerCancel={() => {
                   moveDirRef.current = 0;
                 }}
-                className="pointer-events-auto rounded-2xl border border-yellow-300/50 bg-blue-900/90 px-4 py-2.5 text-sm font-black text-yellow-300 shadow-lg active:scale-95 md:px-6 md:py-3 md:text-base"
+                className="pointer-events-auto rounded-2xl border-2 border-yellow-300/60 bg-blue-900/95 px-5 py-3 text-sm font-black text-yellow-300 shadow-lg active:scale-95 sm:px-7 sm:py-3.5 sm:text-base md:px-8 md:py-4 md:text-lg"
               >
                 {t.moveRight}
               </button>
@@ -1687,14 +1786,13 @@ export default function ChemistryBrickGamePage() {
           </>
         )}
 
-        {/* ОЮНДУН ҮСТҮНӨ ЧЫГУУЧУ СУРОО ТЕРЕЗЕСИ */}
         {phase === "QUESTION" && currentQuestion && (
-          <div className="absolute inset-0 z-30 flex items-start justify-center bg-slate-950/60 p-3 pt-5 backdrop-blur-[2px] md:items-center md:p-6">
-            <div className="w-full max-w-3xl rounded-3xl border-2 border-blue-400/40 bg-slate-900/95 p-5 shadow-2xl md:p-8">
+          <div className="absolute inset-0 z-30 flex items-start justify-center bg-slate-950/60 p-3 pt-4 backdrop-blur-[2px] md:items-center md:p-6">
+            <div className="w-full max-w-3xl rounded-3xl border-2 border-blue-400/40 bg-slate-900/95 p-4 shadow-2xl sm:p-6 md:p-8">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-wide md:text-sm ${
+                    className={`rounded-full px-4 py-1.5 text-xs font-extrabold uppercase tracking-wide ring-2 ring-yellow-300 md:text-sm ${
                       activeTeam === 0 ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
                     }`}
                   >
@@ -1730,7 +1828,7 @@ export default function ChemistryBrickGamePage() {
                 </div>
               )}
 
-              <h2 className="mb-6 text-center text-xl font-extrabold leading-snug text-white md:text-3xl">
+              <h2 className="mb-5 text-center text-lg font-extrabold leading-snug text-white sm:text-xl md:mb-6 md:text-3xl">
                 {currentQuestion[lang].q}
               </h2>
 
@@ -1746,7 +1844,7 @@ export default function ChemistryBrickGamePage() {
                       type="button"
                       disabled={isDisabled || revealedCorrectIndex !== null}
                       onClick={() => handleAnswerClick(idx)}
-                      className={`flex items-center gap-3 rounded-2xl border-2 p-4 text-left text-base font-bold transition-all md:p-5 md:text-xl ${
+                      className={`flex items-center gap-3 rounded-2xl border-2 p-3.5 text-left text-sm font-bold transition-all sm:p-4 sm:text-base md:p-5 md:text-xl ${
                         isRevealedCorrect
                           ? "border-emerald-300 bg-emerald-600 text-white ring-4 ring-emerald-300/40"
                           : isDisabled
@@ -1755,7 +1853,7 @@ export default function ChemistryBrickGamePage() {
                       }`}
                     >
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold text-white md:h-11 md:w-11 md:text-lg ${
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold text-white sm:h-9 sm:w-9 sm:text-sm md:h-11 md:w-11 md:text-lg ${
                           isRevealedCorrect ? "bg-emerald-800" : "bg-blue-600"
                         }`}
                       >
@@ -1770,7 +1868,6 @@ export default function ChemistryBrickGamePage() {
           </div>
         )}
 
-        {/* БАШТОО ЭКРАНЫ */}
         {phase === "SETUP" && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
             <div className="w-full max-w-lg rounded-3xl border border-blue-500/30 bg-slate-900 p-6 text-center shadow-2xl md:p-8">
@@ -1778,7 +1875,7 @@ export default function ChemistryBrickGamePage() {
                 🧪
               </div>
               <h1 className="text-2xl font-extrabold text-white md:text-3xl">{t.title}</h1>
-              <p className="mt-1 text-sm text-blue-300 md:text-base">{t.subtitle}</p>
+              <p className="mt-1 text-sm text-blue-300 md:text-base">{gradeBadgeText}</p>
 
               <div className="mt-5 space-y-3 text-left">
                 <div>
@@ -1859,7 +1956,6 @@ export default function ChemistryBrickGamePage() {
           </div>
         )}
 
-        {/* ЖЕҢҮҮЧҮ КОМАНДАНЫ КУБОК МЕНЕН «ВАУ!» ДЕП КУТТУКТОО ЭКРАНЫ */}
         {phase === "GAMEOVER" && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md">
             <div className="w-full max-w-lg rounded-3xl border-2 border-yellow-300/70 bg-gradient-to-b from-slate-900 via-blue-950 to-slate-900 p-7 text-center shadow-2xl">
@@ -1905,4 +2001,8 @@ export default function ChemistryBrickGamePage() {
       </main>
     </div>
   );
+}
+
+export default function ChemistryBrickGamePage() {
+  return <ChemistryBrickGame />;
 }
