@@ -555,6 +555,7 @@ function QuarterTestContent() {
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
   const [testSource, setTestSource] = useState<"base" | "teacher">("base");
+  const [isStudentLink, setIsStudentLink] = useState<boolean>(false);
 
   const [baseQuestions, setBaseQuestions] = useState<QuarterQuestionItem[]>([]);
   const [teacherQuestions, setTeacherQuestions] = useState<
@@ -612,6 +613,7 @@ function QuarterTestContent() {
       setTestSource(modeParam);
     }
     if (sp.get("student") === "1") {
+      setIsStudentLink(true);
       setShowTestForm(true);
     }
   }, []);
@@ -818,6 +820,9 @@ function QuarterTestContent() {
   const handleSelectQuarter = (nextQuarter: number) => {
     setQuarter(nextQuarter);
     setStudentStarted(false);
+    if (!isStudentLink) {
+      setShowTestForm(false);
+    }
     setStudentAnswers({});
     setStatusMsg(null);
     if (typeof window !== "undefined") {
@@ -1002,7 +1007,9 @@ function QuarterTestContent() {
       const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
       if (hasAlreadySubmitted(accountKey, clean)) {
         setStudentStarted(false);
-        setShowTestForm(false);
+        if (!isStudentLink) {
+          setShowTestForm(false);
+        }
         return;
       }
 
@@ -1083,7 +1090,9 @@ function QuarterTestContent() {
 
       setSubmitting(false);
       setStudentStarted(false);
-      setShowTestForm(false);
+      if (!isStudentLink) {
+        setShowTestForm(false);
+      }
       setStudentQuestions([]);
       setStudentAnswers({});
       setStudentName("");
@@ -1092,6 +1101,7 @@ function QuarterTestContent() {
     [
       studentName,
       hasAlreadySubmitted,
+      isStudentLink,
       studentQuestions,
       currentPool,
       studentAnswers,
@@ -1374,64 +1384,66 @@ function QuarterTestContent() {
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                router.push(
-                  `/class/${encodeURIComponent(rawGrade)}/${encodeURIComponent(
-                    rawSubject
-                  )}`
-                )
-              }
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-            >
-              {t.back}
-            </button>
-            <span className="rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-extrabold text-teal-800">
-              {gradeLabel}
-            </span>
-            <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
-              {subjectInfo.label}
-            </span>
-            <span className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">
-              {quarter}
-              {t.quarterUnit}
-            </span>
-            {activeDeleteAt && (
-              <span className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700">
-                ⏱ {t.deleteCountdownPrefix}:{" "}
-                {formatRemainingMinutesSec(activeDeleteAt)}
+        {!isStudentLink && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/class/${encodeURIComponent(rawGrade)}/${encodeURIComponent(
+                      rawSubject
+                    )}`
+                  )
+                }
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {t.back}
+              </button>
+              <span className="rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-extrabold text-teal-800">
+                {gradeLabel}
               </span>
-            )}
-          </div>
+              <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
+                {subjectInfo.label}
+              </span>
+              <span className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">
+                {quarter}
+                {t.quarterUnit}
+              </span>
+              {activeDeleteAt && (
+                <span className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700">
+                  ⏱ {t.deleteCountdownPrefix}:{" "}
+                  {formatRemainingMinutesSec(activeDeleteAt)}
+                </span>
+              )}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={loadQuarterData}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              {t.refresh}
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveExcel}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
-            >
-              {t.saveExcel}
-            </button>
-            <button
-              type="button"
-              disabled={exportingImg || submissions.length === 0}
-              onClick={handleSavePng}
-              className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
-            >
-              {exportingImg ? t.savingImg : t.saveImg}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={loadQuarterData}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {t.refresh}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveExcel}
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                {t.saveExcel}
+              </button>
+              <button
+                type="button"
+                disabled={exportingImg || submissions.length === 0}
+                onClick={handleSavePng}
+                className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+              >
+                {exportingImg ? t.savingImg : t.saveImg}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {statusMsg && (
           <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-900">
@@ -1474,91 +1486,95 @@ function QuarterTestContent() {
             </div>
           </div>
 
-          <div className="mt-4">
-            <div className="mb-2 text-xs font-bold text-slate-600">
-              {t.selectQuarterLabel}
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {[1, 2, 3, 4].map((qNum) => (
+          {!isStudentLink && (
+            <>
+              <div className="mt-4">
+                <div className="mb-2 text-xs font-bold text-slate-600">
+                  {t.selectQuarterLabel}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {[1, 2, 3, 4].map((qNum) => (
+                    <button
+                      key={qNum}
+                      type="button"
+                      onClick={() => handleSelectQuarter(qNum)}
+                      className={`rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                        quarter === qNum
+                          ? "border-teal-700 bg-teal-700 text-white shadow-xs"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {qNum}
+                      {t.quarterUnit}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
-                  key={qNum}
                   type="button"
-                  onClick={() => handleSelectQuarter(qNum)}
-                  className={`rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer ${
-                    quarter === qNum
-                      ? "border-teal-700 bg-teal-700 text-white shadow-xs"
+                  onClick={() => handleSwitchTestSource("base")}
+                  className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                    testSource === "base"
+                      ? "border-teal-700 bg-teal-50 text-teal-900"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {qNum}
-                  {t.quarterUnit}
+                  {t.baseTabBtn} ({baseQuestions.length} {t.questionsUnit})
                 </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => handleSwitchTestSource("base")}
-              className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
-                testSource === "base"
-                  ? "border-teal-700 bg-teal-50 text-teal-900"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {t.baseTabBtn} ({baseQuestions.length} {t.questionsUnit})
-            </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchTestSource("teacher")}
+                  className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                    testSource === "teacher"
+                      ? "border-amber-600 bg-amber-50 text-amber-950"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {t.teacherTabBtn} ({teacherQuestions.length} {t.questionsUnit})
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => handleSwitchTestSource("teacher")}
-              className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
-                testSource === "teacher"
-                  ? "border-amber-600 bg-amber-50 text-amber-950"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {t.teacherTabBtn} ({teacherQuestions.length} {t.questionsUnit})
-            </button>
-          </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm((prev) => !prev)}
+                    className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+                  >
+                    {showAddForm ? t.hideAddFormBtn : t.addQuestionBtn}
+                  </button>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setShowAddForm((prev) => !prev)}
-                className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
-              >
-                {showAddForm ? t.hideAddFormBtn : t.addQuestionBtn}
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyShareLink()}
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    {t.copyLinkBtn}
+                  </button>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => void handleCopyShareLink()}
-                className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-              >
-                {t.copyLinkBtn}
-              </button>
-            </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-600">
+                    {t.enrolledLabel}:
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={totalEnrolled}
+                    onChange={(e) =>
+                      setTotalEnrolled(Math.max(1, Number(e.target.value) || 30))
+                    }
+                    className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-slate-600">
-                {t.enrolledLabel}:
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={totalEnrolled}
-                onChange={(e) =>
-                  setTotalEnrolled(Math.max(1, Number(e.target.value) || 30))
-                }
-                className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
-              />
-            </div>
-          </div>
-
-          {showAddForm && (
+          {!isStudentLink && showAddForm && (
             <div className="mt-5 rounded-2xl border-2 border-amber-200 bg-amber-50/40 p-4 sm:p-5">
               <h2 className="text-sm font-extrabold text-amber-950">
                 {t.addPanelTitle}
@@ -1800,137 +1816,142 @@ function QuarterTestContent() {
           )}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6">
-          <div className="mb-3 border-b-2 border-teal-700 pb-2.5">
-            <h2 className="text-lg font-extrabold text-teal-800 sm:text-xl">
-              {t.tableTitle}
-            </h2>
-            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs font-semibold text-slate-700">
-              <span>
-                <strong>{t.subjectClass}:</strong> {subjectInfo.label},{" "}
-                {gradeLabel}
-              </span>
-              <span>
-                <strong>{t.quarterLabel}:</strong> {quarter}
-                {t.quarterUnit} ({stats.maxScore} {t.questionsUnit})
-              </span>
-              <span>
-                <strong>{t.testKindLabel}:</strong>{" "}
-                {testSource === "teacher" ? t.teacherKindText : t.baseKindText}
-              </span>
-              <span>
-                <strong>{t.dateLabel}:</strong> {formatDotDate(new Date())}
-              </span>
+        {!isStudentLink && (
+          <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6">
+            <div className="mb-3 border-b-2 border-teal-700 pb-2.5">
+              <h2 className="text-lg font-extrabold text-teal-800 sm:text-xl">
+                {t.tableTitle}
+              </h2>
+              <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs font-semibold text-slate-700">
+                <span>
+                  <strong>{t.subjectClass}:</strong> {subjectInfo.label},{" "}
+                  {gradeLabel}
+                </span>
+                <span>
+                  <strong>{t.quarterLabel}:</strong> {quarter}
+                  {t.quarterUnit} ({stats.maxScore} {t.questionsUnit})
+                </span>
+                <span>
+                  <strong>{t.testKindLabel}:</strong>{" "}
+                  {testSource === "teacher" ? t.teacherKindText : t.baseKindText}
+                </span>
+                <span>
+                  <strong>{t.dateLabel}:</strong> {formatDotDate(new Date())}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="bg-teal-700 text-white">
-                  <th className="border border-slate-300 px-2.5 py-2 font-bold">
-                    {t.colNo}
-                  </th>
-                  <th className="border border-slate-300 px-3 py-2 font-bold">
-                    {t.colName}
-                  </th>
-                  <th className="border border-slate-300 px-2.5 py-2 font-bold">
-                    {t.colMax}
-                  </th>
-                  <th className="border border-slate-300 px-2.5 py-2 font-bold">
-                    {t.colScore}
-                  </th>
-                  <th className="border border-slate-300 px-2.5 py-2 font-bold">
-                    {t.colPercent}
-                  </th>
-                  <th className="border border-slate-300 px-3 py-2 font-bold">
-                    {t.colMark}
-                  </th>
-                  <th className="border border-slate-300 px-3 py-2 font-bold">
-                    {t.colMissed}
-                  </th>
-                  <th className="border border-slate-300 px-3 py-2 font-bold">
-                    {t.colRec}
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {submissions.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="border border-slate-300 px-4 py-6 text-center text-xs font-semibold text-slate-500"
-                    >
-                      {t.emptySubmissions}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="bg-teal-700 text-white">
+                    <th className="border border-slate-300 px-2.5 py-2 font-bold">
+                      {t.colNo}
+                    </th>
+                    <th className="border border-slate-300 px-3 py-2 font-bold">
+                      {t.colName}
+                    </th>
+                    <th className="border border-slate-300 px-2.5 py-2 font-bold">
+                      {t.colMax}
+                    </th>
+                    <th className="border border-slate-300 px-2.5 py-2 font-bold">
+                      {t.colScore}
+                    </th>
+                    <th className="border border-slate-300 px-2.5 py-2 font-bold">
+                      {t.colPercent}
+                    </th>
+                    <th className="border border-slate-300 px-3 py-2 font-bold">
+                      {t.colMark}
+                    </th>
+                    <th className="border border-slate-300 px-3 py-2 font-bold">
+                      {t.colMissed}
+                    </th>
+                    <th className="border border-slate-300 px-3 py-2 font-bold">
+                      {t.colRec}
+                    </th>
                   </tr>
-                ) : (
-                  submissions.map((sub, idx) => (
-                    <tr key={sub.id} className="even:bg-slate-50/70">
-                      <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                        {idx + 1}
-                      </td>
-                      <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
-                        <div>{sub.studentName}</div>
-                        {sub.autoClosed && (
-                          <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
-                            {t.autoClosedBadge}
-                            {sub.closeReason ? `: ${sub.closeReason}` : ""}
-                          </span>
-                        )}
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-2">
-                        {sub.maxScore}
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-teal-900">
-                        {sub.score}
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                        {sub.percent}%
-                      </td>
-                      <td className="border border-slate-300 px-3 py-2 font-extrabold">
-                        {getQuarterGrade(sub.percent, lang).label}
-                      </td>
-                      <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                        {sub.missedQuestions}
-                      </td>
-                      <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                        {sub.recommendation}
+                </thead>
+
+                <tbody>
+                  {submissions.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="border border-slate-300 px-4 py-6 text-center text-xs font-semibold text-slate-500"
+                      >
+                        {t.emptySubmissions}
                       </td>
                     </tr>
-                  ))
-                )}
+                  ) : (
+                    submissions.map((sub, idx) => (
+                      <tr key={sub.id} className="even:bg-slate-50/70">
+                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                          {idx + 1}
+                        </td>
+                        <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
+                          <div>{sub.studentName}</div>
+                          {sub.autoClosed && (
+                            <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                              {t.autoClosedBadge}
+                              {sub.closeReason ? `: ${sub.closeReason}` : ""}
+                            </span>
+                          )}
+                        </td>
+                        <td className="border border-slate-300 px-2.5 py-2">
+                          {sub.maxScore}
+                        </td>
+                        <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-teal-900">
+                          {sub.score}
+                        </td>
+                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                          {sub.percent}%
+                        </td>
+                        <td className="border border-slate-300 px-3 py-2 font-extrabold">
+                          {getQuarterGrade(sub.percent, lang).label}
+                        </td>
+                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
+                          {sub.missedQuestions}
+                        </td>
+                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
+                          {sub.recommendation}
+                        </td>
+                      </tr>
+                    ))
+                  )}
 
-                <tr className="bg-teal-50/80 font-bold text-slate-900">
-                  <td
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2"
-                  >
-                    {t.avgRow}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2">
-                    {stats.maxScore}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2 text-teal-900">
-                    {stats.avgScore}
-                  </td>
-                  <td className="border border-slate-300 px-2.5 py-2">
-                    {stats.avgPercent}%
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2">
-                    {getQuarterGrade(stats.avgPercent, lang).label}
-                  </td>
-                  <td colSpan={2} className="border border-slate-300 px-3 py-2">
-                    {t.qualityLabel}: {stats.qualityRate}% • {t.passLabel}:{" "}
-                    {stats.passRate}% («5»: {stats.count5}, «4»: {stats.count4},
-                    «3»: {stats.count3}, «2»: {stats.count2})
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  <tr className="bg-teal-50/80 font-bold text-slate-900">
+                    <td
+                      colSpan={2}
+                      className="border border-slate-300 px-3 py-2"
+                    >
+                      {t.avgRow}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2">
+                      {stats.maxScore}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2 text-teal-900">
+                      {stats.avgScore}
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-2">
+                      {stats.avgPercent}%
+                    </td>
+                    <td className="border border-slate-300 px-3 py-2">
+                      {getQuarterGrade(stats.avgPercent, lang).label}
+                    </td>
+                    <td
+                      colSpan={2}
+                      className="border border-slate-300 px-3 py-2"
+                    >
+                      {t.qualityLabel}: {stats.qualityRate}% • {t.passLabel}:{" "}
+                      {stats.passRate}% («5»: {stats.count5}, «4»: {stats.count4},
+                      «3»: {stats.count3}, «2»: {stats.count2})
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
