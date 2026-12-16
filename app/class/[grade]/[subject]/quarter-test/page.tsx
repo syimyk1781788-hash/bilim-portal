@@ -45,8 +45,6 @@ interface QuarterSubmissionRow {
   percent: number;
   gradeMark: "5" | "4" | "3" | "2";
   levelLabel: string;
-  missedQuestions: string;
-  recommendation: string;
   autoClosed: boolean;
   closeReason?: string | null;
   submittedAt: string;
@@ -139,9 +137,9 @@ const UI_TEXT = {
     refresh: "↻ Жаңылоо",
     saveImg: "🖼 Ведомость (PNG) сактоо",
     savingImg: "Сакталууда...",
-    saveExcel: "📊 Excel сактоо",
+    saveExcel: "📊 Excel (CSV) сактоо",
     excelSavedDelete15m:
-      "Ведомость Excel форматында сакталды. Жыйынтыктар 15 мүнөттөн кийин автоматтык түрдө өчөт.",
+      "Ведомость CSV (Excel) форматында сакталды. Жыйынтыктар 15 мүнөттөн кийин автоматтык түрдө өчөт.",
     deleteCountdownPrefix: "15 мүнөттүк өчүрүүгө калды",
     quarterHeaderTitle: "Чейректик текшерүү тести",
     selectQuarterLabel: "Чейректи тандаңыз:",
@@ -206,8 +204,6 @@ const UI_TEXT = {
     colScore: "Алган упайы",
     colPercent: "Пайызы (%)",
     colMark: "Чейректик баасы",
-    colMissed: "Ката кетирген тема / суроолор",
-    colRec: "Сунуш",
     emptySubmissions: "Бул тест боюнча азырынча тапшырган окуучулар жок.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
@@ -220,9 +216,9 @@ const UI_TEXT = {
     refresh: "↻ Обновить",
     saveImg: "🖼 Сохранить ведомость (PNG)",
     savingImg: "Сохранение...",
-    saveExcel: "📊 Сохранить Excel",
+    saveExcel: "📊 Сохранить Excel (CSV)",
     excelSavedDelete15m:
-      "Ведомость сохранена в Excel. Результаты автоматически удалятся через 15 минут.",
+      "Ведомость сохранена в формате CSV (Excel). Результаты автоматически удалятся через 15 минут.",
     deleteCountdownPrefix: "До удаления (15 мин.) осталось",
     quarterHeaderTitle: "Четвертной проверочный тест",
     selectQuarterLabel: "Выберите четверть:",
@@ -289,8 +285,6 @@ const UI_TEXT = {
     colScore: "Набранный балл",
     colPercent: "Процент (%)",
     colMark: "Четвертная оценка",
-    colMissed: "Ошибки по темам / вопросам",
-    colRec: "Рекомендация",
     emptySubmissions: "По этому тесту пока нет сдавших учеников.",
     autoClosedBadge: "Закрыто при выходе",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
@@ -307,22 +301,16 @@ function safeDecode(v: string): string {
   }
 }
 
-function escapeHtml(val: string | number): string {
-  return String(val)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function cleanQuestionDisplayText(rawText: string): string {
   return rawText
-    .replace(/^\[[^\]]*\]\s*/g, "")
-    .replace(/^(?:Вопрос|Суроо)\s*№?\d+\s*:\s*/i, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/^(?:\d+\s*-\s*)?(?:Вопрос|Суроо)\s*№?\d+\s*:?\s*/i, "")
     .replace(
-      /^(?:выберите правильный ответ\.?|туура жоопту белгилеңиз\.?)\s*/i,
+      /(?:выберите правильный ответ\.?|туура жоопту белгилеңиз\.?)/gi,
       ""
     )
+    .replace(/^\s*[:\-–—•]+\s*/, "")
+    .replace(/\s{2,}/g, " ")
     .trim();
 }
 
@@ -455,7 +443,7 @@ function buildBaseQuarterQuestions(
         sectionTitle: "",
         questionNumber: idx + 1,
         questionText: cleanQuestionDisplayText(
-          String(row.question_text ?? row.questionText ?? `${idx + 1}-суроо`)
+          String(row.question_text ?? row.questionText ?? "")
         ),
         options:
           opts.length > 0
@@ -477,12 +465,12 @@ function buildBaseQuarterQuestions(
         quarter,
         sectionTitle: "",
         questionNumber: num,
-        questionText: `Выберите правильный ответ по теме №${num}.`,
+        questionText: `Тестовое задание (${num})`,
         options: [
-          `Верный ответ по программе ${quarter}-й четверти (№${num})`,
-          `Неточный вариант (№${num})`,
-          `Ошибочное утверждение (№${num})`,
-          `Неверный вариант ответа (№${num})`,
+          `Вариант 1 (${num})`,
+          `Вариант 2 (${num})`,
+          `Вариант 3 (${num})`,
+          `Вариант 4 (${num})`,
         ],
         correctIndex: 0,
         isTeacherCustom: false,
@@ -493,12 +481,12 @@ function buildBaseQuarterQuestions(
       quarter,
       sectionTitle: "",
       questionNumber: num,
-      questionText: `${num}-суроонун туура жообун белгилеңиз.`,
+      questionText: `Тест суроосу (${num})`,
       options: [
-        `${quarter}-чейректин программасы боюнча туура жооп (№${num})`,
-        `Так эмес вариант (№${num})`,
-        `Туура эмес жыйынтык (№${num})`,
-        `Башка темага тиешелүү жооп (№${num})`,
+        `1-вариант (${num})`,
+        `2-вариант (${num})`,
+        `3-вариант (${num})`,
+        `4-вариант (${num})`,
       ],
       correctIndex: 0,
       isTeacherCustom: false,
@@ -525,36 +513,6 @@ function personalizeQuestionsForStudent(
       correctIndex: nextCorrect >= 0 ? nextCorrect : 0,
     };
   });
-}
-
-function buildQuarterAdvice(
-  studentName: string,
-  quarter: number,
-  percent: number,
-  missedSummary: string,
-  lang: "ky" | "ru",
-  autoClosed = false,
-  closeReason?: string | null
-): string {
-  const prefix = autoClosed
-    ? lang === "ru"
-      ? `Тест закрыт досрочно (${closeReason || "выход со страницы"}). `
-      : `Тест мөөнөтүнөн мурда жабылды (${closeReason || "беттен чыгуу"}). `
-    : "";
-
-  if (
-    !missedSummary ||
-    missedSummary === "Ошибок нет" ||
-    missedSummary === "Ката жок"
-  ) {
-    return lang === "ru"
-      ? `${prefix}${studentName}, материал ${quarter}-й четверти усвоен отлично (${percent}%).`
-      : `${prefix}${studentName}, ${quarter}-чейректин темалары эң жакшы өздөштүрүлдү (${percent}%).`;
-  }
-
-  return lang === "ru"
-    ? `${prefix}Повторить темы ${quarter}-й четверти по вопросам: ${missedSummary}.`
-    : `${prefix}${quarter}-чейректеги төмөнкү суроолор боюнча темаларды кайталоо керек: ${missedSummary}.`;
 }
 
 function formatDotDate(dateObj: Date): string {
@@ -589,7 +547,7 @@ function QuarterTestContent() {
   const [teacherQuestions, setTeacherQuestions] = useState<
     QuarterQuestionItem[]
   >([]);
-  const [loadingQuestions, setLoadingQuestions] = useState<boolean>(true);
+  const [, setLoadingQuestions] = useState<boolean>(true);
 
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [customTopic, setCustomTopic] = useState<string>("");
@@ -714,9 +672,11 @@ function QuarterTestContent() {
           mergedMap.set(String(r.id), {
             id: String(r.id),
             quarter: Number(r.quarter ?? quarter),
-            sectionTitle: String(r.section_title ?? ""),
+            sectionTitle: "",
             questionNumber: 0,
-            questionText: String(r.question_text ?? ""),
+            questionText: cleanQuestionDisplayText(
+              String(r.question_text ?? "")
+            ),
             options: opts,
             correctIndex: Number(r.correct_index ?? 0),
             isTeacherCustom: true,
@@ -735,6 +695,8 @@ function QuarterTestContent() {
 
     const normalized = list.map((q, idx) => ({
       ...q,
+      sectionTitle: "",
+      questionText: cleanQuestionDisplayText(q.questionText),
       isTeacherCustom: true,
       questionNumber: idx + 1,
     }));
@@ -878,7 +840,7 @@ function QuarterTestContent() {
 
   const handleAddTeacherQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    const qText = customQuestionText.trim();
+    const qText = cleanQuestionDisplayText(customQuestionText);
     const cleanOpts = customOptions.map(
       (o, idx) => o.trim() || `${t.optLabel} ${String.fromCharCode(65 + idx)}`
     );
@@ -890,18 +852,14 @@ function QuarterTestContent() {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-    const topicLabel =
-      customTopic.trim() ||
-      (lang === "ru"
-        ? `${quarter}-я четверть • Вопрос учителя`
-        : `${quarter}-чейрек • Мугалимдин суроосу`);
+    const topicLabel = customTopic.trim();
 
     const newItem: QuarterQuestionItem = {
       id: `tq-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 6)}`,
       quarter,
-      sectionTitle: topicLabel,
+      sectionTitle: "",
       questionNumber: teacherQuestions.length + 1,
       questionText: qText,
       options: cleanOpts,
@@ -932,7 +890,7 @@ function QuarterTestContent() {
         subject: subjectInfo.slug,
         quarter: newItem.quarter,
         lang,
-        section_title: newItem.sectionTitle,
+        section_title: topicLabel,
         question_text: newItem.questionText,
         options: newItem.options,
         correct_index: newItem.correctIndex,
@@ -1055,41 +1013,16 @@ function QuarterTestContent() {
       setSubmitting(true);
       const qs = studentQuestions.length > 0 ? studentQuestions : currentPool;
       let score = 0;
-      const missedList: string[] = [];
 
-      qs.forEach((q, idx) => {
-        const chosen = studentAnswers[q.id];
-        if (chosen === q.correctIndex) {
+      qs.forEach((q) => {
+        if (studentAnswers[q.id] === q.correctIndex) {
           score += 1;
-        } else {
-          missedList.push(
-            chosen === undefined
-              ? lang === "ru"
-                ? `№${idx + 1} (нет ответа)`
-                : `№${idx + 1} (жоопсуз)`
-              : `№${idx + 1}`
-          );
         }
       });
 
       const maxScore = qs.length || 1;
       const percent = Math.round((score / maxScore) * 1000) / 10;
       const gInfo = getQuarterGrade(percent, lang);
-      const missedQuestions =
-        missedList.length > 0
-          ? missedList.join(", ")
-          : lang === "ru"
-          ? "Ошибок нет"
-          : "Ката жок";
-      const recommendation = buildQuarterAdvice(
-        clean,
-        quarter,
-        percent,
-        missedQuestions,
-        lang,
-        autoClosed,
-        closeReason
-      );
 
       const newRow: QuarterSubmissionRow = {
         id: `qsub-${Date.now().toString(36)}-${Math.random()
@@ -1105,8 +1038,6 @@ function QuarterTestContent() {
         percent,
         gradeMark: gInfo.mark,
         levelLabel: gInfo.label,
-        missedQuestions,
-        recommendation,
         autoClosed,
         closeReason: autoClosed ? closeReason ?? t.leftTabReason : null,
         submittedAt: new Date().toISOString(),
@@ -1244,90 +1175,65 @@ function QuarterTestContent() {
     const kindText =
       testSource === "teacher" ? t.teacherKindText : t.baseKindText;
 
-    const bodyRowsHtml =
-      submissions.length === 0
-        ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:10px;">${escapeHtml(
-            t.emptySubmissions
-          )}</td></tr>`
-        : submissions
-            .map((s, idx) => {
-              const nameDisplay = s.autoClosed
-                ? `${s.studentName} (${t.autoClosedBadge}${
-                    s.closeReason ? `: ${s.closeReason}` : ""
-                  })`
-                : s.studentName;
-              return `<tr>
-                <td style="text-align:center;">${idx + 1}</td>
-                <td>${escapeHtml(nameDisplay)}</td>
-                <td style="text-align:center;">${s.maxScore}</td>
-                <td style="text-align:center;">${s.score}</td>
-                <td style="text-align:center;">${s.percent}%</td>
-                <td>${escapeHtml(getQuarterGrade(s.percent, lang).label)}</td>
-                <td>${escapeHtml(s.missedQuestions)}</td>
-                <td>${escapeHtml(s.recommendation)}</td>
-              </tr>`;
-            })
-            .join("");
+    const csvEscape = (v: string | number) =>
+      `"${String(v).replace(/"/g, '""')}"`;
 
-    const excelHtml = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <style>
-    table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; font-size: 12pt; }
-    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
-    th { background-color: #0f766e; color: #ffffff; font-weight: bold; }
-    .meta { font-weight: bold; margin-bottom: 10px; }
-    .avg-row td { background-color: #f0fdfa; font-weight: bold; }
-  </style>
-</head>
-<body>
-  <h2>${escapeHtml(t.tableTitle)}</h2>
-  <div class="meta">
-    ${escapeHtml(t.subjectClass)}: ${escapeHtml(
-      subjectInfo.label
-    )}, ${escapeHtml(gradeLabel)} |
-    ${escapeHtml(t.quarterLabel)}: ${quarter}${escapeHtml(t.quarterUnit)} |
-    ${escapeHtml(t.testKindLabel)}: ${escapeHtml(kindText)} |
-    ${escapeHtml(t.dateLabel)}: ${escapeHtml(todayStr)}
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>${escapeHtml(t.colNo)}</th>
-        <th>${escapeHtml(t.colName)}</th>
-        <th>${escapeHtml(t.colMax)}</th>
-        <th>${escapeHtml(t.colScore)}</th>
-        <th>${escapeHtml(t.colPercent)}</th>
-        <th>${escapeHtml(t.colMark)}</th>
-        <th>${escapeHtml(t.colMissed)}</th>
-        <th>${escapeHtml(t.colRec)}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${bodyRowsHtml}
-      <tr class="avg-row">
-        <td colspan="2">${escapeHtml(t.avgRow)}</td>
-        <td style="text-align:center;">${stats.maxScore}</td>
-        <td style="text-align:center;">${stats.avgScore}</td>
-        <td style="text-align:center;">${stats.avgPercent}%</td>
-        <td>${escapeHtml(avgGradeLabel)}</td>
-        <td colspan="2">${escapeHtml(
-          `${t.qualityLabel}: ${stats.qualityRate}% • ${t.passLabel}: ${stats.passRate}% («5»: ${stats.count5}, «4»: ${stats.count4}, «3»: ${stats.count3}, «2»: ${stats.count2})`
-        )}</td>
-      </tr>
-    </tbody>
-  </table>
-</body>
-</html>`;
+    const lines: string[] = [
+      [t.tableTitle].map(csvEscape).join(";"),
+      [
+        `${t.subjectClass}: ${subjectInfo.label}, ${gradeLabel} | ${t.quarterLabel}: ${quarter}${t.quarterUnit} | ${t.testKindLabel}: ${kindText} | ${t.dateLabel}: ${todayStr}`,
+      ]
+        .map(csvEscape)
+        .join(";"),
+      [t.colNo, t.colName, t.colMax, t.colScore, t.colPercent, t.colMark]
+        .map(csvEscape)
+        .join(";"),
+    ];
 
-    const blob = new Blob(["\ufeff", excelHtml], {
-      type: "application/vnd.ms-excel;charset=utf-8;",
+    if (submissions.length === 0) {
+      lines.push(
+        ["", t.emptySubmissions, "", "", "", ""].map(csvEscape).join(";")
+      );
+    } else {
+      submissions.forEach((s, idx) => {
+        const nameDisplay = s.autoClosed
+          ? `${s.studentName} (${t.autoClosedBadge})`
+          : s.studentName;
+        lines.push(
+          [
+            idx + 1,
+            nameDisplay,
+            s.maxScore,
+            s.score,
+            `${s.percent}%`,
+            getQuarterGrade(s.percent, lang).label,
+          ]
+            .map(csvEscape)
+            .join(";")
+        );
+      });
+    }
+
+    lines.push(
+      [
+        t.avgRow,
+        "",
+        stats.maxScore,
+        stats.avgScore,
+        `${stats.avgPercent}%`,
+        avgGradeLabel,
+      ]
+        .map(csvEscape)
+        .join(";")
+    );
+
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `cheirektik-test-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}.xls`;
+    link.download = `cheirektik-test-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
@@ -1346,16 +1252,14 @@ function QuarterTestContent() {
       } catch {
         // ignore
       }
-      setStatusMsg(t.excelSavedDelete15m);
-    } else {
-      setStatusMsg(t.excelSavedDelete15m);
     }
+    setStatusMsg(t.excelSavedDelete15m);
   };
 
   const handleSavePng = () => {
     setExportingImg(true);
     try {
-      const width = 1400;
+      const width = 1100;
       const rowH = 38;
       const height = 220 + Math.max(1, submissions.length) * rowH;
       const canvas = document.createElement("canvas");
@@ -1391,7 +1295,7 @@ function QuarterTestContent() {
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 13px Arial, sans-serif";
       ctx.fillText(
-        `${t.colNo}   ${t.colName}                          ${t.colScore}      ${t.colPercent}      ${t.colMark}            ${t.colMissed}`,
+        `${t.colNo}     ${t.colName}                              ${t.colMax}     ${t.colScore}      ${t.colPercent}      ${t.colMark}`,
         42,
         y + 24
       );
@@ -1406,9 +1310,9 @@ function QuarterTestContent() {
         ctx.fillStyle = "#0f172a";
         ctx.font = "13px Arial, sans-serif";
         ctx.fillText(
-          `${idx + 1}.   ${s.studentName}   |   ${s.score}/${s.maxScore}   |   ${
+          `${idx + 1}.     ${s.studentName}     |     ${s.maxScore}     |     ${s.score}     |     ${
             s.percent
-          }%   |   ${s.levelLabel}   |   ${s.missedQuestions}`,
+          }%     |     ${s.levelLabel}`,
           42,
           y + 24
         );
@@ -1732,7 +1636,6 @@ function QuarterTestContent() {
                             {idx + 1}. {tq.questionText}
                           </div>
                           <div className="text-[11px] font-semibold text-amber-800">
-                            {tq.sectionTitle} •{" "}
                             {formatRemaining12h(tq.expiresAt, lang)}
                           </div>
                         </div>
@@ -1943,12 +1846,6 @@ function QuarterTestContent() {
                     <th className="border border-slate-300 px-3 py-2 font-bold">
                       {t.colMark}
                     </th>
-                    <th className="border border-slate-300 px-3 py-2 font-bold">
-                      {t.colMissed}
-                    </th>
-                    <th className="border border-slate-300 px-3 py-2 font-bold">
-                      {t.colRec}
-                    </th>
                   </tr>
                 </thead>
 
@@ -1956,7 +1853,7 @@ function QuarterTestContent() {
                   {submissions.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={6}
                         className="border border-slate-300 px-4 py-6 text-center text-xs font-semibold text-slate-500"
                       >
                         {t.emptySubmissions}
@@ -1973,7 +1870,6 @@ function QuarterTestContent() {
                           {sub.autoClosed && (
                             <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
                               {t.autoClosedBadge}
-                              {sub.closeReason ? `: ${sub.closeReason}` : ""}
                             </span>
                           )}
                         </td>
@@ -1988,12 +1884,6 @@ function QuarterTestContent() {
                         </td>
                         <td className="border border-slate-300 px-3 py-2 font-extrabold">
                           {getQuarterGrade(sub.percent, lang).label}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                          {sub.missedQuestions}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                          {sub.recommendation}
                         </td>
                       </tr>
                     ))
@@ -2017,14 +1907,6 @@ function QuarterTestContent() {
                     </td>
                     <td className="border border-slate-300 px-3 py-2">
                       {getQuarterGrade(stats.avgPercent, lang).label}
-                    </td>
-                    <td
-                      colSpan={2}
-                      className="border border-slate-300 px-3 py-2"
-                    >
-                      {t.qualityLabel}: {stats.qualityRate}% • {t.passLabel}:{" "}
-                      {stats.passRate}% («5»: {stats.count5}, «4»: {stats.count4},
-                      «3»: {stats.count3}, «2»: {stats.count2})
                     </td>
                   </tr>
                 </tbody>
