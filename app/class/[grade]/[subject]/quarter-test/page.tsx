@@ -17,45 +17,39 @@ const supabase = createClient(
 );
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-const STUDENT_DEVICE_ID_KEY = "diag_test_browser_device_id";
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+const STUDENT_DEVICE_ID_KEY = "quarter_test_browser_device_id";
 
-interface DiagnosticQuestionItem {
+interface QuarterQuestionItem {
   id: string;
+  quarter: number;
   sectionTitle: string;
   questionNumber: number;
   questionText: string;
   options: string[];
   correctIndex: number;
+  isTeacherCustom?: boolean;
+  createdAt?: string;
+  expiresAt?: string;
 }
 
-interface DiagnosticSessionRecord {
+interface QuarterSubmissionRow {
   id: string;
-  classGrade: string;
-  subject: string;
-  subjectLabel: string;
-  questionCount: number;
-  durationMinutes: number;
-  lang: "ky" | "ru";
-  questions: DiagnosticQuestionItem[];
-  createdAt: string;
-  expiresAt: string;
-}
-
-interface DiagnosticSubmissionRow {
-  id: string;
-  sessionId: string;
+  quarter: number;
+  testSource: "base" | "teacher";
   accountKey: string;
   studentName: string;
   score: number;
   maxScore: number;
   percent: number;
+  gradeMark: "5" | "4" | "3" | "2";
   levelLabel: string;
-  missedSections: string;
+  missedQuestions: string;
   recommendation: string;
   autoClosed: boolean;
   closeReason?: string | null;
   submittedAt: string;
-  expiresAt: string;
+  deleteAt?: string | null;
 }
 
 const SUBJECT_LABELS_KY: Record<string, string> = {
@@ -130,178 +124,155 @@ const SUBJECT_LABELS_RU: Record<string, string> = {
 
 const UI_TEXT = {
   ky: {
-    loading: "Диагностикалык панель жүктөлүүдө...",
+    loading: "Чейректик тест жүктөлүүдө...",
     back: "← Артка",
-    timeLeft: "12 сааттык мөөнөт",
-    expired: "Мөөнөтү бүткөн (өчүрүлдү)",
-    refresh: "↻ Жыйынтыкты жаңылоо",
-    saveImg: "🖼 Сүрөт (PNG) сактоо",
+    refresh: "↻ Жаңылоо",
+    saveImg: "🖼 Ведомость (PNG) сактоо",
     savingImg: "Сакталууда...",
-    setupTitle: "1. Диагностикалык тестти баптоо жана баштоо",
-    qCountLabel: "Суроолордун саны (10–60)",
-    durationLabel: "Убакыты (мүнөт)",
-    langLabel: "Тесттин тили",
+    saveExcel: "📊 Excel сактоо",
+    excelSavedDelete15m:
+      "Ведомость Excel форматында сакталды. Жыйынтыктар 15 мүнөттөн кийин автоматтык түрдө өчөт.",
+    deleteCountdownPrefix: "15 мүнөттүк өчүрүүгө калды",
+    quarterHeaderTitle: "Чейректик текшерүү тести",
+    selectQuarterLabel: "Чейректи тандаңыз:",
+    quarterUnit: "-чейрек",
+    langLabel: "Тили:",
     enrolledLabel: "Класстагы окуучу саны",
     kyBtn: "Кыргызча",
     ruBtn: "Орусча",
-    createBtn: "🔗 Тест баштоо жана шилтеме түзүү",
-    creatingBtn: "Түзүлүүдө...",
-    takeHereBtn: "📱 Ушул баракчадан тест тапшыруу",
-    hideTestBtn: "Тестти жашыруу",
+    baseTabBtn: "📚 Базадагы тест",
+    teacherTabBtn: "👩‍🏫 Мугалимдин өзүнчө тести",
+    addQuestionBtn: "➕ Суроо кошуу",
+    hideAddFormBtn: "Форманы жабуу",
+    addPanelTitle: "Мугалимдин өзүнчө тестине суроо кошуу (12 саат сакталат)",
+    addPanelNote:
+      "Бул суроолор базадагы суроолорго аралашпайт, башка түзмөктөрдөн да ачылат жана 12 сааттан кийин өчөт.",
+    topicLabel: "Тема / Бөлүм",
+    topicPlaceholder: "Мисалы: Өткөн чак жана этиш",
+    qTextLabel: "Суроонун тексти",
+    qTextPlaceholder: "Суроону жазыңыз...",
+    optLabel: "Вариант",
+    correctOptLabel: "Туура жооп",
+    saveCustomQBtn: "Суроону өзүнчө тестке сактоо",
+    customQAdded:
+      "Суроо кошулду! Ал базага аралашкан жок, өзүнчө тестке берилди жана 12 саат сакталат.",
+    fillQuestionErr: "Суроонун текстин жана жооп варианттарын толтуруңуз.",
+    customListTitle: "Мугалим кошкон суроолордун тизмеси (өзүнчө тест)",
+    noCustomQuestions:
+      "Бул чейрекке мугалимдин өзүнчө суроолору азырынча кошула элек.",
+    deleteQBtn: "Өчүрүү",
+    left12h: "12 сааттан калды",
+    expired12h: "12 саат өттү",
+    copyLinkBtn: "🔗 Шилтемени көчүрүү",
+    linkCopied: "Окуучуга арналган шилтеме көчүрүлдү!",
     studentNameLabel: "Окуучунун аты-жөнү",
     studentNamePlaceholder: "Мисалы: Алина Каримова",
-    startStudentTestBtn: "Тестти баштоо",
-    enterNameFirst: "Тестти баштоо үчүн окуучунун аты-жөнүн жазыңыз.",
+    startStudentTestBtn: "Тестке кирүү",
+    enterNameFirst: "Тестти баштоо үчүн аты-жөнүңүздү жазыңыз.",
     alreadySubmittedError:
-      "Бул аккаунт / аты-жөн менен бул тесттен мурда кирип тапшыргансыз. Кайра кирүүгө болбойт.",
-    leftTabReason: "башка бетке / өтмөккө чыгуу",
-    answeredLabel: "Белгиленди",
-    submitTestBtn: "Тестти аяктоо жана жыйынтыкты сактоо",
-    submittingTestBtn: "Жыйынтык сакталууда...",
-    testSubmittedMsg:
-      "Тест аяктады! Жыйынтык жана жекече кеңеш таблицага кошулду.",
-    copyBtn: "Көчүрүү",
-    linkCopied: "Шилтеме көчүрүлдү! Окуучуларга жөнөтсөңүз болот.",
-    sessionCreated:
-      "Жаңы диагностикалык тест даярдалды! Шилтемени группага жөнөтсөңүз, окуучулар телефондон кирип тапшыра алат.",
-    fewQuestions:
-      "Базада бул класс/предмет боюнча уникалдуу суроо аз экен: тестке {n} суроо кирди.",
-    imgSavedDelete:
-      "Таблица PNG катары сакталды. Жыйынтыктар 10 мүнөттөн кийин базадан автоматтык түрдө өчөт.",
-    deleteFailed:
-      "Таблица сакталды, бирок базадан автоөчүрүү иштеген жок (Supabase SQL аткарылганын текшериңиз).",
-    saveFailed:
-      "Шилтеме түзүлдү. Базага (Supabase) жазуу үчүн SQL таблицаларын жана .env.local ачкычтарын текшериңиз.",
-    tableTitle: "Диагностикалык тесттин бирдиктүү аналитикалык таблицасы",
+      "Бул окуучу ушул тестти мурда тапшырган. Кайра тапшырууга болбойт.",
+    leftTabReason: "башка өтмөккө / бетке чыгуу",
+    answeredLabel: "Жооп берилди",
+    submitTestBtn: "Тестти аяктоо",
+    submittingTestBtn: "Сакталууда...",
+    testSubmittedMsg: "Тест аяктады! Бааңыз ведомостко кошулду.",
+    tableTitle: "Чейректик тесттин жыйынтык ведомосту",
     subjectClass: "Предмет / Класс",
-    testTypeLabel: "Тесттин түрү",
-    testTypePrefix: "Диагностикалык тест",
+    quarterLabel: "Чейрек",
+    testKindLabel: "Тесттин түрү",
+    baseKindText: "Базадагы суроолор",
+    teacherKindText: "Мугалимдин өзүнчө тести",
     questionsUnit: "суроо",
-    pointsUnit: "упай",
-    minutesUnit: "мүн.",
-    dateLabel: "Өткөрүлгөн күнү",
-    grpStudents: "ОКУУЧУЛАРДЫН ТИЗМЕСИ",
-    grpResults: "ЖАЛПЫ НАТЫЙЖА ЖАНА ДЕҢГЭЭЛИ",
-    grpAnalysis: "КАТАЛАРДЫН АНАЛИЗИ ЖАНА ЖЕКЕЧЕ КЕҢЕШТЕР",
+    dateLabel: "Күнү",
     colNo: "№",
     colName: "Окуучунун аты-жөнү",
-    colMax: "Жалпы упай (макс.)",
+    colMax: "Макс. упай",
     colScore: "Алган упайы",
     colPercent: "Пайызы (%)",
-    colLevel: "Билим деңгээли",
-    colMissed: "Ката кетирген бөлүмү жана суроолору (№)",
-    colRec: "Жекече кеңештер жана сунуштар",
-    emptySubmissions:
-      "Азырынча бул сессия боюнча тест тапшырган окуучулар жок. Шилтемени окуучуларга жөнөтүңүз же тестти баштаңыз.",
+    colMark: "Чейректик баасы",
+    colMissed: "Ката кетирген тема / суроолор",
+    colRec: "Сунуш",
+    emptySubmissions: "Бул тест боюнча азырынча тапшырган окуучулар жок.",
     autoClosedBadge: "Чыгып кеткенде жабылды",
     avgRow: "КЛАССТЫН ОРТОЧО КӨРСӨТКҮЧҮ",
-    noTopMissed: "Ката бөлүмдөр белгиленген эмес.",
-    mostCommonPrefix: "Эң көп ката",
-    errorFreqSuffix: "ката",
-    avgAdvice: "Көйгөйлүү темалар боюнча 15 мүн. кайталоо уюштуруу.",
-    missedRow: "КАТА КЕТИРИЛГЕН БӨЛҮМДӨР",
-    attended: "Катышты",
-    studentsWord: "окуучу",
-    highestShort: "Эң жогорку",
-    lowestShort: "Эң төмөнкү",
-    ptsShort: "уп.",
-    sectionAnalysisFallback: "Бөлүмдөр боюнча анализ",
-    missedAdvice:
-      "Төмөнкү упай алган окуучулар менен кошумча кайталоо жана жекече тапшырмаларды аткаруу.",
-    qualityRow: "КЛАССТЫН БИЛИМ САПАТЫ",
-    qualityLabel: "Билим сапаты",
+    qualityLabel: "Билим сапаты («5» жана «4»)",
     passLabel: "Жетишүү",
-    mainTopicsRepeat: "Негизги темалар боюнча кайталоо",
-    levelsBreakdownPrefix: "Деңгээлдер",
-    footnote:
-      "Эскертүү: Билим сапаты «5» жана «4» алган окуучулардын катышкан окуучуларга болгон пайыздык катышы менен эсептелет. Сессия жана жыйынтыктар түзүлгөндөн 12 саат өткөндө автоматтык өчөт.",
   },
   ru: {
-    loading: "Загрузка диагностической панели...",
+    loading: "Загрузка четвертного теста...",
     back: "← Назад",
-    timeLeft: "Срок 12 часов",
-    expired: "Срок истёк (удалено)",
-    refresh: "↻ Обновить результаты",
-    saveImg: "🖼 Сохранить фото (PNG)",
+    refresh: "↻ Обновить",
+    saveImg: "🖼 Сохранить ведомость (PNG)",
     savingImg: "Сохранение...",
-    setupTitle: "1. Настройка диагностического теста и запуск",
-    qCountLabel: "Количество вопросов (10–60)",
-    durationLabel: "Время (минуты)",
-    langLabel: "Язык теста",
-    enrolledLabel: "Всего учеников в классе",
+    saveExcel: "📊 Сохранить Excel",
+    excelSavedDelete15m:
+      "Ведомость сохранена в Excel. Результаты автоматически удалятся через 15 минут.",
+    deleteCountdownPrefix: "До удаления (15 мин.) осталось",
+    quarterHeaderTitle: "Четвертной проверочный тест",
+    selectQuarterLabel: "Выберите четверть:",
+    quarterUnit: "-я четверть",
+    langLabel: "Язык:",
+    enrolledLabel: "Учеников в классе",
     kyBtn: "Кыргызский",
     ruBtn: "Русский",
-    createBtn: "🔗 Начать тест и создать ссылку",
-    creatingBtn: "Создание...",
-    takeHereBtn: "📱 Пройти тест прямо на этой странице",
-    hideTestBtn: "Скрыть тест",
+    baseTabBtn: "📚 Тест из базы",
+    teacherTabBtn: "👩‍🏫 Отдельный тест учителя",
+    addQuestionBtn: "➕ Добавить вопрос",
+    hideAddFormBtn: "Скрыть форму",
+    addPanelTitle:
+      "Добавление вопроса в отдельный тест учителя (хранится 12 часов)",
+    addPanelNote:
+      "Эти вопросы не смешиваются с базой, открываются на других устройствах и удаляются через 12 часов.",
+    topicLabel: "Тема / Раздел",
+    topicPlaceholder: "Например: Прошедшее время и глагол",
+    qTextLabel: "Текст вопроса",
+    qTextPlaceholder: "Введите текст вопроса...",
+    optLabel: "Вариант",
+    correctOptLabel: "Правильный ответ",
+    saveCustomQBtn: "Сохранить вопрос в отдельный тест",
+    customQAdded:
+      "Вопрос добавлен! Он не смешан с базой, вынесен в отдельный тест и хранится 12 часов.",
+    fillQuestionErr: "Заполните текст вопроса и варианты ответа.",
+    customListTitle: "Список вопросов учителя (отдельный тест)",
+    noCustomQuestions:
+      "В этой четверти пока нет отдельных вопросов, добавленных учителем.",
+    deleteQBtn: "Удалить",
+    left12h: "осталось из 12 ч.",
+    expired12h: "12 часов истекли",
+    copyLinkBtn: "🔗 Копировать ссылку",
+    linkCopied: "Ссылка для ученика скопирована!",
     studentNameLabel: "Имя и фамилия ученика",
     studentNamePlaceholder: "Например: Алина Каримова",
     startStudentTestBtn: "Начать тест",
     enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
     alreadySubmittedError:
-      "Этот аккаунт / ФИО уже проходил тест в этой сессии. Повторный вход запрещён.",
-    leftTabReason: "выход на другую страницу / вкладку",
+      "Этот ученик уже проходил данный тест. Повторная сдача невозможна.",
+    leftTabReason: "выход на другую вкладку / страницу",
     answeredLabel: "Отвечено",
-    submitTestBtn: "Завершить тест и сохранить результат",
-    submittingTestBtn: "Сохранение результата...",
-    testSubmittedMsg:
-      "Тест завершён! Результат и индивидуальная рекомендация добавлены в таблицу.",
-    copyBtn: "Копировать",
-    linkCopied: "Ссылка скопирована! Можете отправить её ученикам.",
-    sessionCreated:
-      "Новый диагностический тест создан! Отправьте ссылку в группу, чтобы ученики могли пройти тест с телефона.",
-    fewQuestions:
-      "В базе мало уникальных вопросов по этому классу/предмету: в тест вошло {n}.",
-    imgSavedDelete:
-      "Таблица сохранена как PNG. Результаты автоматически удалятся из базы через 10 минут.",
-    deleteFailed:
-      "Таблица сохранена, но автоудаление из базы не сработало (проверьте выполнение SQL в Supabase).",
-    saveFailed:
-      "Ссылка создана. Для сохранения в базе (Supabase) проверьте таблицы SQL и ключи в .env.local.",
-    tableTitle: "Единая аналитическая таблица диагностического теста",
+    submitTestBtn: "Завершить тест",
+    submittingTestBtn: "Сохранение...",
+    testSubmittedMsg: "Тест завершён! Оценка добавлена в ведомость.",
+    tableTitle: "Итоговая ведомость четвертного теста",
     subjectClass: "Предмет / Класс",
-    testTypeLabel: "Вид теста",
-    testTypePrefix: "Диагностический тест",
+    quarterLabel: "Четверть",
+    testKindLabel: "Тип теста",
+    baseKindText: "Вопросы из базы",
+    teacherKindText: "Отдельный тест учителя",
     questionsUnit: "вопросов",
-    pointsUnit: "баллов",
-    minutesUnit: "мин.",
-    dateLabel: "Дата проведения",
-    grpStudents: "СПИСОК УЧЕНИКОВ",
-    grpResults: "ОБЩИЙ РЕЗУЛЬТАТ И УРОВЕНЬ",
-    grpAnalysis: "АНАЛИЗ ОШИБОК И ИНДИВИДУАЛЬНЫЕ РЕКОМЕНДАЦИИ",
+    dateLabel: "Дата",
     colNo: "№",
     colName: "ФИО ученика",
     colMax: "Макс. балл",
     colScore: "Набранный балл",
     colPercent: "Процент (%)",
-    colLevel: "Уровень знаний",
-    colMissed: "Разделы и номера вопросов с ошибками (№)",
-    colRec: "Индивидуальные советы и рекомендации",
-    emptySubmissions:
-      "Пока никто из учеников не прошёл тест по этой сессии. Отправьте ссылку ученикам или запустите тест.",
+    colMark: "Четвертная оценка",
+    colMissed: "Ошибки по темам / вопросам",
+    colRec: "Рекомендация",
+    emptySubmissions: "По этому тесту пока нет сдавших учеников.",
     autoClosedBadge: "Закрыто при выходе",
     avgRow: "СРЕДНИЙ ПОКАЗАТЕЛЬ ПО КЛАССУ",
-    noTopMissed: "Разделы с ошибками не отмечены.",
-    mostCommonPrefix: "Больше всего ошибок",
-    errorFreqSuffix: "ошибок",
-    avgAdvice: "Провести 15-минутное повторение по проблемным темам.",
-    missedRow: "РАЗДЕЛЫ С ОШИБКАМИ",
-    attended: "Участвовало",
-    studentsWord: "учеников",
-    highestShort: "Максимум",
-    lowestShort: "Минимум",
-    ptsShort: "б.",
-    sectionAnalysisFallback: "Анализ по разделам",
-    missedAdvice:
-      "Дополнительное повторение и индивидуальные задания с учениками, получившими низкие баллы.",
-    qualityRow: "КАЧЕСТВО ЗНАНИЙ КЛАССА",
-    qualityLabel: "Качество знаний",
+    qualityLabel: "Качество знаний («5» и «4»)",
     passLabel: "Успеваемость",
-    mainTopicsRepeat: "Повторение основных тем",
-    levelsBreakdownPrefix: "Уровни",
-    footnote:
-      "Примечание: Качество знаний рассчитывается как процент учеников, получивших «5» и «4», от числа участвовавших. Сессия и результаты автоматически удаляются через 12 часов после создания.",
   },
 } as const;
 
@@ -313,21 +284,27 @@ function safeDecode(v: string): string {
   }
 }
 
+function escapeHtml(val: string | number): string {
+  return String(val)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function getOrCreateDeviceId(): string {
   if (typeof window === "undefined") return "server-device";
   try {
     const existing = window.localStorage.getItem(STUDENT_DEVICE_ID_KEY);
-    if (existing && existing.trim()) {
-      return existing.trim();
-    }
+    if (existing && existing.trim()) return existing.trim();
     const generated =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? `dev_${crypto.randomUUID()}`
-        : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        ? `qdev_${crypto.randomUUID()}`
+        : `qdev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     window.localStorage.setItem(STUDENT_DEVICE_ID_KEY, generated);
     return generated;
   } catch {
-    return "fallback-device";
+    return "fallback-qdevice";
   }
 }
 
@@ -347,15 +324,6 @@ function createSeededRandom(seedString: string): () => number {
   };
 }
 
-function shuffleArray<T>(items: T[]): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 function shuffleWithSeed<T>(items: T[], seedString: string): T[] {
   const rng = createSeededRandom(seedString);
   const copy = [...items];
@@ -368,49 +336,42 @@ function shuffleWithSeed<T>(items: T[], seedString: string): T[] {
   return copy;
 }
 
-function prepareQuestionsForStudent(
-  sourceQuestions: DiagnosticQuestionItem[],
-  seedString: string
-): DiagnosticQuestionItem[] {
-  const ordered = shuffleWithSeed(sourceQuestions, `${seedString}__q_order`);
-  return ordered.map((q, idx) => {
-    const opts = Array.isArray(q.options) ? q.options : [];
-    const indexed = opts.map((text, origIdx) => ({
-      text,
-      isCorrect: origIdx === q.correctIndex,
-    }));
-    const shuffledOpts = shuffleWithSeed(indexed, `${seedString}__opt__${q.id}`);
-    const nextCorrect = shuffledOpts.findIndex((item) => item.isCorrect);
-    return {
-      ...q,
-      questionNumber: idx + 1,
-      options: shuffledOpts.map((item) => item.text),
-      correctIndex: nextCorrect >= 0 ? nextCorrect : 0,
-    };
-  });
+function formatRemaining12h(
+  expiresAtIso: string | undefined,
+  lang: "ky" | "ru"
+): string {
+  if (!expiresAtIso) return "";
+  const diff = new Date(expiresAtIso).getTime() - Date.now();
+  if (diff <= 0) return UI_TEXT[lang].expired12h;
+  const totalMins = Math.floor(diff / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return lang === "ru"
+    ? `${hrs} ч. ${mins} мин. (${UI_TEXT.ru.left12h})`
+    : `${hrs} саат ${mins} мүн. (${UI_TEXT.ky.left12h})`;
 }
 
-export function normalizeGradeKey(
-  rawGrade: string,
-  lang: "ky" | "ru" = "ky"
-): string {
-  void lang;
+function formatRemainingMinutesSec(deleteAtIso: string): string {
+  const diff = Math.max(0, new Date(deleteAtIso).getTime() - Date.now());
+  const totalSec = Math.floor(diff / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function normalizeGradeKey(rawGrade: string): string {
   const decoded = safeDecode(rawGrade).trim();
-  const suffix = "класс";
-  if (!decoded) return `8-${suffix}`;
-  if (decoded.includes("11")) return `7-${suffix}(11)`;
-  if (decoded.includes("12")) return `7-${suffix}(12)`;
+  if (!decoded) return "8-класс";
+  if (decoded.includes("11")) return "7-класс(11)";
+  if (decoded.includes("12")) return "7-класс(12)";
   const cleaned = decoded.replace(/-класс$/i, "").trim();
-  return `${cleaned}-${suffix}`;
+  return `${cleaned}-класс`;
 }
 
 export function normalizeSubjectKey(
   rawSubject: string,
   lang: "ky" | "ru" = "ky"
-): {
-  slug: string;
-  label: string;
-} {
+): { slug: string; label: string } {
   const decoded = safeDecode(rawSubject).trim().toLowerCase();
   const dict = lang === "ru" ? SUBJECT_LABELS_RU : SUBJECT_LABELS_KY;
   const label =
@@ -426,167 +387,146 @@ export function normalizeSubjectKey(
   return { slug: decoded || "subject", label };
 }
 
-export function getKnowledgeLevel(
+function getQuarterGrade(
   percent: number,
-  lang: "ky" | "ru" = "ky"
-): {
-  label: string;
-  gradeMark: "5" | "4" | "3" | "2";
-  tier: "high" | "mid" | "low" | "poor";
-} {
+  lang: "ky" | "ru"
+): { mark: "5" | "4" | "3" | "2"; label: string } {
   if (lang === "ru") {
-    if (percent >= 85)
-      return { label: "Высокий («5»)", gradeMark: "5", tier: "high" };
-    if (percent >= 65)
-      return { label: "Средний («4»)", gradeMark: "4", tier: "mid" };
-    if (percent >= 45)
-      return { label: "Удовлетв. («3»)", gradeMark: "3", tier: "low" };
-    return { label: "Низкий («2»)", gradeMark: "2", tier: "poor" };
+    if (percent >= 85) return { mark: "5", label: "«5» (Отлично)" };
+    if (percent >= 65) return { mark: "4", label: "«4» (Хорошо)" };
+    if (percent >= 45) return { mark: "3", label: "«3» (Удовл.)" };
+    return { mark: "2", label: "«2» (Неудовл.)" };
   }
-  if (percent >= 85)
-    return { label: "Жогорку («5»)", gradeMark: "5", tier: "high" };
-  if (percent >= 65)
-    return { label: "Орто («4»)", gradeMark: "4", tier: "mid" };
-  if (percent >= 45)
-    return { label: "Жетиштүү («3»)", gradeMark: "3", tier: "low" };
-  return { label: "Төмөн («2»)", gradeMark: "2", tier: "poor" };
+  if (percent >= 85) return { mark: "5", label: "«5» (Эң жакшы)" };
+  if (percent >= 65) return { mark: "4", label: "«4» (Жакшы)" };
+  if (percent >= 45) return { mark: "3", label: "«3» (Канааттандырарлык)" };
+  return { mark: "2", label: "«2» (Канааттандырарлык эмес)" };
 }
 
-function questionTokens(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .split(/\s+/)
-      .filter((w) => w.length > 2)
-  );
-}
-
-function isSimilarQuestion(a: Set<string>, b: Set<string>): boolean {
-  if (a.size === 0 || b.size === 0) return false;
-  let inter = 0;
-  a.forEach((w) => {
-    if (b.has(w)) inter++;
-  });
-  return inter / (a.size + b.size - inter) >= 0.85;
-}
-
-function buildUniqueQuestions(
+function buildBaseQuarterQuestions(
   gradeLabel: string,
   subjectLabel: string,
-  count: number,
+  quarter: number,
   lang: "ky" | "ru",
-  existingRows: any[] = []
-): DiagnosticQuestionItem[] {
-  const sectionsKy = [
-    "1-бөлүм: Негизги түшүнүктөр",
-    "2-бөлүм: Темалык талдоо",
-    "3-бөлүм: Практикалык колдонуу",
-    "4-бөлүм: Жалпылоо жана талдоо",
-    "5-бөлүм: Тереңдетилген маселелер",
-  ];
-  const sectionsRu = [
-    "Раздел 1: Основные понятия",
-    "Раздел 2: Тематический анализ",
-    "Раздел 3: Практическое применение",
-    "Раздел 4: Обобщение и схемы",
-    "Раздел 5: Углублённые задания",
-  ];
+  dbRows: any[] = []
+): QuarterQuestionItem[] {
+  const matched = dbRows.filter((row) => Number(row.quarter ?? 1) === quarter);
 
-  const seenTexts = new Set<string>();
-  const uniquePool: DiagnosticQuestionItem[] = [];
-  const keptTokens: Set<string>[] = [];
-
-  for (const q of shuffleArray(existingRows)) {
-    const qText = String(q.question_text || q.questionText || "").trim();
-    const normKey = qText.toLowerCase();
-    if (!qText || seenTexts.has(normKey)) continue;
-    const tokens = questionTokens(qText);
-    if (keptTokens.some((k) => isSimilarQuestion(k, tokens))) continue;
-    keptTokens.push(tokens);
-    seenTexts.add(normKey);
-
-    const rawOpts: string[] = Array.isArray(q.options) ? q.options : [];
-    const correctIdx = Number(q.correct_index ?? q.correctIndex ?? 0);
-    const correctAnswer = rawOpts[correctIdx] ?? rawOpts[0] ?? "";
-    const shuffledOpts = shuffleArray(rawOpts);
-    const newCorrectIdx = Math.max(0, shuffledOpts.indexOf(correctAnswer));
-
-    uniquePool.push({
-      id: String(q.id || `db-q-${uniquePool.length + 1}`),
-      sectionTitle:
-        String(q.section_title || q.sectionTitle || "").trim() ||
-        (lang === "ru"
-          ? sectionsRu[uniquePool.length % sectionsRu.length]
-          : sectionsKy[uniquePool.length % sectionsKy.length]),
-      questionNumber: 0,
-      questionText: qText,
-      options: shuffledOpts,
-      correctIndex: newCorrectIdx,
+  if (matched.length > 0) {
+    return matched.map((row, idx) => {
+      const opts = Array.isArray(row.options) ? row.options : [];
+      return {
+        id: String(row.id ?? `qt-${quarter}-${idx + 1}`),
+        quarter,
+        sectionTitle:
+          String(row.section_title ?? row.topic ?? "").trim() ||
+          (lang === "ru"
+            ? `${quarter}-я четверть • Тема ${idx + 1}`
+            : `${quarter}-чейрек • ${idx + 1}-тема`),
+        questionNumber: idx + 1,
+        questionText: String(
+          row.question_text ?? row.questionText ?? `${idx + 1}-суроо`
+        ),
+        options:
+          opts.length > 0
+            ? opts
+            : lang === "ru"
+            ? ["Вариант А", "Вариант Б", "Вариант В", "Вариант Г"]
+            : ["А варианты", "Б варианты", "В варианты", "Г варианты"],
+        correctIndex: Number(row.correct_index ?? row.correctIndex ?? 0),
+        isTeacherCustom: false,
+      };
     });
   }
 
-  const hasDbPool = uniquePool.length > 0;
-  let synthIdx = 1;
-  while (!hasDbPool && uniquePool.length < count && synthIdx <= count * 4) {
-    const sec =
-      lang === "ru"
-        ? sectionsRu[(synthIdx - 1) % sectionsRu.length]
-        : sectionsKy[(synthIdx - 1) % sectionsKy.length];
-
-    const questionText =
-      lang === "ru"
-        ? `[${gradeLabel}, ${subjectLabel}] Задание №${synthIdx} (${sec}): укажите верный ответ.`
-        : `[${gradeLabel}, ${subjectLabel}] ${synthIdx}-суроо (${sec}): туура жоопту белгилеңиз.`;
-
-    const normKey = questionText.toLowerCase();
-    if (!seenTexts.has(normKey)) {
-      seenTexts.add(normKey);
-      const baseOptions =
-        lang === "ru"
-          ? [
-              `Верное утверждение по теме №${synthIdx}`,
-              `Частично неверный вариант №${synthIdx}`,
-              `Ошибочное обобщение №${synthIdx}`,
-              `Несоответствующий признак №${synthIdx}`,
-            ]
-          : [
-              `${synthIdx}-тема боюнча туура жооп`,
-              `${synthIdx}-кошумча окшош вариант`,
-              `${synthIdx}-туура эмес жыйынтык`,
-              `${synthIdx}-башка темага тиешелүү вариант`,
-            ];
-
-      const shuffledOpts = shuffleArray(baseOptions);
-      const correctIndex = shuffledOpts.indexOf(baseOptions[0]);
-
-      uniquePool.push({
-        id: `q-uniq-${synthIdx}-${Math.random().toString(36).slice(2, 6)}`,
-        sectionTitle: sec,
-        questionNumber: 0,
-        questionText,
-        options: shuffledOpts,
-        correctIndex: Math.max(0, correctIndex),
-      });
+  return Array.from({ length: 15 }, (_, idx) => {
+    const num = idx + 1;
+    if (lang === "ru") {
+      return {
+        id: `q-fallback-${quarter}-${num}`,
+        quarter,
+        sectionTitle: `${quarter}-я четверть • Программная тема №${
+          ((num - 1) % 5) + 1
+        }`,
+        questionNumber: num,
+        questionText: `[${gradeLabel}, ${subjectLabel} • ${quarter} четверть] Вопрос №${num}: выберите правильный ответ.`,
+        options: [
+          `Верный ответ по программе ${quarter}-й четверти (№${num})`,
+          `Неточный вариант (№${num})`,
+          `Ошибочное утверждение (№${num})`,
+          `Неверный вариант ответа (№${num})`,
+        ],
+        correctIndex: 0,
+        isTeacherCustom: false,
+      };
     }
-    synthIdx++;
-  }
-
-  return uniquePool.slice(0, count).map((item, idx) => ({
-    ...item,
-    questionNumber: idx + 1,
-  }));
+    return {
+      id: `q-fallback-${quarter}-${num}`,
+      quarter,
+      sectionTitle: `${quarter}-чейрек • ${((num - 1) % 5) + 1}-тема`,
+      questionNumber: num,
+      questionText: `[${gradeLabel}, ${subjectLabel} • ${quarter}-чейрек] ${num}-суроо: туура жоопту белгилеңиз.`,
+      options: [
+        `${quarter}-чейректин программасы боюнча туура жооп (№${num})`,
+        `Так эмес вариант (№${num})`,
+        `Туура эмес жыйынтык (№${num})`,
+        `Башка темага тиешелүү жооп (№${num})`,
+      ],
+      correctIndex: 0,
+      isTeacherCustom: false,
+    };
+  });
 }
 
-function formatRemainingTime(expiresAtIso: string, lang: "ky" | "ru"): string {
-  const diff = new Date(expiresAtIso).getTime() - Date.now();
-  if (diff <= 0) return UI_TEXT[lang].expired;
-  const totalMins = Math.floor(diff / 60000);
-  const hrs = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
+function personalizeQuestionsForStudent(
+  questions: QuarterQuestionItem[],
+  seed: string
+): QuarterQuestionItem[] {
+  const ordered = shuffleWithSeed(questions, `${seed}__order`);
+  return ordered.map((q, idx) => {
+    const indexed = q.options.map((text, optIdx) => ({
+      text,
+      isCorrect: optIdx === q.correctIndex,
+    }));
+    const shuffledOpts = shuffleWithSeed(indexed, `${seed}__opts__${q.id}`);
+    const nextCorrect = shuffledOpts.findIndex((o) => o.isCorrect);
+    return {
+      ...q,
+      questionNumber: idx + 1,
+      options: shuffledOpts.map((o) => o.text),
+      correctIndex: nextCorrect >= 0 ? nextCorrect : 0,
+    };
+  });
+}
+
+function buildQuarterAdvice(
+  studentName: string,
+  quarter: number,
+  percent: number,
+  missedSummary: string,
+  lang: "ky" | "ru",
+  autoClosed = false,
+  closeReason?: string | null
+): string {
+  const prefix = autoClosed
+    ? lang === "ru"
+      ? `Тест закрыт досрочно (${closeReason || "выход со страницы"}). `
+      : `Тест мөөнөтүнөн мурда жабылды (${closeReason || "беттен чыгуу"}). `
+    : "";
+
+  if (
+    !missedSummary ||
+    missedSummary === "Ошибок нет" ||
+    missedSummary === "Ката жок"
+  ) {
+    return lang === "ru"
+      ? `${prefix}${studentName}, материал ${quarter}-й четверти усвоен отлично (${percent}%).`
+      : `${prefix}${studentName}, ${quarter}-чейректин темалары эң жакшы өздөштүрүлдү (${percent}%).`;
+  }
+
   return lang === "ru"
-    ? `${hrs} ч. ${mins} мин.`
-    : `${hrs} саат ${mins} мүн.`;
+    ? `${prefix}Повторить темы ${quarter}-й четверти по вопросам: ${missedSummary}.`
+    : `${prefix}${quarter}-чейректеги төмөнкү суроолор боюнча темаларды кайталоо керек: ${missedSummary}.`;
 }
 
 function formatDotDate(dateObj: Date): string {
@@ -596,797 +536,618 @@ function formatDotDate(dateObj: Date): string {
   return `${day}.${month}.${year}`;
 }
 
-function hasKyrgyzLetters(text: string): boolean {
-  return /[өүңӨҮҢ]/.test(text);
-}
-
-export function buildPersonalizedAdvice(
-  studentName: string,
-  percent: number,
-  missedSummary: string,
-  lang: "ky" | "ru",
-  studentIndex: number,
-  autoClosed = false,
-  closeReason?: string | null
-): string {
-  const seed =
-    Math.abs(
-      (studentName || "")
-        .split("")
-        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0) +
-        studentIndex * 19 +
-        Math.round(percent) * 7
-    ) || 1;
-
-  const isClean =
-    !missedSummary ||
-    missedSummary.toLowerCase().includes("ката табылган жок") ||
-    missedSummary.toLowerCase().includes("ошибок нет") ||
-    missedSummary.toLowerCase().includes("бардык суроолор туура");
-
-  if (isClean) {
-    if (lang === "ru") {
-      const highTipsRu = [
-        `${studentName}: отличный результат (${percent}%)! Ошибок нет — попробуйте задания повышенной сложности и олимпиадные задачи.`,
-        `${studentName}: тема усвоена уверенно (${percent}%) — закрепите успех разбором нестандартных практических случаев.`,
-        `${studentName}: высокий уровень подготовки (${percent}%) — составьте краткую схему по ключевым правилам и проверьте скорость решения.`,
-      ];
-      return highTipsRu[seed % highTipsRu.length];
-    }
-    const highTipsKy = [
-      `${studentName}: эң сонун жыйынтык (${percent}%)! Ката табылган жок — татаалдыгы жогору маселелерди жана олимпиадалык тапшырмаларды иштеп көрүңүз.`,
-      `${studentName}: тема жакшы өздөштүрүлдү (${percent}%) — практикалык мисалдарды тереңдетип талдап, кошумча тапшырма аткарыңыз.`,
-      `${studentName}: жогорку көрсөткүч (${percent}%) — негизги эрежелерден кыскача схема түзүп, ылдамдыкка машыгыңыз.`,
-    ];
-    return highTipsKy[seed % highTipsKy.length];
-  }
-
-  const segments = missedSummary
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const sectionTips = segments.map((seg, idx) => {
-    const match = seg.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-    const secName = match ? match[1].trim() : seg;
-    const numsRaw = match ? match[2].trim() : "";
-    const qLabel = numsRaw || seg;
-
-    if (lang === "ru") {
-      const variants = [
-        `По ${qLabel} в теме «${secName}» разберите правило заново и выполните 3 тренировочных задания.`,
-        `В разделе «${secName}» (${qLabel}) выпишите ключевые определения и проверьте причину ошибки.`,
-        `Для устранения пробелов по ${qLabel} («${secName}») составьте краткую таблицу и решите похожие примеры.`,
-        `Уделите внимание ${qLabel} («${secName}»): перечитайте параграф и сравните похожие понятия.`,
-      ];
-      return variants[(seed + idx) % variants.length];
-    }
-
-    const kyVariants = [
-      `${qLabel} («${secName}») боюнча эрежени кайра карап, ушул типтеги 3 көнүгүүнү өз алдынча чыгарыңыз.`,
-      `«${secName}» бөлүмүндөгү ${qLabel} суроолоруна негизги түшүнүктөрдү дептерге жазып, катанын себебин аныктаңыз.`,
-      `${qLabel} («${secName}») темасындагы боштукту жоюу үчүн салыштырма схема түзүп, окшош мисалдарды иштеңиз.`,
-      `${qLabel} («${secName}») боюнча теорияны кайталап, окшош терминдердин айырмасын мисал менен бекемдеңиз.`,
-    ];
-    return kyVariants[(seed + idx) % kyVariants.length];
-  });
-
-  const paceNote =
-    lang === "ru"
-      ? percent < 45
-        ? "Рекомендуется заниматься по 15–20 минут ежедневно с проверкой каждого шага."
-        : percent < 65
-        ? "Сфокусируйтесь сначала на самом слабом разделе, затем перейдите к остальным."
-        : "Небольшая доработка слабых мест позволит поднять результат до высокого уровня."
-      : percent < 45
-      ? "Күн сайын 15–20 мүнөт бөлүп, ар бир суроонун жообун текшерип машыгуу сунушталат."
-      : percent < 65
-      ? "Алгач эң көп ката кеткен бөлүмдү бышыктап, андан кийин калганына өтүңүз."
-      : "Бир нече бөлүмдү тактасаңыз, жыйынтыгыңызды жогорку деңгээлге чыгара аласыз.";
-
-  const prefix = autoClosed
-    ? lang === "ru"
-      ? `Тест завершён досрочно (${closeReason || "выход с экрана"}). `
-      : `Тест мөөнөтүнөн мурда аяктады (${closeReason || "экрандан чыгуу"}). `
-    : "";
-
-  return `${prefix}${sectionTips.join(" ")} ${paceNote}`;
-}
-
-function localizeSubmissionForDisplay(
-  sub: DiagnosticSubmissionRow,
-  lang: "ky" | "ru",
-  studentIndex: number
-): {
-  levelLabel: string;
-  missedSections: string;
-  recommendation: string;
-} {
-  const lvl = getKnowledgeLevel(sub.percent, lang);
-  const rawMissed = String(sub.missedSections || "").trim();
-
-  const isNoMistakeMarker =
-    !rawMissed ||
-    rawMissed.toLowerCase().includes("ката табылган жок") ||
-    rawMissed.toLowerCase().includes("ошибок нет") ||
-    rawMissed.toLowerCase().includes("бардык суроолор туура");
-
-  const localizedMissed = isNoMistakeMarker
-    ? lang === "ru"
-      ? "Ошибок нет"
-      : "Ката табылган жок"
-    : lang === "ru" && hasKyrgyzLetters(rawMissed)
-    ? rawMissed
-        .replace(/бөлүм/gi, "раздел")
-        .replace(/суроолор/gi, "вопросы")
-        .replace(/жоопсуз/gi, "без ответа")
-    : rawMissed;
-
-  const savedRec = String(sub.recommendation || "").trim();
-  const matchesTargetLang =
-    lang === "ru" ? !hasKyrgyzLetters(savedRec) : true;
-
-  const recommendation =
-    savedRec &&
-    matchesTargetLang &&
-    !savedRec.includes("Туура белгиленген суроолор")
-      ? savedRec
-      : buildPersonalizedAdvice(
-          sub.studentName,
-          sub.percent,
-          localizedMissed,
-          lang,
-          studentIndex,
-          sub.autoClosed,
-          sub.closeReason
-        );
-
-  return {
-    levelLabel: lvl.label,
-    missedSections: localizedMissed,
-    recommendation,
-  };
-}
-
-function wrapCanvasText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
-  const clean = String(text ?? "").trim();
-  if (!clean) return [""];
-  const paragraphs = clean.split("\n");
-  const lines: string[] = [];
-
-  for (const para of paragraphs) {
-    const words = para.split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      lines.push("");
-      continue;
-    }
-    let current = words[0];
-    for (let i = 1; i < words.length; i++) {
-      const candidate = `${current} ${words[i]}`;
-      if (ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = words[i];
-      }
-    }
-    lines.push(current);
-  }
-
-  return lines.length > 0 ? lines : [""];
-}
-
-function TeacherDiagnosticContent() {
+function QuarterTestContent() {
   const params = useParams<{
     grade?: string | string[];
     subject?: string | string[];
   }>();
   const router = useRouter();
-  const tableExportRef = useRef<HTMLDivElement | null>(null);
-  const langSyncedForRef = useRef<string | null>(null);
-  const saveFailedRef = useRef(false);
   const autoExitTriggeredRef = useRef(false);
 
   const rawGrade = Array.isArray(params?.grade)
-    ? String(params.grade[0] ?? "8")
-    : String(params?.grade ?? "8");
+    ? String(params.grade[0] ?? "9")
+    : String(params?.grade ?? "9");
   const rawSubject = Array.isArray(params?.subject)
     ? String(params.subject[0] ?? "")
     : String(params?.subject ?? "");
 
-  const [mounted, setMounted] = useState(false);
-  const [questionCount, setQuestionCount] = useState<number>(20);
-  const [durationMinutes, setDurationMinutes] = useState<number>(20);
+  const [quarter, setQuarter] = useState<number>(1);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
+  const [testSource, setTestSource] = useState<"base" | "teacher">("base");
 
-  const [showInPageTest, setShowInPageTest] = useState<boolean>(false);
+  const [baseQuestions, setBaseQuestions] = useState<QuarterQuestionItem[]>([]);
+  const [teacherQuestions, setTeacherQuestions] = useState<
+    QuarterQuestionItem[]
+  >([]);
+  const [loadingQuestions, setLoadingQuestions] = useState<boolean>(true);
+
+  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [customTopic, setCustomTopic] = useState<string>("");
+  const [customQuestionText, setCustomQuestionText] = useState<string>("");
+  const [customOptions, setCustomOptions] = useState<string[]>([
+    "",
+    "",
+    "",
+    "",
+  ]);
+  const [customCorrectIndex, setCustomCorrectIndex] = useState<number>(0);
+
+  const [showTestForm, setShowTestForm] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>("");
   const [studentStarted, setStudentStarted] = useState<boolean>(false);
   const [studentQuestions, setStudentQuestions] = useState<
-    DiagnosticQuestionItem[]
+    QuarterQuestionItem[]
   >([]);
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
     {}
   );
-  const [submittingStudent, setSubmittingStudent] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+
+  const [submissions, setSubmissions] = useState<QuarterSubmissionRow[]>([]);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [exportingImg, setExportingImg] = useState<boolean>(false);
+  const [, setClockTick] = useState<number>(0);
 
   const t = UI_TEXT[lang];
-  const gradeLabel = useMemo(
-    () => normalizeGradeKey(rawGrade, lang),
-    [rawGrade, lang]
-  );
+  const gradeLabel = useMemo(() => normalizeGradeKey(rawGrade), [rawGrade]);
   const subjectInfo = useMemo(
     () => normalizeSubjectKey(rawSubject, lang),
     [rawSubject, lang]
   );
 
-  const [session, setSession] = useState<DiagnosticSessionRecord | null>(null);
-  const [submissions, setSubmissions] = useState<DiagnosticSubmissionRow[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [exportingImg, setExportingImg] = useState(false);
-
   useEffect(() => {
-    setMounted(true);
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const qNum = Number(sp.get("quarter"));
+    if ([1, 2, 3, 4].includes(qNum)) {
+      setQuarter(qNum);
+    }
+    const lParam = sp.get("lang");
+    if (lParam === "ru" || lParam === "ky") {
+      setLang(lParam);
+    }
+    const modeParam = sp.get("mode");
+    if (modeParam === "teacher" || modeParam === "base") {
+      setTestSource(modeParam);
+    }
+    if (sp.get("student") === "1") {
+      setShowTestForm(true);
+    }
   }, []);
 
-  const localSessionKey = useMemo(
+  const customQuestionsKey = useMemo(
     () =>
-      `bilim_diag_session_v2:${normalizeGradeKey(rawGrade, "ky")}:${
-        subjectInfo.slug
-      }`,
-    [rawGrade, subjectInfo.slug]
+      `bilim_quarter_teacher_qs_12h:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`,
+    [gradeLabel, subjectInfo.slug, quarter, lang]
   );
 
-  const pruneAndLoad = useCallback(async () => {
-    const nowMs = Date.now();
-    const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
+  const submissionsStorageKey = useMemo(
+    () =>
+      `bilim_quarter_subs_v2:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${lang}`,
+    [gradeLabel, subjectInfo.slug, quarter, testSource, lang]
+  );
 
-    try {
-      await supabase.rpc("cleanup_expired_diagnostics");
-    } catch {
-      // ignore
-    }
-
-    let activeSession: DiagnosticSessionRecord | null = null;
-    try {
-      const rawLocal = window.localStorage.getItem(localSessionKey);
-      if (rawLocal) {
-        const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
-        if (new Date(parsed.expiresAt).getTime() > nowMs) {
-          activeSession = parsed;
-        } else {
-          window.localStorage.removeItem(localSessionKey);
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    try {
-      const { data: sRows } = await supabase
-        .from("diagnostic_sessions")
-        .select("*")
-        .eq("class_grade", canonicalGrade)
-        .eq("subject", subjectInfo.slug)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1);
-
-      if (
-        sRows &&
-        sRows.length > 0 &&
-        (!activeSession ||
-          new Date(sRows[0].created_at).getTime() >=
-            new Date(activeSession.createdAt).getTime())
-      ) {
-        const row = sRows[0];
-        const sessionLang: "ky" | "ru" = row.lang === "ru" ? "ru" : "ky";
-        activeSession = {
-          id: row.id,
-          classGrade: row.class_grade,
-          subject: row.subject,
-          subjectLabel:
-            normalizeSubjectKey(row.subject, sessionLang).label ||
-            row.subject_label,
-          questionCount: row.question_count,
-          durationMinutes: row.duration_minutes,
-          lang: sessionLang,
-          questions: Array.isArray(row.questions_snapshot)
-            ? row.questions_snapshot
-            : [],
-          createdAt: row.created_at,
-          expiresAt: row.expires_at,
-        };
-        if (langSyncedForRef.current !== row.id) {
-          langSyncedForRef.current = row.id;
-          setLang(sessionLang);
-        }
-        window.localStorage.setItem(
-          localSessionKey,
-          JSON.stringify(activeSession)
-        );
-        window.localStorage.setItem(
-          `bilim_diag_session_lookup:${activeSession.id}`,
-          JSON.stringify(activeSession)
-        );
-      }
-    } catch {
-      // ignore
-    }
-
-    setSession(activeSession);
-
-    if (!activeSession) {
-      setSubmissions([]);
-      return;
-    }
-
-    const subStorageKey = `bilim_diag_subs_v2:${activeSession.id}`;
-    let loadedSubs: DiagnosticSubmissionRow[] = [];
-
-    try {
-      const rawSubs = window.localStorage.getItem(subStorageKey);
-      if (rawSubs) {
-        const arr = JSON.parse(rawSubs) as DiagnosticSubmissionRow[];
-        loadedSubs = arr.filter(
-          (item) => new Date(item.expiresAt).getTime() > nowMs
-        );
-        window.localStorage.setItem(subStorageKey, JSON.stringify(loadedSubs));
-      }
-    } catch {
-      // ignore
-    }
-
-    try {
-      const { data: dbSubs } = await supabase
-        .from("diagnostic_submissions")
-        .select("*")
-        .eq("session_id", activeSession.id)
-        .gt("expires_at", new Date().toISOString())
-        .order("submitted_at", { ascending: true });
-
-      if (dbSubs && dbSubs.length > 0) {
-        loadedSubs = dbSubs.map((d) => ({
-          id: d.id,
-          sessionId: d.session_id,
-          accountKey: d.account_key,
-          studentName: d.student_name,
-          score: d.score,
-          maxScore: d.max_score,
-          percent: Number(d.percent),
-          levelLabel: d.level_label,
-          missedSections: d.missed_sections,
-          recommendation: d.recommendation,
-          autoClosed: Boolean(d.auto_closed),
-          closeReason: d.close_reason,
-          submittedAt: d.submitted_at,
-          expiresAt: d.expires_at,
-        }));
-        window.localStorage.setItem(subStorageKey, JSON.stringify(loadedSubs));
-      }
-    } catch {
-      // ignore
-    }
-
-    setSubmissions(loadedSubs);
-  }, [rawGrade, subjectInfo.slug, localSessionKey]);
-
-  useEffect(() => {
-    pruneAndLoad();
-    const interval = setInterval(pruneAndLoad, 8000);
-    return () => clearInterval(interval);
-  }, [pruneAndLoad]);
-
-  const handleSelectLanguage = (nextLang: "ky" | "ru") => {
-    setLang(nextLang);
-    setStatusMsg(null);
-  };
-
-  const prepareSessionRecord = useCallback(
-    async (): Promise<DiagnosticSessionRecord> => {
-      const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
-      const localizedSubject = normalizeSubjectKey(rawSubject, lang);
-      const localizedGrade = normalizeGradeKey(rawGrade, lang);
-      const clampedCount = Math.max(
-        10,
-        Math.min(60, Number(questionCount) || 20)
-      );
-      const clampedDuration = Math.max(1, Number(durationMinutes) || 15);
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
-      const sessionId = `${localizedSubject.slug}-${lang}-${Date.now().toString(
-        36
-      )}-${Math.random().toString(36).slice(2, 6)}`;
-
-      saveFailedRef.current = false;
-      let dbRows: any[] = [];
-      try {
-        const { data: dbQuestions } = await supabase
-          .from("diagnostic_questions")
-          .select("*")
-          .eq("class_grade", canonicalGrade)
-          .eq("subject", localizedSubject.slug)
-          .eq("lang", lang);
-
-        if (Array.isArray(dbQuestions) && dbQuestions.length > 0) {
-          dbRows = dbQuestions;
-        }
-      } catch {
-        // fallback below
-      }
-
-      const selectedQuestions = buildUniqueQuestions(
-        localizedGrade,
-        localizedSubject.label,
-        clampedCount,
-        lang,
-        dbRows
-      );
-
-      const newSession: DiagnosticSessionRecord = {
-        id: sessionId,
-        classGrade: canonicalGrade,
-        subject: localizedSubject.slug,
-        subjectLabel: localizedSubject.label,
-        questionCount: selectedQuestions.length,
-        durationMinutes: clampedDuration,
-        lang,
-        questions: selectedQuestions,
-        createdAt: now.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-      };
-
-      try {
-        if (
-          !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-          !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-        ) {
-          saveFailedRef.current = true;
-        } else {
-          const { error: sessErr } = await supabase
-            .from("diagnostic_sessions")
-            .insert({
-              id: newSession.id,
-              class_grade: newSession.classGrade,
-              subject: newSession.subject,
-              subject_label: newSession.subjectLabel,
-              question_count: newSession.questionCount,
-              duration_minutes: newSession.durationMinutes,
-              lang: newSession.lang,
-              questions_snapshot: newSession.questions,
-              created_at: newSession.createdAt,
-              expires_at: newSession.expiresAt,
-            });
-          if (sessErr) {
-            console.error("SUPABASE ERROR:", {
-              message: sessErr.message,
-              details: sessErr.details,
-              hint: sessErr.hint,
-              code: sessErr.code,
-            });
-          }
-          saveFailedRef.current = Boolean(sessErr);
-        }
-      } catch {
-        saveFailedRef.current = true;
-      }
-
-      try {
-        window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
-        window.localStorage.setItem(
-          `bilim_diag_session_lookup:${newSession.id}`,
-          JSON.stringify(newSession)
-        );
-        window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
-      } catch {
-        // ignore storage errors
-      }
-
-      langSyncedForRef.current = newSession.id;
-      setSession(newSession);
-      setSubmissions([]);
-      setStudentAnswers({});
-      setStudentQuestions([]);
-      setStudentStarted(false);
-      return newSession;
+  const pruneExpiredSubmissions = useCallback(
+    (rows: QuarterSubmissionRow[]): QuarterSubmissionRow[] => {
+      const nowMs = Date.now();
+      return rows.filter((item) => {
+        if (!item.deleteAt) return true;
+        return new Date(item.deleteAt).getTime() > nowMs;
+      });
     },
-    [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
+    []
   );
 
-  const handleCreateSession = async () => {
-    setCreating(true);
-    setStatusMsg(null);
-    const created = await prepareSessionRecord();
-    setCreating(false);
-    const requested = Math.max(10, Math.min(60, Number(questionCount) || 20));
-    setStatusMsg(
-      created.questionCount < requested
-        ? UI_TEXT[lang].fewQuestions.replace(
-            "{n}",
-            String(created.questionCount)
-          )
-        : UI_TEXT[lang].sessionCreated
-    );
-  };
+  const loadCustomQuestions12h = useCallback(async (): Promise<
+    QuarterQuestionItem[]
+  > => {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let list: QuarterQuestionItem[] = [];
 
-  const handleOpenInPageTest = async () => {
-    setStatusMsg(null);
-    if (!session || session.lang !== lang || session.questions.length === 0) {
-      setCreating(true);
-      await prepareSessionRecord();
-      setCreating(false);
-    }
-    setShowInPageTest(true);
-    setStudentStarted(false);
-    setStudentQuestions([]);
-    setStudentAnswers({});
-  };
-
-  const hasAlreadyEnteredSession = useCallback(
-    (accountKey: string, cleanName: string): boolean => {
-      const normName = cleanName.trim().toLowerCase();
-      const matchedInState = submissions.some(
-        (s) =>
-          s.accountKey === accountKey ||
-          s.studentName.trim().toLowerCase() === normName
-      );
-      if (matchedInState) return true;
-      if (!session || typeof window === "undefined") return false;
+    if (typeof window !== "undefined") {
       try {
-        const lockKey = `bilim_diag_used_account:${session.id}:${accountKey}`;
-        if (window.localStorage.getItem(lockKey)) return true;
+        const raw = window.localStorage.getItem(customQuestionsKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as QuarterQuestionItem[];
+          list = parsed.filter((item) => {
+            if (!item?.expiresAt) return true;
+            return new Date(item.expiresAt).getTime() > nowMs;
+          });
+        }
       } catch {
         // ignore
       }
+    }
+
+    try {
+      const { data: dbTeacherRows } = await supabase
+        .from("quarter_teacher_questions")
+        .select("*")
+        .eq("class_grade", gradeLabel)
+        .eq("subject", subjectInfo.slug)
+        .eq("quarter", quarter)
+        .eq("lang", lang)
+        .gt("expires_at", nowIso)
+        .order("created_at", { ascending: true });
+
+      if (Array.isArray(dbTeacherRows) && dbTeacherRows.length > 0) {
+        const mergedMap = new Map<string, QuarterQuestionItem>();
+        for (const q of list) {
+          mergedMap.set(q.id, q);
+        }
+        for (const r of dbTeacherRows) {
+          const opts = Array.isArray(r.options) ? r.options : [];
+          mergedMap.set(String(r.id), {
+            id: String(r.id),
+            quarter: Number(r.quarter ?? quarter),
+            sectionTitle: String(r.section_title ?? ""),
+            questionNumber: 0,
+            questionText: String(r.question_text ?? ""),
+            options: opts,
+            correctIndex: Number(r.correct_index ?? 0),
+            isTeacherCustom: true,
+            createdAt: String(r.created_at ?? nowIso),
+            expiresAt: String(r.expires_at ?? nowIso),
+          });
+        }
+        list = Array.from(mergedMap.values()).filter((item) => {
+          if (!item?.expiresAt) return true;
+          return new Date(item.expiresAt).getTime() > nowMs;
+        });
+      }
+    } catch {
+      // ignore if table not created yet
+    }
+
+    const normalized = list.map((q, idx) => ({
+      ...q,
+      isTeacherCustom: true,
+      questionNumber: idx + 1,
+    }));
+
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          customQuestionsKey,
+          JSON.stringify(normalized)
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    return normalized;
+  }, [customQuestionsKey, gradeLabel, subjectInfo.slug, quarter, lang]);
+
+  const loadQuarterData = useCallback(async () => {
+    setLoadingQuestions(true);
+
+    let dbRows: any[] = [];
+    try {
+      const { data } = await supabase
+        .from("quarter_test_questions")
+        .select("*")
+        .eq("class_grade", gradeLabel)
+        .eq("subject", subjectInfo.slug)
+        .eq("lang", lang);
+      if (Array.isArray(data)) {
+        dbRows = data;
+      }
+    } catch {
+      // fallback below
+    }
+
+    setBaseQuestions(
+      buildBaseQuarterQuestions(
+        gradeLabel,
+        subjectInfo.label,
+        quarter,
+        lang,
+        dbRows
+      )
+    );
+    const loadedTeacher = await loadCustomQuestions12h();
+    setTeacherQuestions(loadedTeacher);
+    setLoadingQuestions(false);
+
+    let localSubs: QuarterSubmissionRow[] = [];
+    try {
+      const raw = window.localStorage.getItem(submissionsStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as QuarterSubmissionRow[];
+        localSubs = pruneExpiredSubmissions(parsed);
+        window.localStorage.setItem(
+          submissionsStorageKey,
+          JSON.stringify(localSubs)
+        );
+      }
+    } catch {
+      // ignore
+    }
+
+    setSubmissions(localSubs);
+  }, [
+    gradeLabel,
+    subjectInfo.slug,
+    subjectInfo.label,
+    quarter,
+    lang,
+    loadCustomQuestions12h,
+    submissionsStorageKey,
+    pruneExpiredSubmissions,
+  ]);
+
+  useEffect(() => {
+    loadQuarterData();
+    const timer = setInterval(() => {
+      void loadCustomQuestions12h().then((fresh) => setTeacherQuestions(fresh));
+      setSubmissions((prev) => {
+        const next = pruneExpiredSubmissions(prev);
+        if (next.length !== prev.length && typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              submissionsStorageKey,
+              JSON.stringify(next)
+            );
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
+      setClockTick((c) => c + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [
+    loadQuarterData,
+    loadCustomQuestions12h,
+    pruneExpiredSubmissions,
+    submissionsStorageKey,
+  ]);
+
+  const activeDeleteAt = useMemo(() => {
+    const scheduled = submissions
+      .map((s) => (s.deleteAt ? new Date(s.deleteAt).getTime() : 0))
+      .filter((ts) => ts > Date.now());
+    if (scheduled.length === 0) return null;
+    return new Date(Math.min(...scheduled)).toISOString();
+  }, [submissions]);
+
+  const handleSelectQuarter = (nextQuarter: number) => {
+    setQuarter(nextQuarter);
+    setStudentStarted(false);
+    setStudentAnswers({});
+    setStatusMsg(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("quarter", String(nextQuarter));
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  const handleSwitchTestSource = (nextSource: "base" | "teacher") => {
+    setTestSource(nextSource);
+    setStudentStarted(false);
+    setStudentAnswers({});
+    setStatusMsg(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("mode", nextSource);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  const handleAddTeacherQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const qText = customQuestionText.trim();
+    const cleanOpts = customOptions.map(
+      (o, idx) => o.trim() || `${t.optLabel} ${String.fromCharCode(65 + idx)}`
+    );
+
+    if (!qText) {
+      setStatusMsg(t.fillQuestionErr);
+      return;
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
+    const topicLabel =
+      customTopic.trim() ||
+      (lang === "ru"
+        ? `${quarter}-я четверть • Вопрос учителя`
+        : `${quarter}-чейрек • Мугалимдин суроосу`);
+
+    const newItem: QuarterQuestionItem = {
+      id: `tq-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`,
+      quarter,
+      sectionTitle: topicLabel,
+      questionNumber: teacherQuestions.length + 1,
+      questionText: qText,
+      options: cleanOpts,
+      correctIndex: customCorrectIndex,
+      isTeacherCustom: true,
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
+
+    const nextList = [...teacherQuestions, newItem].map((item, i) => ({
+      ...item,
+      questionNumber: i + 1,
+    }));
+
+    setTeacherQuestions(nextList);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(customQuestionsKey, JSON.stringify(nextList));
+      } catch {
+        // ignore
+      }
+    }
+
+    try {
+      await supabase.from("quarter_teacher_questions").insert({
+        id: newItem.id,
+        class_grade: gradeLabel,
+        subject: subjectInfo.slug,
+        quarter: newItem.quarter,
+        lang,
+        section_title: newItem.sectionTitle,
+        question_text: newItem.questionText,
+        options: newItem.options,
+        correct_index: newItem.correctIndex,
+        created_at: newItem.createdAt,
+        expires_at: newItem.expiresAt,
+      });
+    } catch {
+      // ignore if table not created yet
+    }
+
+    setCustomQuestionText("");
+    setCustomOptions(["", "", "", ""]);
+    setCustomCorrectIndex(0);
+    setTestSource("teacher");
+    setStatusMsg(t.customQAdded);
+  };
+
+  const handleDeleteTeacherQuestion = async (id: string) => {
+    const filtered = teacherQuestions
+      .filter((q) => q.id !== id)
+      .map((q, idx) => ({ ...q, questionNumber: idx + 1 }));
+    setTeacherQuestions(filtered);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(customQuestionsKey, JSON.stringify(filtered));
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      await supabase.from("quarter_teacher_questions").delete().eq("id", id);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("quarter", String(quarter));
+    url.searchParams.set("lang", lang);
+    url.searchParams.set("mode", testSource);
+    url.searchParams.set("student", "1");
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setStatusMsg(t.linkCopied);
+    } catch {
+      setStatusMsg(url.toString());
+    }
+  };
+
+  const currentPool =
+    testSource === "teacher" ? teacherQuestions : baseQuestions;
+
+  const hasAlreadySubmitted = useCallback(
+    (accountKey: string, cleanName: string) => {
+      const norm = cleanName.trim().toLowerCase();
+      if (
+        submissions.some(
+          (s) =>
+            s.accountKey === accountKey ||
+            s.studentName.trim().toLowerCase() === norm
+        )
+      ) {
+        return true;
+      }
+      if (typeof window !== "undefined") {
+        const lock = `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`;
+        if (window.localStorage.getItem(lock)) return true;
+      }
       return false;
     },
-    [submissions, session]
+    [submissions, gradeLabel, subjectInfo.slug, quarter, testSource]
   );
 
-  const handleStartStudentInPage = () => {
+  const handleStartStudent = () => {
     const clean = studentName.trim();
     if (!clean) {
       setStatusMsg(t.enterNameFirst);
       return;
     }
+    if (currentPool.length === 0) {
+      setStatusMsg(t.noCustomQuestions);
+      return;
+    }
     const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
-    if (hasAlreadyEnteredSession(accountKey, clean)) {
+    if (hasAlreadySubmitted(accountKey, clean)) {
       setStatusMsg(t.alreadySubmittedError);
       return;
     }
+
     autoExitTriggeredRef.current = false;
-    const baseQs = session?.questions || [];
-    const seed = `${session?.id || "local"}__${getOrCreateDeviceId()}__${clean.toLowerCase()}__${Date.now()}`;
-    setStatusMsg(null);
-    setStudentQuestions(prepareQuestionsForStudent(baseQs, seed));
+    const seed = `q${quarter}__${testSource}__${getOrCreateDeviceId()}__${accountKey}__${Date.now()}`;
+    setStudentQuestions(personalizeQuestionsForStudent(currentPool, seed));
     setStudentAnswers({});
     setStudentStarted(true);
+    setStatusMsg(null);
   };
 
-  const handleSelectStudentAnswer = (questionId: string, optIdx: number) => {
-    setStudentAnswers((prev) => ({
-      ...prev,
-      [questionId]: optIdx,
-    }));
-  };
-
-  const finalizeInPageStudentTest = useCallback(
+  const finalizeQuarterSubmission = useCallback(
     async (autoClosed = false, closeReason?: string | null) => {
-      const cleanName = studentName.trim();
-      if (!cleanName) {
-        if (!autoClosed) setStatusMsg(t.enterNameFirst);
-        return;
-      }
-      const accountKey = cleanName.toLowerCase().replace(/\s+/g, "_");
-      if (hasAlreadyEnteredSession(accountKey, cleanName)) {
-        if (!autoClosed) setStatusMsg(t.alreadySubmittedError);
+      const clean = studentName.trim();
+      if (!clean) return;
+      const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
+      if (hasAlreadySubmitted(accountKey, clean)) {
         setStudentStarted(false);
-        setShowInPageTest(false);
+        setShowTestForm(false);
         return;
       }
 
-      const activeSess = session || (await prepareSessionRecord());
-      setSubmittingStudent(true);
-      if (!autoClosed) setStatusMsg(null);
-
-      const qs =
-        studentQuestions.length > 0
-          ? studentQuestions
-          : activeSess.questions || [];
+      setSubmitting(true);
+      const qs = studentQuestions.length > 0 ? studentQuestions : currentPool;
       let score = 0;
-      const missedBySection = new Map<string, string[]>();
+      const missedList: string[] = [];
 
       qs.forEach((q, idx) => {
-        const qNum = idx + 1;
         const chosen = studentAnswers[q.id];
         if (chosen === q.correctIndex) {
           score += 1;
         } else {
-          const sec =
-            q.sectionTitle ||
-            (lang === "ru" ? "Основной раздел" : "Негизги бөлүм");
-          const tag =
+          missedList.push(
             chosen === undefined
               ? lang === "ru"
-                ? `№${qNum} (без ответа)`
-                : `№${qNum} (жоопсуз)`
-              : `№${qNum}`;
-          const list = missedBySection.get(sec) || [];
-          list.push(tag);
-          missedBySection.set(sec, list);
+                ? `№${idx + 1} (нет ответа)`
+                : `№${idx + 1} (жоопсуз)`
+              : `№${idx + 1}`
+          );
         }
       });
 
-      const maxScore = qs.length || activeSess.questionCount;
-      const percent =
-        maxScore > 0 ? Math.round((score / maxScore) * 1000) / 10 : 0;
-      const levelLabel = getKnowledgeLevel(percent, lang).label;
-      const missedSummary = Array.from(missedBySection.entries())
-        .map(([sec, nums]) => `${sec} (${nums.join(", ")})`)
-        .join("; ");
-      const missedSections =
-        missedSummary || (lang === "ru" ? "Ошибок нет" : "Ката табылган жок");
-      const recommendation = buildPersonalizedAdvice(
-        cleanName,
+      const maxScore = qs.length || 1;
+      const percent = Math.round((score / maxScore) * 1000) / 10;
+      const gInfo = getQuarterGrade(percent, lang);
+      const missedQuestions =
+        missedList.length > 0
+          ? missedList.join(", ")
+          : lang === "ru"
+          ? "Ошибок нет"
+          : "Ката жок";
+      const recommendation = buildQuarterAdvice(
+        clean,
+        quarter,
         percent,
-        missedSummary,
+        missedQuestions,
         lang,
-        submissions.length,
         autoClosed,
         closeReason
       );
 
-      const newSub: DiagnosticSubmissionRow = {
-        id: `sub-${Date.now().toString(36)}-${Math.random()
+      const newRow: QuarterSubmissionRow = {
+        id: `qsub-${Date.now().toString(36)}-${Math.random()
           .toString(36)
           .slice(2, 6)}`,
-        sessionId: activeSess.id,
+        quarter,
+        testSource,
         accountKey,
-        studentName: cleanName,
+        studentName: clean,
         score,
         maxScore,
         percent,
-        levelLabel,
-        missedSections,
+        gradeMark: gInfo.mark,
+        levelLabel: gInfo.label,
+        missedQuestions,
         recommendation,
         autoClosed,
         closeReason: autoClosed ? closeReason ?? t.leftTabReason : null,
         submittedAt: new Date().toISOString(),
-        expiresAt: activeSess.expiresAt,
+        deleteAt: activeDeleteAt,
       };
 
-      try {
-        await supabase.from("diagnostic_submissions").insert({
-          id: newSub.id,
-          session_id: newSub.sessionId,
-          account_key: newSub.accountKey,
-          student_name: newSub.studentName,
-          score: newSub.score,
-          max_score: newSub.maxScore,
-          percent: newSub.percent,
-          level_label: newSub.levelLabel,
-          missed_sections: newSub.missedSections,
-          recommendation: newSub.recommendation,
-          auto_closed: newSub.autoClosed,
-          close_reason: newSub.closeReason,
-          submitted_at: newSub.submittedAt,
-          expires_at: newSub.expiresAt,
-        });
-      } catch {
-        // ignore
-      }
-
-      const updatedSubs = [...submissions, newSub];
-      setSubmissions(updatedSubs);
+      const nextSubs = [...submissions, newRow];
+      setSubmissions(nextSubs);
       try {
         window.localStorage.setItem(
-          `bilim_diag_subs_v2:${activeSess.id}`,
-          JSON.stringify(updatedSubs)
+          submissionsStorageKey,
+          JSON.stringify(nextSubs)
         );
         window.localStorage.setItem(
-          `bilim_diag_used_account:${activeSess.id}:${accountKey}`,
+          `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`,
           "1"
         );
       } catch {
         // ignore
       }
 
-      setSubmittingStudent(false);
+      setSubmitting(false);
       setStudentStarted(false);
+      setShowTestForm(false);
       setStudentQuestions([]);
       setStudentAnswers({});
       setStudentName("");
-      setShowInPageTest(false);
       setStatusMsg(t.testSubmittedMsg);
     },
     [
       studentName,
-      t,
-      hasAlreadyEnteredSession,
-      session,
-      prepareSessionRecord,
+      hasAlreadySubmitted,
       studentQuestions,
+      currentPool,
       studentAnswers,
       lang,
+      quarter,
+      testSource,
+      t.leftTabReason,
+      t.testSubmittedMsg,
+      activeDeleteAt,
+      gradeLabel,
+      subjectInfo.slug,
       submissions,
+      submissionsStorageKey,
     ]
   );
 
   useEffect(() => {
-    if (!showInPageTest || !studentStarted || submittingStudent) return;
+    if (!showTestForm || !studentStarted || submitting) return;
 
-    const triggerAutoExit = () => {
+    const triggerAutoClose = () => {
       if (autoExitTriggeredRef.current) return;
       autoExitTriggeredRef.current = true;
-      void finalizeInPageStudentTest(true, t.leftTabReason);
+      void finalizeQuarterSubmission(true, t.leftTabReason);
     };
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        triggerAutoExit();
-      }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") triggerAutoClose();
     };
+    const onBlur = () => triggerAutoClose();
+    const onPageHide = () => triggerAutoClose();
 
-    const handleWindowBlur = () => {
-      triggerAutoExit();
-    };
-
-    const handlePageHide = () => {
-      triggerAutoExit();
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", handleWindowBlur);
-    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pagehide", onPageHide);
 
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", handleWindowBlur);
-      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, [
-    showInPageTest,
+    showTestForm,
     studentStarted,
-    submittingStudent,
-    finalizeInPageStudentTest,
+    submitting,
+    finalizeQuarterSubmission,
     t.leftTabReason,
   ]);
 
-  const handleSubmitInPageStudentTest = async () => {
-    await finalizeInPageStudentTest(false, null);
-  };
-
-  const shareUrl = useMemo(() => {
-    if (!session) return "";
-    if (typeof window === "undefined") return `/diag/${session.id}`;
-    return `${window.location.origin}/diag/${session.id}`;
-  }, [session]);
-
-  const handleCopyLink = async () => {
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setStatusMsg(t.linkCopied);
-    } catch {
-      setStatusMsg(shareUrl);
-    }
-  };
-
-  const analytics = useMemo(() => {
-    const maxScore = session?.questionCount || questionCount;
+  const stats = useMemo(() => {
     const count = submissions.length;
-
+    const maxScore = currentPool.length || 0;
     const avgScore =
       count > 0
         ? Math.round(
-            (submissions.reduce((a, b) => a + b.score, 0) / count) * 100
-          ) / 100
+            (submissions.reduce((a, b) => a + b.score, 0) / count) * 10
+          ) / 10
         : 0;
     const avgPercent =
       count > 0
@@ -1394,24 +1155,10 @@ function TeacherDiagnosticContent() {
             (submissions.reduce((a, b) => a + b.percent, 0) / count) * 10
           ) / 10
         : 0;
-    const classLevel = getKnowledgeLevel(avgPercent, lang);
-
-    const maxEarned =
-      count > 0 ? Math.max(...submissions.map((s) => s.score)) : 0;
-    const minEarned =
-      count > 0 ? Math.min(...submissions.map((s) => s.score)) : 0;
-
-    const enrolled = Math.max(count, Number(totalEnrolled) || count);
-    const attendanceRate =
-      enrolled > 0 ? Math.round((count / enrolled) * 1000) / 10 : 100;
-
-    const marks = submissions.map(
-      (s) => getKnowledgeLevel(s.percent, lang).gradeMark
-    );
-    const count5 = marks.filter((m) => m === "5").length;
-    const count4 = marks.filter((m) => m === "4").length;
-    const count3 = marks.filter((m) => m === "3").length;
-    const count2 = marks.filter((m) => m === "2").length;
+    const count5 = submissions.filter((s) => s.gradeMark === "5").length;
+    const count4 = submissions.filter((s) => s.gradeMark === "4").length;
+    const count3 = submissions.filter((s) => s.gradeMark === "3").length;
+    const count2 = submissions.filter((s) => s.gradeMark === "2").length;
 
     const qualityRate =
       count > 0 ? Math.round(((count5 + count4) / count) * 1000) / 10 : 0;
@@ -1420,541 +1167,213 @@ function TeacherDiagnosticContent() {
         ? Math.round(((count5 + count4 + count3) / count) * 1000) / 10
         : 0;
 
-    const pct = (n: number) =>
-      count > 0 ? Math.round((n / count) * 1000) / 10 : 0;
-
-    const secMap = new Map<string, number>();
-    submissions.forEach((s, idx) => {
-      const disp = localizeSubmissionForDisplay(s, session?.lang ?? lang, idx);
-      if (
-        disp.missedSections.toLowerCase().includes("ката табылган жок") ||
-        disp.missedSections.toLowerCase().includes("ошибок нет")
-      ) {
-        return;
-      }
-      for (const part of disp.missedSections
-        .split(";")
-        .map((x) => x.replace(/\(№[^)]*\)/g, "").trim())
-        .filter(Boolean)) {
-        secMap.set(part, (secMap.get(part) || 0) + 1);
-      }
-    });
-
-    const topMissed = Array.from(secMap.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(
-        ([sec, n]) =>
-          `${sec} (${Math.round((n / Math.max(1, count)) * 100)}% ${
-            t.errorFreqSuffix
-          })`
-      );
-
     return {
-      maxScore,
       count,
+      maxScore,
       avgScore,
       avgPercent,
-      classLevel,
-      maxEarned,
-      minEarned,
-      enrolled,
-      attendanceRate,
       count5,
       count4,
       count3,
       count2,
-      pct5: pct(count5),
-      pct4: pct(count4),
-      pct3: pct(count3),
-      pct2: pct(count2),
       qualityRate,
       passRate,
-      topMissed,
     };
-  }, [
-    session,
-    questionCount,
-    submissions,
-    totalEnrolled,
-    lang,
-    t.errorFreqSuffix,
-  ]);
+  }, [submissions, currentPool.length]);
 
-  const activeQCount = session?.questionCount || questionCount;
-  const activeDuration = session?.durationMinutes || durationMinutes;
-  const sessionDateText = useMemo(() => {
-    if (!mounted) return "";
-    if (session?.createdAt) {
-      return formatDotDate(new Date(session.createdAt));
-    }
-    return formatDotDate(new Date());
-  }, [mounted, session?.createdAt]);
+  const handleSaveExcel = () => {
+    const todayStr = formatDotDate(new Date());
+    const avgGradeLabel = getQuarterGrade(stats.avgPercent, lang).label;
+    const kindText =
+      testSource === "teacher" ? t.teacherKindText : t.baseKindText;
 
-  const scheduleDeletion = async (): Promise<boolean> => {
-    if (!session) return false;
-    const deleteAt = new Date(Date.now() + 10 * 60 * 1000);
-    if (new Date(session.expiresAt).getTime() <= deleteAt.getTime()) return true;
+    const bodyRowsHtml =
+      submissions.length === 0
+        ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:10px;">${escapeHtml(
+            t.emptySubmissions
+          )}</td></tr>`
+        : submissions
+            .map((s, idx) => {
+              const nameDisplay = s.autoClosed
+                ? `${s.studentName} (${t.autoClosedBadge}${
+                    s.closeReason ? `: ${s.closeReason}` : ""
+                  })`
+                : s.studentName;
+              return `<tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td>${escapeHtml(nameDisplay)}</td>
+                <td style="text-align:center;">${s.maxScore}</td>
+                <td style="text-align:center;">${s.score}</td>
+                <td style="text-align:center;">${s.percent}%</td>
+                <td>${escapeHtml(getQuarterGrade(s.percent, lang).label)}</td>
+                <td>${escapeHtml(s.missedQuestions)}</td>
+                <td>${escapeHtml(s.recommendation)}</td>
+              </tr>`;
+            })
+            .join("");
 
-    let ok = true;
-    try {
-      const { error } = await supabase.rpc("schedule_diagnostic_deletion", {
-        p_session_id: session.id,
-        p_minutes: 10,
-      });
-      if (error) {
-        console.warn(
-          "schedule_diagnostic_deletion:",
-          error.message || error
+    const excelHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; font-size: 12pt; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
+    th { background-color: #0f766e; color: #ffffff; font-weight: bold; }
+    .meta { font-weight: bold; margin-bottom: 10px; }
+    .avg-row td { background-color: #f0fdfa; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>${escapeHtml(t.tableTitle)}</h2>
+  <div class="meta">
+    ${escapeHtml(t.subjectClass)}: ${escapeHtml(
+      subjectInfo.label
+    )}, ${escapeHtml(gradeLabel)} |
+    ${escapeHtml(t.quarterLabel)}: ${quarter}${escapeHtml(t.quarterUnit)} |
+    ${escapeHtml(t.testKindLabel)}: ${escapeHtml(kindText)} |
+    ${escapeHtml(t.dateLabel)}: ${escapeHtml(todayStr)}
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>${escapeHtml(t.colNo)}</th>
+        <th>${escapeHtml(t.colName)}</th>
+        <th>${escapeHtml(t.colMax)}</th>
+        <th>${escapeHtml(t.colScore)}</th>
+        <th>${escapeHtml(t.colPercent)}</th>
+        <th>${escapeHtml(t.colMark)}</th>
+        <th>${escapeHtml(t.colMissed)}</th>
+        <th>${escapeHtml(t.colRec)}</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${bodyRowsHtml}
+      <tr class="avg-row">
+        <td colspan="2">${escapeHtml(t.avgRow)}</td>
+        <td style="text-align:center;">${stats.maxScore}</td>
+        <td style="text-align:center;">${stats.avgScore}</td>
+        <td style="text-align:center;">${stats.avgPercent}%</td>
+        <td>${escapeHtml(avgGradeLabel)}</td>
+        <td colspan="2">${escapeHtml(
+          `${t.qualityLabel}: ${stats.qualityRate}% • ${t.passLabel}: ${stats.passRate}% («5»: ${stats.count5}, «4»: ${stats.count4}, «3»: ${stats.count3}, «2»: ${stats.count2})`
+        )}</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(["\ufeff", excelHtml], {
+      type: "application/vnd.ms-excel;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cheirektik-test-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}.xls`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    if (submissions.length > 0) {
+      const deleteAtIso = new Date(Date.now() + FIFTEEN_MINUTES_MS).toISOString();
+      const updated = submissions.map((s) => ({
+        ...s,
+        deleteAt: deleteAtIso,
+      }));
+      setSubmissions(updated);
+      try {
+        window.localStorage.setItem(
+          submissionsStorageKey,
+          JSON.stringify(updated)
         );
-        ok = false;
+      } catch {
+        // ignore
       }
-    } catch {
-      ok = false;
+      setStatusMsg(t.excelSavedDelete15m);
+    } else {
+      setStatusMsg(t.excelSavedDelete15m);
     }
-
-    const iso = deleteAt.toISOString();
-    const updatedSession = { ...session, expiresAt: iso };
-    const updatedSubs = submissions.map((s) => ({ ...s, expiresAt: iso }));
-    try {
-      window.localStorage.setItem(
-        localSessionKey,
-        JSON.stringify(updatedSession)
-      );
-      window.localStorage.setItem(
-        `bilim_diag_session_lookup:${session.id}`,
-        JSON.stringify(updatedSession)
-      );
-      window.localStorage.setItem(
-        `bilim_diag_subs_v2:${session.id}`,
-        JSON.stringify(updatedSubs)
-      );
-    } catch {
-      // ignore
-    }
-    setSession(updatedSession);
-    setSubmissions(updatedSubs);
-    return ok;
   };
 
-  const handleSaveAsImage = async () => {
+  const handleSavePng = () => {
     setExportingImg(true);
-    setStatusMsg(null);
-
     try {
-      const tableWidth = 1920;
-      const padX = 36;
-      const innerWidth = tableWidth - padX * 2;
-      const lineHeight = 20;
-      const cellPadY = 10;
-      const cellPadX = 10;
-
-      const colWidths = [52, 210, 115, 115, 110, 165, 470, 619];
-
-      type TableRowSpec = {
-        cells: {
-          colSpan: number;
-          text: string;
-          bg?: string;
-          bold?: boolean;
-          color?: string;
-        }[];
-      };
-
-      const rows: TableRowSpec[] = [];
-
-      if (submissions.length === 0) {
-        rows.push({
-          cells: [
-            {
-              colSpan: 8,
-              text: t.emptySubmissions,
-              bg: "#ffffff",
-              bold: true,
-              color: "#64748b",
-            },
-          ],
-        });
-      } else {
-        submissions.forEach((sub, idx) => {
-          const disp = localizeSubmissionForDisplay(
-            sub,
-            session?.lang ?? lang,
-            idx
-          );
-          const rowBg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
-          const nameText = sub.autoClosed
-            ? `${sub.studentName} [${t.autoClosedBadge}${
-                sub.closeReason ? `: ${sub.closeReason}` : ""
-              }]`
-            : sub.studentName;
-
-          rows.push({
-            cells: [
-              {
-                colSpan: 1,
-                text: String(idx + 1),
-                bg: rowBg,
-                bold: true,
-                color: "#0f172a",
-              },
-              {
-                colSpan: 1,
-                text: nameText,
-                bg: rowBg,
-                bold: true,
-                color: "#0f172a",
-              },
-              {
-                colSpan: 1,
-                text: String(sub.maxScore),
-                bg: rowBg,
-                bold: false,
-                color: "#1e293b",
-              },
-              {
-                colSpan: 1,
-                text: String(sub.score),
-                bg: rowBg,
-                bold: true,
-                color: "#1e3a8a",
-              },
-              {
-                colSpan: 1,
-                text: `${sub.percent}%`,
-                bg: rowBg,
-                bold: true,
-                color: "#0f172a",
-              },
-              {
-                colSpan: 1,
-                text: disp.levelLabel,
-                bg: rowBg,
-                bold: true,
-                color: "#0f172a",
-              },
-              {
-                colSpan: 1,
-                text: disp.missedSections,
-                bg: rowBg,
-                bold: false,
-                color: "#334155",
-              },
-              {
-                colSpan: 1,
-                text: disp.recommendation,
-                bg: rowBg,
-                bold: false,
-                color: "#334155",
-              },
-            ],
-          });
-        });
-      }
-
-      rows.push({
-        cells: [
-          {
-            colSpan: 2,
-            text: t.avgRow,
-            bg: "#eff6ff",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: String(analytics.maxScore),
-            bg: "#eff6ff",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: String(analytics.avgScore),
-            bg: "#eff6ff",
-            bold: true,
-            color: "#1e3a8a",
-          },
-          {
-            colSpan: 1,
-            text: `${analytics.avgPercent}%`,
-            bg: "#eff6ff",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: analytics.classLevel.label,
-            bg: "#eff6ff",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text:
-              analytics.topMissed.length > 0
-                ? `${t.mostCommonPrefix}: ${analytics.topMissed.join("; ")}`
-                : t.noTopMissed,
-            bg: "#eff6ff",
-            bold: false,
-            color: "#1e293b",
-          },
-          {
-            colSpan: 1,
-            text: t.avgAdvice,
-            bg: "#eff6ff",
-            bold: false,
-            color: "#1e293b",
-          },
-        ],
-      });
-
-      rows.push({
-        cells: [
-          {
-            colSpan: 2,
-            text: t.missedRow,
-            bg: "#fffbeb",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 4,
-            text: `${t.attended}: ${analytics.count} / ${analytics.enrolled} ${t.studentsWord} (${analytics.attendanceRate}%) • ${t.highestShort}: ${analytics.maxEarned} ${t.ptsShort} • ${t.lowestShort}: ${analytics.minEarned} ${t.ptsShort}`,
-            bg: "#fffbeb",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text:
-              analytics.topMissed.length > 0
-                ? analytics.topMissed.join(", ")
-                : t.sectionAnalysisFallback,
-            bg: "#fffbeb",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: t.missedAdvice,
-            bg: "#fffbeb",
-            bold: false,
-            color: "#1e293b",
-          },
-        ],
-      });
-
-      rows.push({
-        cells: [
-          {
-            colSpan: 2,
-            text: t.qualityRow,
-            bg: "#ecfdf5",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 4,
-            text: `${t.qualityLabel}: ${analytics.qualityRate}% • ${t.passLabel}: ${analytics.passRate}%`,
-            bg: "#ecfdf5",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: t.mainTopicsRepeat,
-            bg: "#ecfdf5",
-            bold: true,
-            color: "#0f172a",
-          },
-          {
-            colSpan: 1,
-            text: `${t.levelsBreakdownPrefix}: «5» ${analytics.count5} ${t.studentsWord} (${analytics.pct5}%) • «4» ${analytics.count4} ${t.studentsWord} (${analytics.pct4}%) • «3» ${analytics.count3} ${t.studentsWord} (${analytics.pct3}%) • «2» ${analytics.count2} ${t.studentsWord} (${analytics.pct2}%)`,
-            bg: "#ecfdf5",
-            bold: false,
-            color: "#1e293b",
-          },
-        ],
-      });
-
-      const measureCanvas = document.createElement("canvas");
-      const mCtx = measureCanvas.getContext("2d");
-      if (!mCtx) return;
-
-      const getSpanWidth = (startCol: number, colSpan: number) => {
-        let sum = 0;
-        for (let c = startCol; c < startCol + colSpan; c++) {
-          sum += colWidths[c] || 120;
-        }
-        return sum;
-      };
-
-      const computedRowHeights = rows.map((r) => {
-        let maxLines = 1;
-        let colCursor = 0;
-        for (const cell of r.cells) {
-          const w = getSpanWidth(colCursor, cell.colSpan) - cellPadX * 2;
-          mCtx.font = cell.bold
-            ? "bold 14px Arial, sans-serif"
-            : "14px Arial, sans-serif";
-          const wrapped = wrapCanvasText(mCtx, cell.text, Math.max(60, w));
-          if (wrapped.length > maxLines) maxLines = wrapped.length;
-          colCursor += cell.colSpan;
-        }
-        return Math.max(38, maxLines * lineHeight + cellPadY * 2);
-      });
-
-      const headerTopH = 38;
-      const headerSubH = 44;
-      const tableBodyHeight = computedRowHeights.reduce((a, b) => a + b, 0);
-      const totalHeight = 140 + headerTopH + headerSubH + tableBodyHeight + 70;
-
+      const width = 1400;
+      const rowH = 38;
+      const height = 220 + Math.max(1, submissions.length) * rowH;
       const canvas = document.createElement("canvas");
-      const scale = 2;
-      canvas.width = tableWidth * scale;
-      canvas.height = totalHeight * scale;
+      canvas.width = width;
+      canvas.height = height;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      ctx.scale(scale, scale);
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, tableWidth, totalHeight);
+      ctx.fillRect(0, 0, width, height);
 
-      ctx.fillStyle = "#1b4f8c";
-      ctx.font = "bold 24px Arial, sans-serif";
-      ctx.fillText(t.tableTitle, padX, 46);
+      ctx.fillStyle = "#0f766e";
+      ctx.font = "bold 22px Arial, sans-serif";
+      ctx.fillText(
+        `${t.tableTitle} — ${gradeLabel}, ${subjectInfo.label} (${quarter}${t.quarterUnit})`,
+        30,
+        44
+      );
 
-      ctx.strokeStyle = "#1b4f8c";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(padX, 60);
-      ctx.lineTo(padX + innerWidth, 60);
-      ctx.stroke();
-
-      ctx.fillStyle = "#1e293b";
-      ctx.font = "bold 15px Arial, sans-serif";
-      const metaLine = `${t.subjectClass}: ${subjectInfo.label}, ${gradeLabel}     |     ${t.testTypeLabel}: ${t.testTypePrefix} (${activeQCount} ${t.questionsUnit}, ${analytics.maxScore} ${t.pointsUnit}, ${activeDuration} ${t.minutesUnit})     |     ${t.dateLabel}: ${
-        sessionDateText || formatDotDate(new Date())
-      }`;
-      ctx.fillText(metaLine, padX, 88);
-
-      const tableStartY = 112;
-
-      const topGroups = [
-        { startCol: 0, span: 2, title: t.grpStudents },
-        { startCol: 2, span: 4, title: t.grpResults },
-        { startCol: 6, span: 2, title: t.grpAnalysis },
-      ];
-
+      ctx.fillStyle = "#334155";
       ctx.font = "bold 14px Arial, sans-serif";
-      for (const grp of topGroups) {
-        let gx = padX;
-        for (let c = 0; c < grp.startCol; c++) gx += colWidths[c];
-        const gw = getSpanWidth(grp.startCol, grp.span);
-        ctx.fillStyle = "#1b4f8c";
-        ctx.fillRect(gx, tableStartY, gw, headerTopH);
-        ctx.strokeStyle = "#cbd5e1";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(gx, tableStartY, gw, headerTopH);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText(grp.title, gx + cellPadX, tableStartY + 24);
-      }
+      ctx.fillText(
+        `${t.dateLabel}: ${formatDotDate(new Date())} | ${t.qualityLabel}: ${
+          stats.qualityRate
+        }% | ${t.passLabel}: ${stats.passRate}%`,
+        30,
+        74
+      );
 
-      const subHeaders = [
-        t.colNo,
-        t.colName,
-        t.colMax,
-        t.colScore,
-        t.colPercent,
-        t.colLevel,
-        t.colMissed,
-        t.colRec,
-      ];
-
-      const subHeaderY = tableStartY + headerTopH;
-      let sx = padX;
+      let y = 110;
+      ctx.fillStyle = "#0f766e";
+      ctx.fillRect(30, y, width - 60, rowH);
+      ctx.fillStyle = "#ffffff";
       ctx.font = "bold 13px Arial, sans-serif";
-      subHeaders.forEach((hText, idx) => {
-        const w = colWidths[idx];
-        ctx.fillStyle = "#2c65a8";
-        ctx.fillRect(sx, subHeaderY, w, headerSubH);
+      ctx.fillText(
+        `${t.colNo}   ${t.colName}                          ${t.colScore}      ${t.colPercent}      ${t.colMark}            ${t.colMissed}`,
+        42,
+        y + 24
+      );
+
+      y += rowH;
+      submissions.forEach((s, idx) => {
+        ctx.fillStyle = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
+        ctx.fillRect(30, y, width - 60, rowH);
         ctx.strokeStyle = "#cbd5e1";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(sx, subHeaderY, w, headerSubH);
-        ctx.fillStyle = "#ffffff";
-        const wrappedH = wrapCanvasText(ctx, hText, w - cellPadX * 2);
-        wrappedH.slice(0, 2).forEach((wl, lIdx) => {
-          ctx.fillText(wl, sx + cellPadX, subHeaderY + 18 + lIdx * 16);
-        });
-        sx += w;
-      });
+        ctx.strokeRect(30, y, width - 60, rowH);
 
-      let curY = subHeaderY + headerSubH;
-      rows.forEach((r, rIdx) => {
-        const rh = computedRowHeights[rIdx];
-        let colCursor = 0;
-
-        for (const cell of r.cells) {
-          let cx = padX;
-          for (let c = 0; c < colCursor; c++) cx += colWidths[c];
-          const cw = getSpanWidth(colCursor, cell.colSpan);
-
-          ctx.fillStyle = cell.bg || "#ffffff";
-          ctx.fillRect(cx, curY, cw, rh);
-          ctx.strokeStyle = "#cbd5e1";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(cx, curY, cw, rh);
-
-          ctx.font = cell.bold
-            ? "bold 14px Arial, sans-serif"
-            : "14px Arial, sans-serif";
-          ctx.fillStyle = cell.color || "#0f172a";
-
-          const wrappedLines = wrapCanvasText(
-            ctx,
-            cell.text,
-            Math.max(60, cw - cellPadX * 2)
-          );
-          wrappedLines.forEach((wLine, lIdx) => {
-            ctx.fillText(
-              wLine,
-              cx + cellPadX,
-              curY + cellPadY + 14 + lIdx * lineHeight
-            );
-          });
-
-          colCursor += cell.colSpan;
-        }
-
-        curY += rh;
-      });
-
-      ctx.fillStyle = "#475569";
-      ctx.font = "13px Arial, sans-serif";
-      const footLines = wrapCanvasText(ctx, t.footnote, innerWidth);
-      footLines.forEach((fl, i) => {
-        ctx.fillText(fl, padX, curY + 24 + i * 18);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "13px Arial, sans-serif";
+        ctx.fillText(
+          `${idx + 1}.   ${s.studentName}   |   ${s.score}/${s.maxScore}   |   ${
+            s.percent
+          }%   |   ${s.levelLabel}   |   ${s.missedQuestions}`,
+          42,
+          y + 24
+        );
+        y += rowH;
       });
 
       const link = document.createElement("a");
-      link.download = `diagnostika-${gradeLabel}-${subjectInfo.slug}-${lang}.png`;
+      link.download = `cheirektik-test-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
-      const deletionOk = await scheduleDeletion();
-      setStatusMsg(deletionOk ? t.imgSavedDelete : t.deleteFailed);
     } finally {
       setExportingImg(false);
     }
   };
 
   const activeQuestions =
-    studentQuestions.length > 0 ? studentQuestions : session?.questions || [];
+    studentQuestions.length > 0 ? studentQuestions : currentPool;
   const answeredCount = Object.keys(studentAnswers).length;
 
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-5">
+      <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1970,15 +1389,20 @@ function TeacherDiagnosticContent() {
             >
               {t.back}
             </button>
-            <span className="rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700">
+            <span className="rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-extrabold text-teal-800">
               {gradeLabel}
             </span>
-            <span className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700">
+            <span className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
               {subjectInfo.label}
             </span>
-            {mounted && session && (
-              <span className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
-                ⏳ {t.timeLeft}: {formatRemainingTime(session.expiresAt, lang)}
+            <span className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">
+              {quarter}
+              {t.quarterUnit}
+            </span>
+            {activeDeleteAt && (
+              <span className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700">
+                ⏱ {t.deleteCountdownPrefix}:{" "}
+                {formatRemainingMinutesSec(activeDeleteAt)}
               </span>
             )}
           </div>
@@ -1986,16 +1410,23 @@ function TeacherDiagnosticContent() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={pruneAndLoad}
+              onClick={loadQuarterData}
               className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               {t.refresh}
             </button>
             <button
               type="button"
+              onClick={handleSaveExcel}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
+            >
+              {t.saveExcel}
+            </button>
+            <button
+              type="button"
               disabled={exportingImg || submissions.length === 0}
-              onClick={handleSaveAsImage}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              onClick={handleSavePng}
+              className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
             >
               {exportingImg ? t.savingImg : t.saveImg}
             </button>
@@ -2003,86 +1434,117 @@ function TeacherDiagnosticContent() {
         </div>
 
         {statusMsg && (
-          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-900">
+          <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-900">
             {statusMsg}
           </div>
         )}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-sm font-extrabold text-slate-800">
-            {t.setupTitle} ({gradeLabel} • {subjectInfo.label})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
+              {t.quarterHeaderTitle} ({gradeLabel} • {subjectInfo.label})
+            </h1>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                {t.qCountLabel}
-              </label>
-              <input
-                type="number"
-                min={10}
-                max={60}
-                value={questionCount}
-                onChange={(e) =>
-                  setQuestionCount(
-                    Math.max(10, Math.min(60, Number(e.target.value) || 10))
-                  )
-                }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                {t.durationLabel}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={180}
-                value={durationMinutes}
-                onChange={(e) =>
-                  setDurationMinutes(
-                    Math.max(1, Number(e.target.value) || 15)
-                  )
-                }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">
                 {t.langLabel}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
+              </span>
+              <button
+                type="button"
+                onClick={() => setLang("ky")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  lang === "ky"
+                    ? "bg-teal-700 text-white"
+                    : "border border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                {t.kyBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang("ru")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  lang === "ru"
+                    ? "bg-teal-700 text-white"
+                    : "border border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                {t.ruBtn}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="mb-2 text-xs font-bold text-slate-600">
+              {t.selectQuarterLabel}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {[1, 2, 3, 4].map((qNum) => (
                 <button
+                  key={qNum}
                   type="button"
-                  onClick={() => handleSelectLanguage("ky")}
-                  className={`rounded-xl border py-2 text-xs font-extrabold cursor-pointer ${
-                    lang === "ky"
-                      ? "border-blue-600 bg-blue-600 text-white"
-                      : "border-slate-300 bg-white text-slate-700"
+                  onClick={() => handleSelectQuarter(qNum)}
+                  className={`rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                    quarter === qNum
+                      ? "border-teal-700 bg-teal-700 text-white shadow-xs"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {t.kyBtn}
+                  {qNum}
+                  {t.quarterUnit}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectLanguage("ru")}
-                  className={`rounded-xl border py-2 text-xs font-extrabold cursor-pointer ${
-                    lang === "ru"
-                      ? "border-blue-600 bg-blue-600 text-white"
-                      : "border-slate-300 bg-white text-slate-700"
-                  }`}
-                >
-                  {t.ruBtn}
-                </button>
-              </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => handleSwitchTestSource("base")}
+              className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                testSource === "base"
+                  ? "border-teal-700 bg-teal-50 text-teal-900"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {t.baseTabBtn} ({baseQuestions.length} {t.questionsUnit})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchTestSource("teacher")}
+              className={`rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                testSource === "teacher"
+                  ? "border-amber-600 bg-amber-50 text-amber-950"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {t.teacherTabBtn} ({teacherQuestions.length} {t.questionsUnit})
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAddForm((prev) => !prev)}
+                className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+              >
+                {showAddForm ? t.hideAddFormBtn : t.addQuestionBtn}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+              >
+                {t.copyLinkBtn}
+              </button>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                {t.enrolledLabel}
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold text-slate-600">
+                {t.enrolledLabel}:
               </label>
               <input
                 type="number"
@@ -2091,60 +1553,151 @@ function TeacherDiagnosticContent() {
                 onChange={(e) =>
                   setTotalEnrolled(Math.max(1, Number(e.target.value) || 30))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
+                className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
               />
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={creating}
-                onClick={handleCreateSession}
-                className="rounded-xl bg-[#1b4f8c] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#153e70] disabled:opacity-50 cursor-pointer"
-              >
-                {creating ? t.creatingBtn : t.createBtn}
-              </button>
+          {showAddForm && (
+            <div className="mt-5 rounded-2xl border-2 border-amber-200 bg-amber-50/40 p-4 sm:p-5">
+              <h2 className="text-sm font-extrabold text-amber-950">
+                {t.addPanelTitle}
+              </h2>
+              <p className="mt-1 text-xs font-medium text-amber-900">
+                {t.addPanelNote}
+              </p>
 
-              <button
-                type="button"
-                disabled={creating}
-                style={{ touchAction: "manipulation" }}
-                onClick={() =>
-                  showInPageTest
-                    ? setShowInPageTest(false)
-                    : handleOpenInPageTest()
-                }
-                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              <form
+                onSubmit={(e) => void handleAddTeacherQuestion(e)}
+                className="mt-4 space-y-3"
               >
-                {showInPageTest ? t.hideTestBtn : t.takeHereBtn}
-              </button>
-            </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-800">
+                    {t.topicLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={customTopic}
+                    onChange={(e) => setCustomTopic(e.target.value)}
+                    placeholder={t.topicPlaceholder}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                  />
+                </div>
 
-            {session && (
-              <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={shareUrl}
-                  className="min-w-[240px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
-                />
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  {t.copyBtn}
-                </button>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-800">
+                    {t.qTextLabel}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={customQuestionText}
+                    onChange={(e) => setCustomQuestionText(e.target.value)}
+                    placeholder={t.qTextPlaceholder}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {customOptions.map((optVal, idx) => (
+                    <div key={idx}>
+                      <label className="mb-1 block text-xs font-bold text-slate-700">
+                        {t.optLabel} {String.fromCharCode(65 + idx)}
+                      </label>
+                      <input
+                        type="text"
+                        value={optVal}
+                        onChange={(e) => {
+                          const next = [...customOptions];
+                          next[idx] = e.target.value;
+                          setCustomOptions(next);
+                        }}
+                        placeholder={`${t.optLabel} ${String.fromCharCode(
+                          65 + idx
+                        )}`}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-800">
+                      {t.correctOptLabel}:
+                    </label>
+                    <select
+                      value={customCorrectIndex}
+                      onChange={(e) =>
+                        setCustomCorrectIndex(Number(e.target.value))
+                      }
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                    >
+                      <option value={0}>A</option>
+                      <option value={1}>Б / B</option>
+                      <option value={2}>В / C</option>
+                      <option value={3}>Г / D</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+                  >
+                    {t.saveCustomQBtn}
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-5 border-t border-amber-200 pt-4">
+                <div className="text-xs font-extrabold text-slate-900">
+                  {t.customListTitle} ({teacherQuestions.length})
+                </div>
+
+                {teacherQuestions.length === 0 ? (
+                  <p className="mt-2 text-xs font-medium text-slate-600">
+                    {t.noCustomQuestions}
+                  </p>
+                ) : (
+                  <div className="mt-2.5 space-y-2">
+                    {teacherQuestions.map((tq, idx) => (
+                      <div
+                        key={tq.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-slate-900">
+                            {idx + 1}. {tq.questionText}
+                          </div>
+                          <div className="text-[11px] font-semibold text-amber-800">
+                            {tq.sectionTitle} •{" "}
+                            {formatRemaining12h(tq.expiresAt, lang)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeleteTeacherQuestion(tq.id)
+                          }
+                          className="rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          {t.deleteQBtn}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          {showInPageTest && (
-            <div className="mt-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-4 sm:p-5">
+          {showTestForm && (
+            <div className="mt-5 rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-4 sm:p-5">
               {!studentStarted ? (
                 <div className="max-w-md space-y-3">
+                  <div className="text-xs font-extrabold text-teal-900">
+                    {testSource === "teacher" ? t.teacherTabBtn : t.baseTabBtn}{" "}
+                    ({currentPool.length} {t.questionsUnit})
+                  </div>
                   <label className="block text-xs font-bold text-slate-800">
                     {t.studentNameLabel}
                   </label>
@@ -2157,9 +1710,8 @@ function TeacherDiagnosticContent() {
                   />
                   <button
                     type="button"
-                    style={{ touchAction: "manipulation" }}
-                    onClick={handleStartStudentInPage}
-                    className="w-full rounded-xl bg-[#1b4f8c] py-3 text-sm font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+                    onClick={handleStartStudent}
+                    className="w-full rounded-xl bg-teal-700 py-3 text-sm font-extrabold text-white hover:bg-teal-800 cursor-pointer"
                   >
                     {t.startStudentTestBtn}
                   </button>
@@ -2167,7 +1719,14 @@ function TeacherDiagnosticContent() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
-                    <span>{studentName}</span>
+                    <span>
+                      {studentName} • {quarter}
+                      {t.quarterUnit} (
+                      {testSource === "teacher"
+                        ? t.teacherKindText
+                        : t.baseKindText}
+                      )
+                    </span>
                     <span>
                       {t.answeredLabel}: {answeredCount} /{" "}
                       {activeQuestions.length}
@@ -2182,7 +1741,7 @@ function TeacherDiagnosticContent() {
                           key={q.id}
                           className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                         >
-                          <div className="text-[11px] font-bold text-slate-500">
+                          <div className="text-[11px] font-bold text-teal-700">
                             {q.sectionTitle}
                           </div>
                           <div className="mt-1 text-sm font-bold text-slate-900">
@@ -2196,33 +1755,28 @@ function TeacherDiagnosticContent() {
                                 <button
                                   key={`${q.id}-opt-${optIdx}`}
                                   type="button"
-                                  role="radio"
-                                  aria-checked={isSelected}
-                                  style={{
-                                    touchAction: "manipulation",
-                                    WebkitTapHighlightColor: "transparent",
-                                  }}
                                   onClick={() =>
-                                    handleSelectStudentAnswer(q.id, optIdx)
+                                    setStudentAnswers((prev) => ({
+                                      ...prev,
+                                      [q.id]: optIdx,
+                                    }))
                                   }
-                                  className={`flex min-h-[48px] w-full select-none items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition active:scale-[0.99] cursor-pointer sm:text-sm ${
+                                  className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition cursor-pointer sm:text-sm ${
                                     isSelected
-                                      ? "border-blue-600 bg-blue-50 text-blue-950"
+                                      ? "border-teal-600 bg-teal-50 text-teal-950"
                                       : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
                                   }`}
                                 >
                                   <span
                                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold ${
                                       isSelected
-                                        ? "border-blue-600 bg-blue-600 text-white"
+                                        ? "border-teal-600 bg-teal-600 text-white"
                                         : "border-slate-400 text-slate-500"
                                     }`}
                                   >
                                     {String.fromCharCode(65 + optIdx)}
                                   </span>
-                                  <span className="flex-1 leading-snug">
-                                    {opt}
-                                  </span>
+                                  <span className="flex-1">{opt}</span>
                                 </button>
                               );
                             })}
@@ -2234,14 +1788,11 @@ function TeacherDiagnosticContent() {
 
                   <button
                     type="button"
-                    disabled={submittingStudent}
-                    style={{ touchAction: "manipulation" }}
-                    onClick={handleSubmitInPageStudentTest}
+                    disabled={submitting}
+                    onClick={() => void finalizeQuarterSubmission(false, null)}
                     className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                   >
-                    {submittingStudent
-                      ? t.submittingTestBtn
-                      : t.submitTestBtn}
+                    {submitting ? t.submittingTestBtn : t.submitTestBtn}
                   </button>
                 </div>
               )}
@@ -2249,27 +1800,26 @@ function TeacherDiagnosticContent() {
           )}
         </div>
 
-        <div
-          ref={tableExportRef}
-          className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6"
-        >
-          <div className="mb-3 border-b-2 border-[#1b4f8c] pb-2.5">
-            <h1 className="text-lg font-extrabold text-[#1b4f8c] sm:text-xl">
+        <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6">
+          <div className="mb-3 border-b-2 border-teal-700 pb-2.5">
+            <h2 className="text-lg font-extrabold text-teal-800 sm:text-xl">
               {t.tableTitle}
-            </h1>
+            </h2>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs font-semibold text-slate-700">
               <span>
                 <strong>{t.subjectClass}:</strong> {subjectInfo.label},{" "}
                 {gradeLabel}
               </span>
               <span>
-                <strong>{t.testTypeLabel}:</strong> {t.testTypePrefix} (
-                {activeQCount} {t.questionsUnit}, {analytics.maxScore}{" "}
-                {t.pointsUnit}, {activeDuration} {t.minutesUnit})
+                <strong>{t.quarterLabel}:</strong> {quarter}
+                {t.quarterUnit} ({stats.maxScore} {t.questionsUnit})
               </span>
               <span>
-                <strong>{t.dateLabel}:</strong>{" "}
-                <strong>{sessionDateText}</strong>
+                <strong>{t.testKindLabel}:</strong>{" "}
+                {testSource === "teacher" ? t.teacherKindText : t.baseKindText}
+              </span>
+              <span>
+                <strong>{t.dateLabel}:</strong> {formatDotDate(new Date())}
               </span>
             </div>
           </div>
@@ -2277,27 +1827,7 @@ function TeacherDiagnosticContent() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="bg-[#1b4f8c] text-white">
-                  <th
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 font-extrabold"
-                  >
-                    {t.grpStudents}
-                  </th>
-                  <th
-                    colSpan={4}
-                    className="border border-slate-300 px-3 py-2 font-extrabold"
-                  >
-                    {t.grpResults}
-                  </th>
-                  <th
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 font-extrabold"
-                  >
-                    {t.grpAnalysis}
-                  </th>
-                </tr>
-                <tr className="bg-[#2c65a8] text-white">
+                <tr className="bg-teal-700 text-white">
                   <th className="border border-slate-300 px-2.5 py-2 font-bold">
                     {t.colNo}
                   </th>
@@ -2314,7 +1844,7 @@ function TeacherDiagnosticContent() {
                     {t.colPercent}
                   </th>
                   <th className="border border-slate-300 px-3 py-2 font-bold">
-                    {t.colLevel}
+                    {t.colMark}
                   </th>
                   <th className="border border-slate-300 px-3 py-2 font-bold">
                     {t.colMissed}
@@ -2336,50 +1866,43 @@ function TeacherDiagnosticContent() {
                     </td>
                   </tr>
                 ) : (
-                  submissions.map((sub, idx) => {
-                    const disp = localizeSubmissionForDisplay(
-                      sub,
-                      session?.lang ?? lang,
-                      idx
-                    );
-                    return (
-                      <tr key={sub.id} className="even:bg-slate-50/70">
-                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                          {idx + 1}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
-                          <div>{sub.studentName}</div>
-                          {sub.autoClosed && (
-                            <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
-                              {t.autoClosedBadge}
-                              {sub.closeReason ? `: ${sub.closeReason}` : ""}
-                            </span>
-                          )}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 font-semibold">
-                          {sub.maxScore}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-blue-900">
-                          {sub.score}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                          {sub.percent}%
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 font-bold">
-                          {disp.levelLabel}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                          {disp.missedSections}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-slate-700">
-                          {disp.recommendation}
-                        </td>
-                      </tr>
-                    );
-                  })
+                  submissions.map((sub, idx) => (
+                    <tr key={sub.id} className="even:bg-slate-50/70">
+                      <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                        {idx + 1}
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
+                        <div>{sub.studentName}</div>
+                        {sub.autoClosed && (
+                          <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                            {t.autoClosedBadge}
+                            {sub.closeReason ? `: ${sub.closeReason}` : ""}
+                          </span>
+                        )}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-2">
+                        {sub.maxScore}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-teal-900">
+                        {sub.score}
+                      </td>
+                      <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                        {sub.percent}%
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 font-extrabold">
+                        {getQuarterGrade(sub.percent, lang).label}
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 text-slate-700">
+                        {sub.missedQuestions}
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 text-slate-700">
+                        {sub.recommendation}
+                      </td>
+                    </tr>
+                  ))
                 )}
 
-                <tr className="bg-blue-50/80 font-bold text-slate-900">
+                <tr className="bg-teal-50/80 font-bold text-slate-900">
                   <td
                     colSpan={2}
                     className="border border-slate-300 px-3 py-2"
@@ -2387,93 +1910,33 @@ function TeacherDiagnosticContent() {
                     {t.avgRow}
                   </td>
                   <td className="border border-slate-300 px-2.5 py-2">
-                    {analytics.maxScore}
+                    {stats.maxScore}
                   </td>
-                  <td className="border border-slate-300 px-2.5 py-2 text-blue-900">
-                    {analytics.avgScore}
+                  <td className="border border-slate-300 px-2.5 py-2 text-teal-900">
+                    {stats.avgScore}
                   </td>
                   <td className="border border-slate-300 px-2.5 py-2">
-                    {analytics.avgPercent}%
+                    {stats.avgPercent}%
                   </td>
                   <td className="border border-slate-300 px-3 py-2">
-                    {analytics.classLevel.label}
+                    {getQuarterGrade(stats.avgPercent, lang).label}
                   </td>
-                  <td className="border border-slate-300 px-3 py-2 font-medium">
-                    {analytics.topMissed.length > 0
-                      ? `${t.mostCommonPrefix}: ${analytics.topMissed.join("; ")}`
-                      : t.noTopMissed}
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2 font-medium">
-                    {t.avgAdvice}
-                  </td>
-                </tr>
-
-                <tr className="bg-amber-50/60 text-slate-900">
-                  <td
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 font-extrabold"
-                  >
-                    {t.missedRow}
-                  </td>
-                  <td
-                    colSpan={4}
-                    className="border border-slate-300 px-3 py-2 font-semibold"
-                  >
-                    {t.attended}: {analytics.count} / {analytics.enrolled}{" "}
-                    {t.studentsWord} ({analytics.attendanceRate}%) •{" "}
-                    {t.highestShort}: {analytics.maxEarned} {t.ptsShort} •{" "}
-                    {t.lowestShort}: {analytics.minEarned} {t.ptsShort}
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2 font-semibold">
-                    {analytics.topMissed.length > 0
-                      ? analytics.topMissed.join(", ")
-                      : t.sectionAnalysisFallback}
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2">
-                    {t.missedAdvice}
-                  </td>
-                </tr>
-
-                <tr className="bg-emerald-50/70 text-slate-900">
-                  <td
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 font-extrabold"
-                  >
-                    {t.qualityRow}
-                  </td>
-                  <td
-                    colSpan={4}
-                    className="border border-slate-300 px-3 py-2 font-bold"
-                  >
-                    {t.qualityLabel}: {analytics.qualityRate}% • {t.passLabel}:{" "}
-                    {analytics.passRate}%
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2 font-semibold">
-                    {t.mainTopicsRepeat}
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2 font-medium">
-                    {t.levelsBreakdownPrefix}: «5» {analytics.count5}{" "}
-                    {t.studentsWord} ({analytics.pct5}%) • «4»{" "}
-                    {analytics.count4} {t.studentsWord} ({analytics.pct4}%) •
-                    «3» {analytics.count3} {t.studentsWord} ({analytics.pct3}%)
-                    • «2» {analytics.count2} {t.studentsWord} (
-                    {analytics.pct2}%)
+                  <td colSpan={2} className="border border-slate-300 px-3 py-2">
+                    {t.qualityLabel}: {stats.qualityRate}% • {t.passLabel}:{" "}
+                    {stats.passRate}% («5»: {stats.count5}, «4»: {stats.count4},
+                    «3»: {stats.count3}, «2»: {stats.count2})
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-
-          <p className="mt-3 text-[11px] font-medium text-slate-600">
-            {t.footnote}
-          </p>
         </div>
       </div>
     </div>
   );
 }
 
-export default function TeacherDiagnosticPage() {
+export default function QuarterTestPage() {
   return (
     <Suspense
       fallback={
@@ -2482,7 +1945,7 @@ export default function TeacherDiagnosticPage() {
         </div>
       }
     >
-      <TeacherDiagnosticContent />
+      <QuarterTestContent />
     </Suspense>
   );
 }
