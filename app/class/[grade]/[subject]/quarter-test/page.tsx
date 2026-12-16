@@ -38,6 +38,7 @@ interface QuarterSubmissionRow {
   quarter: number;
   testSource: "base" | "teacher";
   accountKey: string;
+  deviceId: string;
   studentName: string;
   score: number;
   maxScore: number;
@@ -50,6 +51,15 @@ interface QuarterSubmissionRow {
   closeReason?: string | null;
   submittedAt: string;
   deleteAt?: string | null;
+}
+
+interface StudentFinishedSummary {
+  studentName: string;
+  score: number;
+  maxScore: number;
+  percent: number;
+  gradeLabel: string;
+  autoClosed: boolean;
 }
 
 const SUBJECT_LABELS_KY: Record<string, string> = {
@@ -170,12 +180,18 @@ const UI_TEXT = {
     startStudentTestBtn: "Тестке кирүү",
     enterNameFirst: "Тестти баштоо үчүн аты-жөнүңүздү жазыңыз.",
     alreadySubmittedError:
-      "Бул окуучу ушул тестти мурда тапшырган. Кайра тапшырууга болбойт.",
+      "Бул аккаунт / окуучу бул тестти мурда тапшырган. Бир аккаунт бир эле жолу кире алат.",
     leftTabReason: "башка өтмөккө / бетке чыгуу",
+    stayOnTestHint:
+      "Эскертүү: Тест учурунда башка бетке же өтмөккө чыкпаңыз — чыксаңыз тест автоматтык жабылат.",
     answeredLabel: "Жооп берилди",
     submitTestBtn: "Тестти аяктоо",
     submittingTestBtn: "Сакталууда...",
-    testSubmittedMsg: "Тест аяктады! Бааңыз ведомостко кошулду.",
+    resultCardTitle: "Сиздин тест жыйынтыгыңыз",
+    yourScoreLabel: "Алган упайыңыз",
+    yourPercentLabel: "Пайызы",
+    yourMarkLabel: "Бааңыз",
+    autoClosedNote: "Башка өтмөккө/бетке чыккандыктан тест автоматтык аяктады.",
     tableTitle: "Чейректик тесттин жыйынтык ведомосту",
     subjectClass: "Предмет / Класс",
     quarterLabel: "Чейрек",
@@ -246,12 +262,19 @@ const UI_TEXT = {
     startStudentTestBtn: "Начать тест",
     enterNameFirst: "Введите имя и фамилию ученика, чтобы начать тест.",
     alreadySubmittedError:
-      "Этот ученик уже проходил данный тест. Повторная сдача невозможна.",
+      "Этот аккаунт / ученик уже проходил тест. Повторный вход невозможен.",
     leftTabReason: "выход на другую вкладку / страницу",
+    stayOnTestHint:
+      "Внимание: не переключайтесь на другие вкладки и страницы — при выходе тест закроется автоматически.",
     answeredLabel: "Отвечено",
     submitTestBtn: "Завершить тест",
     submittingTestBtn: "Сохранение...",
-    testSubmittedMsg: "Тест завершён! Оценка добавлена в ведомость.",
+    resultCardTitle: "Ваш результат теста",
+    yourScoreLabel: "Набрано баллов",
+    yourPercentLabel: "Процент",
+    yourMarkLabel: "Оценка",
+    autoClosedNote:
+      "Тест завершён автоматически из-за перехода на другую вкладку или страницу.",
     tableTitle: "Итоговая ведомость четвертного теста",
     subjectClass: "Предмет / Класс",
     quarterLabel: "Четверть",
@@ -290,6 +313,17 @@ function escapeHtml(val: string | number): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function cleanQuestionDisplayText(rawText: string): string {
+  return rawText
+    .replace(/^\[[^\]]*\]\s*/g, "")
+    .replace(/^(?:Вопрос|Суроо)\s*№?\d+\s*:\s*/i, "")
+    .replace(
+      /^(?:выберите правильный ответ\.?|туура жоопту белгилеңиз\.?)\s*/i,
+      ""
+    )
+    .trim();
 }
 
 function getOrCreateDeviceId(): string {
@@ -418,14 +452,10 @@ function buildBaseQuarterQuestions(
       return {
         id: String(row.id ?? `qt-${quarter}-${idx + 1}`),
         quarter,
-        sectionTitle:
-          String(row.section_title ?? row.topic ?? "").trim() ||
-          (lang === "ru"
-            ? `${quarter}-я четверть • Тема ${idx + 1}`
-            : `${quarter}-чейрек • ${idx + 1}-тема`),
+        sectionTitle: "",
         questionNumber: idx + 1,
-        questionText: String(
-          row.question_text ?? row.questionText ?? `${idx + 1}-суроо`
+        questionText: cleanQuestionDisplayText(
+          String(row.question_text ?? row.questionText ?? `${idx + 1}-суроо`)
         ),
         options:
           opts.length > 0
@@ -445,11 +475,9 @@ function buildBaseQuarterQuestions(
       return {
         id: `q-fallback-${quarter}-${num}`,
         quarter,
-        sectionTitle: `${quarter}-я четверть • Программная тема №${
-          ((num - 1) % 5) + 1
-        }`,
+        sectionTitle: "",
         questionNumber: num,
-        questionText: `[${gradeLabel}, ${subjectLabel} • ${quarter} четверть] Вопрос №${num}: выберите правильный ответ.`,
+        questionText: `Выберите правильный ответ по теме №${num}.`,
         options: [
           `Верный ответ по программе ${quarter}-й четверти (№${num})`,
           `Неточный вариант (№${num})`,
@@ -463,9 +491,9 @@ function buildBaseQuarterQuestions(
     return {
       id: `q-fallback-${quarter}-${num}`,
       quarter,
-      sectionTitle: `${quarter}-чейрек • ${((num - 1) % 5) + 1}-тема`,
+      sectionTitle: "",
       questionNumber: num,
-      questionText: `[${gradeLabel}, ${subjectLabel} • ${quarter}-чейрек] ${num}-суроо: туура жоопту белгилеңиз.`,
+      questionText: `${num}-суроонун туура жообун белгилеңиз.`,
       options: [
         `${quarter}-чейректин программасы боюнча туура жооп (№${num})`,
         `Так эмес вариант (№${num})`,
@@ -584,6 +612,8 @@ function QuarterTestContent() {
     {}
   );
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [studentSummary, setStudentSummary] =
+    useState<StudentFinishedSummary | null>(null);
 
   const [submissions, setSubmissions] = useState<QuarterSubmissionRow[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -612,7 +642,7 @@ function QuarterTestContent() {
     if (modeParam === "teacher" || modeParam === "base") {
       setTestSource(modeParam);
     }
-    if (sp.get("student") === "1") {
+    if (sp.get("student") === "1" || sp.get("role") === "student") {
       setIsStudentLink(true);
       setShowTestForm(true);
     }
@@ -820,6 +850,7 @@ function QuarterTestContent() {
   const handleSelectQuarter = (nextQuarter: number) => {
     setQuarter(nextQuarter);
     setStudentStarted(false);
+    setStudentSummary(null);
     if (!isStudentLink) {
       setShowTestForm(false);
     }
@@ -835,6 +866,7 @@ function QuarterTestContent() {
   const handleSwitchTestSource = (nextSource: "base" | "teacher") => {
     setTestSource(nextSource);
     setStudentStarted(false);
+    setStudentSummary(null);
     setStudentAnswers({});
     setStatusMsg(null);
     if (typeof window !== "undefined") {
@@ -956,20 +988,27 @@ function QuarterTestContent() {
     testSource === "teacher" ? teacherQuestions : baseQuestions;
 
   const hasAlreadySubmitted = useCallback(
-    (accountKey: string, cleanName: string) => {
+    (accountKey: string, cleanName: string, deviceId: string) => {
       const norm = cleanName.trim().toLowerCase();
       if (
         submissions.some(
           (s) =>
             s.accountKey === accountKey ||
-            s.studentName.trim().toLowerCase() === norm
+            s.studentName.trim().toLowerCase() === norm ||
+            (s.deviceId && s.deviceId === deviceId)
         )
       ) {
         return true;
       }
       if (typeof window !== "undefined") {
-        const lock = `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`;
-        if (window.localStorage.getItem(lock)) return true;
+        const accountLock = `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`;
+        const deviceLock = `bilim_qtest_dev_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`;
+        if (
+          window.localStorage.getItem(accountLock) ||
+          window.localStorage.getItem(deviceLock)
+        ) {
+          return true;
+        }
       }
       return false;
     },
@@ -987,13 +1026,15 @@ function QuarterTestContent() {
       return;
     }
     const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
-    if (hasAlreadySubmitted(accountKey, clean)) {
+    const deviceId = getOrCreateDeviceId();
+    if (hasAlreadySubmitted(accountKey, clean, deviceId)) {
       setStatusMsg(t.alreadySubmittedError);
       return;
     }
 
     autoExitTriggeredRef.current = false;
-    const seed = `q${quarter}__${testSource}__${getOrCreateDeviceId()}__${accountKey}__${Date.now()}`;
+    setStudentSummary(null);
+    const seed = `q${quarter}__${testSource}__${deviceId}__${accountKey}__${Date.now()}`;
     setStudentQuestions(personalizeQuestionsForStudent(currentPool, seed));
     setStudentAnswers({});
     setStudentStarted(true);
@@ -1005,11 +1046,9 @@ function QuarterTestContent() {
       const clean = studentName.trim();
       if (!clean) return;
       const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
-      if (hasAlreadySubmitted(accountKey, clean)) {
+      const deviceId = getOrCreateDeviceId();
+      if (hasAlreadySubmitted(accountKey, clean, deviceId)) {
         setStudentStarted(false);
-        if (!isStudentLink) {
-          setShowTestForm(false);
-        }
         return;
       }
 
@@ -1059,6 +1098,7 @@ function QuarterTestContent() {
         quarter,
         testSource,
         accountKey,
+        deviceId,
         studentName: clean,
         score,
         maxScore,
@@ -1084,24 +1124,32 @@ function QuarterTestContent() {
           `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`,
           "1"
         );
+        window.localStorage.setItem(
+          `bilim_qtest_dev_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`,
+          "1"
+        );
       } catch {
         // ignore
       }
 
+      setStudentSummary({
+        studentName: clean,
+        score,
+        maxScore,
+        percent,
+        gradeLabel: gInfo.label,
+        autoClosed,
+      });
       setSubmitting(false);
       setStudentStarted(false);
-      if (!isStudentLink) {
-        setShowTestForm(false);
-      }
       setStudentQuestions([]);
       setStudentAnswers({});
       setStudentName("");
-      setStatusMsg(t.testSubmittedMsg);
+      setStatusMsg(null);
     },
     [
       studentName,
       hasAlreadySubmitted,
-      isStudentLink,
       studentQuestions,
       currentPool,
       studentAnswers,
@@ -1109,7 +1157,6 @@ function QuarterTestContent() {
       quarter,
       testSource,
       t.leftTabReason,
-      t.testSubmittedMsg,
       activeDeleteAt,
       gradeLabel,
       subjectInfo.slug,
@@ -1452,42 +1499,42 @@ function QuarterTestContent() {
         )}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
-              {t.quarterHeaderTitle} ({gradeLabel} • {subjectInfo.label})
-            </h1>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-600">
-                {t.langLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLang("ky")}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
-                  lang === "ky"
-                    ? "bg-teal-700 text-white"
-                    : "border border-slate-300 bg-white text-slate-700"
-                }`}
-              >
-                {t.kyBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang("ru")}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
-                  lang === "ru"
-                    ? "bg-teal-700 text-white"
-                    : "border border-slate-300 bg-white text-slate-700"
-                }`}
-              >
-                {t.ruBtn}
-              </button>
-            </div>
-          </div>
-
           {!isStudentLink && (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
+                  {t.quarterHeaderTitle} ({gradeLabel} • {subjectInfo.label})
+                </h1>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600">
+                    {t.langLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLang("ky")}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                      lang === "ky"
+                        ? "bg-teal-700 text-white"
+                        : "border border-slate-300 bg-white text-slate-700"
+                    }`}
+                  >
+                    {t.kyBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang("ru")}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                      lang === "ru"
+                        ? "bg-teal-700 text-white"
+                        : "border border-slate-300 bg-white text-slate-700"
+                    }`}
+                  >
+                    {t.ruBtn}
+                  </button>
+                </div>
+              </div>
+
               <div className="mt-4">
                 <div className="mb-2 text-xs font-bold text-slate-600">
                   {t.selectQuarterLabel}
@@ -1707,13 +1754,51 @@ function QuarterTestContent() {
           )}
 
           {showTestForm && (
-            <div className="mt-5 rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-4 sm:p-5">
-              {!studentStarted ? (
-                <div className="max-w-md space-y-3">
-                  <div className="text-xs font-extrabold text-teal-900">
-                    {testSource === "teacher" ? t.teacherTabBtn : t.baseTabBtn}{" "}
-                    ({currentPool.length} {t.questionsUnit})
+            <div className="rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-4 sm:p-5">
+              {studentSummary ? (
+                <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-teal-200 bg-white p-6 text-center shadow-sm">
+                  <div className="text-base font-extrabold text-teal-800">
+                    {t.resultCardTitle}
                   </div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {studentSummary.studentName}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-teal-50 p-3">
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-600">
+                        {t.yourScoreLabel}
+                      </div>
+                      <div className="mt-0.5 text-lg font-extrabold text-teal-900">
+                        {studentSummary.score} / {studentSummary.maxScore}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-600">
+                        {t.yourPercentLabel}
+                      </div>
+                      <div className="mt-0.5 text-lg font-extrabold text-slate-900">
+                        {studentSummary.percent}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-slate-600">
+                        {t.yourMarkLabel}
+                      </div>
+                      <div className="mt-0.5 text-sm font-extrabold text-emerald-800">
+                        {studentSummary.gradeLabel}
+                      </div>
+                    </div>
+                  </div>
+
+                  {studentSummary.autoClosed && (
+                    <p className="text-xs font-bold text-rose-700">
+                      {t.autoClosedNote}
+                    </p>
+                  )}
+                </div>
+              ) : !studentStarted ? (
+                <div className="mx-auto max-w-md space-y-3">
                   <label className="block text-xs font-bold text-slate-800">
                     {t.studentNameLabel}
                   </label>
@@ -1735,33 +1820,28 @@ function QuarterTestContent() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
-                    <span>
-                      {studentName} • {quarter}
-                      {t.quarterUnit} (
-                      {testSource === "teacher"
-                        ? t.teacherKindText
-                        : t.baseKindText}
-                      )
-                    </span>
+                    <span>{studentName}</span>
                     <span>
                       {t.answeredLabel}: {answeredCount} /{" "}
                       {activeQuestions.length}
                     </span>
                   </div>
 
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950">
+                    {t.stayOnTestHint}
+                  </div>
+
                   <div className="space-y-3">
                     {activeQuestions.map((q, qIdx) => {
                       const chosenIdx = studentAnswers[q.id];
+                      const cleanTitle = cleanQuestionDisplayText(q.questionText);
                       return (
                         <div
                           key={q.id}
                           className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                         >
-                          <div className="text-[11px] font-bold text-teal-700">
-                            {q.sectionTitle}
-                          </div>
-                          <div className="mt-1 text-sm font-bold text-slate-900">
-                            {qIdx + 1}. {q.questionText}
+                          <div className="text-sm font-bold text-slate-900">
+                            {qIdx + 1}. {cleanTitle}
                           </div>
 
                           <div className="mt-3 space-y-2">
