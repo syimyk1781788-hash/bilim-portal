@@ -25,7 +25,18 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  ArrowRight,
+  BarChart3,
 } from "lucide-react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
+
+const BACKGROUND_MUSIC_URL =
+  "https://wmqpcnucatwokebntovi.supabase.co/storage/v1/object/sign/bilim-quiz-muzik/bilim-quiz.mpeg?token=eyJraWQiOiJkZjY3OWMxNS00YzBmLTQ5MmQtYWFiYS03NDEyOTQ5M2M4NDAiLCJhbGciOiJFUzI1NiJ9.eyJ1cmwiOiJiaWxpbS1xdWl6LW11emlrL2JpbGltLXF1aXoubXBlZyIsInNjb3BlIjoiZG93bmxvYWQiLCJpYXQiOjE3OTc0MzYwMzQsImV4cCI6MjExMjc5NjAzNH0.-ByiO9MHdFGxfNhNslpaCbwHGrB5ibLTvmVoX_eXgcw16EGZu5BMsXLq5k1QUhQ1KfGro4UkNKLBfbUbYtfGdg";
 
 type Question = {
   id: string;
@@ -39,10 +50,14 @@ type Question = {
 type PlayerMode = "phone-question" | "board-only";
 
 type JoinedPlayer = {
+  id?: string;
   nickname: string;
   avatar: string;
   colorClass: string;
   points: number;
+  selectedOption?: number | null;
+  lastAnsweredAt?: string | null;
+  answeredInCurrentRound?: boolean;
 };
 
 const FOLDER_STORAGE_KEY = "bilim_quiz_personal_folder_v2";
@@ -89,10 +104,30 @@ const CONFETTI_PIECES = [
 ];
 
 const OPTION_STYLES = [
-  { label: "А", bg: "bg-gradient-to-br from-rose-500 to-red-600" },
-  { label: "Б", bg: "bg-gradient-to-br from-sky-500 to-blue-600" },
-  { label: "В", bg: "bg-gradient-to-br from-amber-400 to-orange-500" },
-  { label: "Г", bg: "bg-gradient-to-br from-emerald-500 to-teal-600" },
+  {
+    label: "А",
+    bg: "bg-gradient-to-br from-rose-500 to-red-600",
+    barBg: "bg-gradient-to-t from-rose-600 to-rose-400",
+    pillBg: "bg-rose-500 text-white",
+  },
+  {
+    label: "Б",
+    bg: "bg-gradient-to-br from-sky-500 to-blue-600",
+    barBg: "bg-gradient-to-t from-blue-700 to-sky-400",
+    pillBg: "bg-blue-600 text-white",
+  },
+  {
+    label: "В",
+    bg: "bg-gradient-to-br from-amber-400 to-orange-500",
+    barBg: "bg-gradient-to-t from-amber-500 to-yellow-300",
+    pillBg: "bg-amber-400 text-slate-950",
+  },
+  {
+    label: "Г",
+    bg: "bg-gradient-to-br from-emerald-500 to-teal-600",
+    barBg: "bg-gradient-to-t from-emerald-700 to-emerald-400",
+    pillBg: "bg-emerald-600 text-white",
+  },
 ];
 
 function GoldenTrophyIcon({ className = "w-14 h-14" }: { className?: string }) {
@@ -143,10 +178,7 @@ function GoldenTrophyIcon({ className = "w-14 h-14" }: { className?: string }) {
         strokeLinecap="round"
         opacity="0.75"
       />
-      <path
-        d="M42 63H54L57 73H39L42 63Z"
-        fill="url(#trophyGoldMain)"
-      />
+      <path d="M42 63H54L57 73H39L42 63Z" fill="url(#trophyGoldMain)" />
       <rect
         x="26"
         y="73"
@@ -492,6 +524,83 @@ function filterActiveFolderQuestions(list: Question[], referenceTimeMs: number):
   });
 }
 
+function normalizeChoiceValue(val: unknown): number | null {
+  if (typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= 3) {
+    return val;
+  }
+  if (typeof val === "string") {
+    const upper = val.trim().toUpperCase();
+    if (upper === "0" || upper === "A" || upper === "А") return 0;
+    if (upper === "1" || upper === "B" || upper === "Б") return 1;
+    if (upper === "2" || upper === "C" || upper === "В") return 2;
+    if (upper === "3" || upper === "D" || upper === "Г") return 3;
+  }
+  return null;
+}
+
+function parseSelectedOptionIndex(
+  row: Record<string, unknown>,
+  questionIndex: number
+): number | null {
+  const ignoredKeys = new Set([
+    "id",
+    "room_id",
+    "nickname",
+    "avatar",
+    "score",
+    "streak",
+    "created_at",
+    "updated_at",
+    "last_answered_at",
+    "answered_at",
+  ]);
+
+  for (const [key, val] of Object.entries(row)) {
+    if (ignoredKeys.has(key)) continue;
+    const lowerKey = key.toLowerCase();
+    if (
+      lowerKey.includes("option") ||
+      lowerKey.includes("answer") ||
+      lowerKey.includes("choice") ||
+      lowerKey.includes("жооп") ||
+      lowerKey.includes("вариант")
+    ) {
+      if (Array.isArray(val) && val[questionIndex] !== undefined) {
+        const idxVal = normalizeChoiceValue(val[questionIndex]);
+        if (idxVal !== null) return idxVal;
+      } else if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        if (obj[String(questionIndex)] !== undefined) {
+          const idxVal = normalizeChoiceValue(obj[String(questionIndex)]);
+          if (idxVal !== null) return idxVal;
+        }
+      } else {
+        const directVal = normalizeChoiceValue(val);
+        if (directVal !== null) return directVal;
+      }
+    }
+  }
+
+  for (const [key, val] of Object.entries(row)) {
+    if (ignoredKeys.has(key)) continue;
+    const directVal = normalizeChoiceValue(val);
+    if (directVal !== null) return directVal;
+  }
+
+  return null;
+}
+
+function extractAnsweredTimestamp(row: Record<string, unknown>): string | null {
+  const timeKeys = ["last_answered_at", "answered_at", "updated_at"];
+  for (const key of timeKeys) {
+    const val = row[key];
+    if (typeof val === "string" && val.trim()) {
+      return val;
+    }
+  }
+  return null;
+}
+
 export default function BilimQuizPage() {
   const [sourceType, setSourceType] = useState<"database" | "folder">("database");
   const [playerMode, setPlayerMode] = useState<PlayerMode>("phone-question");
@@ -499,15 +608,15 @@ export default function BilimQuizPage() {
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [timePerQuestion, setTimePerQuestion] = useState<number>(15);
   const [roomCode, setRoomCode] = useState<string>("748291");
+  const [roomId, setRoomId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showLobbyQr, setShowLobbyQr] = useState(true);
 
   const [nowMs, setNowMs] = useState<number>(0);
 
-  // Kahoot сыяктуу секунд үнүн башкаруу
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const bgAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [hostAddress, setHostAddress] = useState<string>("https://bilim-bulagy.kg");
 
@@ -526,81 +635,81 @@ export default function BilimQuizPage() {
   ]);
   const [newCorrect, setNewCorrect] = useState<number>(0);
 
-  const [screen, setScreen] = useState<"setup" | "waiting-lobby" | "playing" | "finished">("setup");
+  const [screen, setScreen] = useState<
+    "setup" | "waiting-lobby" | "playing" | "question-summary" | "finished"
+  >("setup");
   const [joinedPlayers, setJoinedPlayers] = useState<JoinedPlayer[]>([]);
 
   const lobbyScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [questionEndTime, setQuestionEndTime] = useState<number>(0);
+  const [questionStartIso, setQuestionStartIso] = useState<string>("");
   const [timeLeft, setTimeLeft] = useState<number>(15);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [answeredPlayers, setAnsweredPlayers] = useState<string[]>([]);
-  const advancedForIdxRef = useRef<number>(-1);
-  const lastTickSecRef = useRef<number>(-1);
+  const summaryShownForIdxRef = useRef<number>(-1);
 
-  const getAudioContext = useCallback(() => {
+  const ensureBgAudio = useCallback(() => {
     if (typeof window === "undefined") return null;
-    const Ctx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return null;
-    if (!audioCtxRef.current) {
-      audioCtxRef.current = new Ctx();
+    if (!bgAudioRef.current) {
+      const audio = new Audio(BACKGROUND_MUSIC_URL);
+      audio.loop = true;
+      audio.volume = 0.35;
+      audio.preload = "auto";
+      bgAudioRef.current = audio;
     }
-    if (audioCtxRef.current.state === "suspended") {
-      audioCtxRef.current.resume().catch(() => {});
-    }
-    return audioCtxRef.current;
+    return bgAudioRef.current;
   }, []);
 
-  // Kahoot-стилиндеги ар бир секунд сайын чыгуучу ритмдүү үн
-  const playSecondTickSound = useCallback(
-    (remainingSec: number) => {
-      if (!soundEnabled) return;
-      const ctx = getAudioContext();
-      if (!ctx) return;
+  const playBackgroundMusic = useCallback(() => {
+    if (!soundEnabled) return;
+    const audio = ensureBgAudio();
+    if (!audio) return;
+    audio.muted = false;
+    audio.volume = 0.35;
+    audio.play().catch(() => {});
+  }, [soundEnabled, ensureBgAudio]);
 
-      const now = ctx.currentTime;
-      const isUrgent = remainingSec <= 5 && remainingSec > 0;
+  useEffect(() => {
+    const audio = ensureBgAudio();
+    if (!audio) return;
 
-      // Негизги сокку ("тик")
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = isUrgent ? "sawtooth" : "triangle";
-      osc1.frequency.setValueAtTime(isUrgent ? 880 : 660, now);
-      osc1.frequency.exponentialRampToValueAtTime(isUrgent ? 440 : 330, now + 0.09);
+    const isActiveGameplay = screen === "playing" || screen === "question-summary";
+    if (isActiveGameplay && soundEnabled) {
+      audio.muted = false;
+      audio.volume = 0.35;
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  }, [screen, soundEnabled, ensureBgAudio]);
 
-      gain1.gain.setValueAtTime(0.001, now);
-      gain1.gain.linearRampToValueAtTime(isUrgent ? 0.14 : 0.1, now + 0.01);
-      gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.1);
+  useEffect(() => {
+    return () => {
+      if (bgAudioRef.current) {
+        bgAudioRef.current.pause();
+        bgAudioRef.current.currentTime = 0;
+      }
+    };
+  }, []);
 
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.11);
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
 
-      // Кыска экинчи пульс ("так" — Kahoot таймерине окшош ритм)
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = "sine";
-      osc2.frequency.setValueAtTime(isUrgent ? 1174.66 : 987.77, now + 0.12);
-      osc2.frequency.exponentialRampToValueAtTime(isUrgent ? 783.99 : 659.25, now + 0.2);
+    const audio = ensureBgAudio();
+    if (!audio) return;
 
-      gain2.gain.setValueAtTime(0.0001, now);
-      gain2.gain.setValueAtTime(0.001, now + 0.12);
-      gain2.gain.linearRampToValueAtTime(isUrgent ? 0.12 : 0.075, now + 0.13);
-      gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.21);
+    if (next) {
+      audio.muted = false;
+      audio.volume = 0.35;
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
 
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.12);
-      osc2.stop(now + 0.22);
-    },
-    [soundEnabled, getAudioContext]
-  );
-
-  // Бир жолку клиенттик инициализация (эч кандай чексиз циклсиз)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const initialNow = Date.now();
@@ -714,6 +823,27 @@ export default function BilimQuizPage() {
   const activeQuestions = sessionQuestions;
   const currentQuestion = activeQuestions[currentIdx];
 
+  const optionVoteCounts = useMemo(() => {
+    const counts = [0, 0, 0, 0];
+
+    joinedPlayers.forEach((player) => {
+      const hasOption =
+        typeof player.selectedOption === "number" &&
+        player.selectedOption >= 0 &&
+        player.selectedOption <= 3;
+
+      if (hasOption) {
+        counts[player.selectedOption!] += 1;
+      }
+    });
+
+    return counts;
+  }, [joinedPlayers]);
+
+  const maxOptionVotes = useMemo(() => {
+    return Math.max(1, ...optionVoteCounts);
+  }, [optionVoteCounts]);
+
   const topThreePlayers = useMemo(() => {
     return [...joinedPlayers].sort((a, b) => b.points - a.points).slice(0, 3);
   }, [joinedPlayers]);
@@ -742,57 +872,209 @@ export default function BilimQuizPage() {
     )}`;
   }, [shareUrl]);
 
-  const broadcastToRoom = useCallback((pin: string, message: Record<string, unknown>) => {
-    if (typeof window === "undefined" || !("BroadcastChannel" in window) || !pin.trim()) {
-      return;
-    }
-    const bc = new BroadcastChannel(`bilim-quiz-room-${pin.trim()}`);
-    bc.postMessage(message);
-    setTimeout(() => bc.close(), 150);
-  }, []);
+  const ensureSupabaseRoom = useCallback(
+    async (pin: string) => {
+      const cleanPin = pin.trim();
+      if (!cleanPin) return null;
+
+      const { data: existing } = await supabase
+        .from("quiz_rooms")
+        .select("id")
+        .eq("pin_code", cleanPin)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existing?.id) {
+        await supabase
+          .from("quiz_rooms")
+          .update({
+            status: "waiting",
+            current_question_index: 0,
+            question_started_at: null,
+            sec_per_question: timePerQuestion,
+            tour,
+          })
+          .eq("id", existing.id);
+
+        await supabase.from("quiz_players").delete().eq("room_id", existing.id);
+        setRoomId(existing.id);
+        return existing.id;
+      }
+
+      const { data: created, error } = await supabase
+        .from("quiz_rooms")
+        .insert({
+          pin_code: cleanPin,
+          status: "waiting",
+          current_question_index: 0,
+          question_started_at: null,
+          sec_per_question: timePerQuestion,
+          tour,
+        })
+        .select("id")
+        .single();
+
+      if (error) {
+        console.error("quiz_rooms insert error:", error.message);
+        return null;
+      }
+      if (created?.id) {
+        setRoomId(created.id);
+        return created.id;
+      }
+      return null;
+    },
+    [timePerQuestion, tour]
+  );
+
+  const syncPlayersFromSupabase = useCallback(
+    async (targetRoomId: string, qIdx: number) => {
+      const { data: players } = await supabase
+        .from("quiz_players")
+        .select("*")
+        .eq("room_id", targetRoomId)
+        .order("id", { ascending: true });
+
+      if (!players) return;
+
+      const mappedPlayers: JoinedPlayer[] = players.map((rawRow, idx) => {
+        const p = rawRow as Record<string, unknown>;
+        const selectedOpt = parseSelectedOptionIndex(p, qIdx);
+        const answeredTs = extractAnsweredTimestamp(p);
+
+        const answeredInCurrentRound = selectedOpt !== null;
+
+        return {
+          id: typeof p.id === "string" ? p.id : undefined,
+          nickname: typeof p.nickname === "string" && p.nickname ? p.nickname : "Оюнчу",
+          avatar: typeof p.avatar === "string" && p.avatar ? p.avatar : "😎",
+          colorClass: PLAYER_CARD_COLORS[idx % PLAYER_CARD_COLORS.length],
+          points: typeof p.score === "number" ? p.score : 0,
+          selectedOption: selectedOpt,
+          lastAnsweredAt: answeredTs,
+          answeredInCurrentRound,
+        };
+      });
+
+      setJoinedPlayers(mappedPlayers);
+
+      const activeNicknames = new Set(mappedPlayers.map((pl) => pl.nickname));
+      const answeredList = mappedPlayers
+        .filter((pl) => pl.answeredInCurrentRound)
+        .map((pl) => pl.nickname);
+
+      setAnsweredPlayers((prevAnswered) => {
+        const stillInRoom = prevAnswered.filter((name) => activeNicknames.has(name));
+        return Array.from(new Set([...answeredList, ...stillInRoom]));
+      });
+
+      setAnsweredCount(answeredList.length);
+    },
+    []
+  );
 
   useEffect(() => {
-    if (!roomCode.trim()) return;
-    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+    if (!roomId) return;
 
-    const bc = new BroadcastChannel(`bilim-quiz-room-${roomCode.trim()}`);
-    bc.onmessage = (event) => {
-      const data = event.data;
-      if (!data) return;
+    syncPlayersFromSupabase(roomId, currentIdx);
 
-      if (data.type === "PLAYER_JOINED" && typeof data.nickname === "string") {
-        const name = data.nickname.trim();
-        const avatar = typeof data.avatar === "string" && data.avatar ? data.avatar : "😎";
-        if (name) {
+    const channel = supabase
+      .channel(`host-room-${roomId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "quiz_players",
+          filter: `room_id=eq.${roomId}`,
+        },
+        () => {
+          syncPlayersFromSupabase(roomId, currentIdx);
+        }
+      )
+      .subscribe();
+
+    const answerBroadcastChannel = supabase
+      .channel(`room-answers-${roomId}`)
+      .on(
+        "broadcast",
+        { event: "player_answer" },
+        (msg) => {
+          const payload = msg.payload as {
+            playerId?: string | null;
+            nickname?: string;
+            avatar?: string;
+            questionIndex?: number;
+            selectedOption?: number;
+            score?: number;
+          };
+          if (typeof payload.selectedOption !== "number") return;
+
           setJoinedPlayers((prev) => {
-            if (prev.some((p) => p.nickname === name)) return prev;
-            const colorClass = PLAYER_CARD_COLORS[prev.length % PLAYER_CARD_COLORS.length];
-            return [...prev, { nickname: name, avatar, colorClass, points: 0 }];
+            const updated = prev.map((p) => {
+              const isMatch =
+                (payload.playerId && p.id === payload.playerId) ||
+                (payload.nickname && p.nickname === payload.nickname);
+              if (!isMatch) return p;
+              return {
+                ...p,
+                points: typeof payload.score === "number" ? payload.score : p.points,
+                selectedOption: payload.selectedOption!,
+                answeredInCurrentRound: true,
+              };
+            });
+
+            const answeredNames = updated
+              .filter((pl) => pl.answeredInCurrentRound)
+              .map((pl) => pl.nickname);
+            setAnsweredCount(answeredNames.length);
+            setAnsweredPlayers(answeredNames);
+            return updated;
           });
         }
-      }
+      )
+      .subscribe();
 
-      if (data.type === "PLAYER_ANSWERED") {
-        setAnsweredCount((prev) => prev + 1);
-        if (typeof data.nickname === "string" && data.nickname.trim()) {
-          const name = data.nickname.trim();
-          const earnedPoints = typeof data.points === "number" ? data.points : 0;
-          setAnsweredPlayers((prev) => (prev.includes(name) ? prev : [...prev, name]));
-          setJoinedPlayers((prev) =>
-            prev.map((p) =>
-              p.nickname === name
-                ? { ...p, points: Math.max(p.points, earnedPoints) }
-                : p
-            )
-          );
+    const presenceChannel = supabase
+      .channel(`room-presence-${roomId}`)
+      .on(
+        "broadcast",
+        { event: "player_left" },
+        (msg) => {
+          const payload = msg.payload as {
+            playerId?: string | null;
+            nickname?: string;
+          };
+          setJoinedPlayers((prev) => {
+            const filtered = prev.filter((p) => {
+              const matchedById = payload.playerId && p.id === payload.playerId;
+              const matchedByName = payload.nickname && p.nickname === payload.nickname;
+              return !(matchedById || matchedByName);
+            });
+
+            const answeredNames = filtered
+              .filter((pl) => pl.answeredInCurrentRound)
+              .map((pl) => pl.nickname);
+            setAnsweredCount(answeredNames.length);
+            setAnsweredPlayers(answeredNames);
+            return filtered;
+          });
         }
-      }
-    };
+      )
+      .subscribe();
+
+    const pollTimer = setInterval(() => {
+      syncPlayersFromSupabase(roomId, currentIdx);
+    }, 1000);
 
     return () => {
-      bc.close();
+      clearInterval(pollTimer);
+      supabase.removeChannel(channel);
+      supabase.removeChannel(answerBroadcastChannel);
+      supabase.removeChannel(presenceChannel);
     };
-  }, [roomCode]);
+  }, [roomId, currentIdx, syncPlayersFromSupabase]);
 
   useEffect(() => {
     if (screen !== "waiting-lobby") return;
@@ -818,13 +1100,13 @@ export default function BilimQuizPage() {
   const handleGenerateNewPin = () => {
     const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
     setRoomCode(randomPin);
+    setRoomId(null);
     setJoinedPlayers([]);
     setAnsweredCount(0);
     setAnsweredPlayers([]);
   };
 
-  const handleOpenLobby = () => {
-    getAudioContext();
+  const handleOpenLobby = async () => {
     if (sourceType === "folder" && validFolderList.length === 0) {
       setStatusMessage("«Өзүнчө папка» азырынча бош. Алгач «+ Суроо кошуу» аркылуу суроо түзүңүз.");
       return;
@@ -832,10 +1114,12 @@ export default function BilimQuizPage() {
     setJoinedPlayers([]);
     setShowLobbyQr(true);
     setScreen("waiting-lobby");
+    await ensureSupabaseRoom(roomCode);
   };
 
-  const handleStartGame = () => {
-    getAudioContext();
+  const handleStartGame = async () => {
+    playBackgroundMusic();
+
     let chosen: Question[] = [];
 
     if (sourceType === "folder") {
@@ -849,59 +1133,115 @@ export default function BilimQuizPage() {
       chosen = pickNonRepeatingDatabaseQuestions(tour, questionCount);
     }
 
+    let activeRoomId = roomId;
+    if (!activeRoomId) {
+      activeRoomId = await ensureSupabaseRoom(roomCode);
+    }
+
     setSessionQuestions(chosen);
 
-    const endTime = Date.now() + timePerQuestion * 1000;
-    advancedForIdxRef.current = -1;
-    lastTickSecRef.current = -1;
-    setJoinedPlayers((prev) => prev.map((p) => ({ ...p, points: 0 })));
+    const now = Date.now();
+    const startIso = new Date(now).toISOString();
+    const endTime = now + timePerQuestion * 1000;
+
+    summaryShownForIdxRef.current = -1;
+    setJoinedPlayers((prev) =>
+      prev.map((p) => ({
+        ...p,
+        points: 0,
+        selectedOption: null,
+        lastAnsweredAt: null,
+        answeredInCurrentRound: false,
+      }))
+    );
     setCurrentIdx(0);
     setAnsweredCount(0);
     setAnsweredPlayers([]);
+    setQuestionStartIso(startIso);
     setQuestionEndTime(endTime);
     setTimeLeft(timePerQuestion);
     setScreen("playing");
 
-    broadcastToRoom(roomCode, {
-      type: "START_GAME",
-      sec: timePerQuestion,
-      endTime,
-      questionIndex: 0,
-      totalQuestions: chosen.length,
-      tour,
-      questions: chosen,
-    });
+    if (activeRoomId) {
+      await supabase
+        .from("quiz_players")
+        .update({ score: 0 })
+        .eq("room_id", activeRoomId);
+
+      await supabase
+        .from("quiz_rooms")
+        .update({
+          status: "active",
+          current_question_index: 0,
+          question_started_at: startIso,
+          sec_per_question: timePerQuestion,
+          tour,
+          questions_json: chosen,
+        })
+        .eq("id", activeRoomId);
+    }
   };
 
-  const advanceToNextQuestion = useCallback(() => {
-    if (advancedForIdxRef.current === currentIdx) return;
-    advancedForIdxRef.current = currentIdx;
+  const openQuestionSummary = useCallback(
+    async (idxToShow: number) => {
+      if (summaryShownForIdxRef.current === idxToShow) return;
+      summaryShownForIdxRef.current = idxToShow;
+
+      if (roomId) {
+        await syncPlayersFromSupabase(roomId, idxToShow);
+      }
+      setScreen("question-summary");
+    },
+    [roomId, syncPlayersFromSupabase]
+  );
+
+  const handleProceedFromSummary = useCallback(async () => {
+    playBackgroundMusic();
 
     if (currentIdx + 1 < activeQuestions.length) {
       const nextIndex = currentIdx + 1;
-      const nextEndTime = Date.now() + timePerQuestion * 1000;
-      lastTickSecRef.current = -1;
+      const now = Date.now();
+      const nextStartIso = new Date(now).toISOString();
+      const nextEndTime = now + timePerQuestion * 1000;
+
       setCurrentIdx(nextIndex);
       setAnsweredCount(0);
       setAnsweredPlayers([]);
+      setJoinedPlayers((prev) =>
+        prev.map((p) => ({
+          ...p,
+          selectedOption: null,
+          answeredInCurrentRound: false,
+        }))
+      );
+      setQuestionStartIso(nextStartIso);
       setQuestionEndTime(nextEndTime);
       setTimeLeft(timePerQuestion);
+      setScreen("playing");
 
-      broadcastToRoom(roomCode, {
-        type: "NEXT_QUESTION",
-        questionIndex: nextIndex,
-        totalQuestions: activeQuestions.length,
-        sec: timePerQuestion,
-        endTime: nextEndTime,
-        questions: activeQuestions,
-      });
+      if (roomId) {
+        await supabase
+          .from("quiz_rooms")
+          .update({
+            status: "active",
+            current_question_index: nextIndex,
+            question_started_at: nextStartIso,
+            sec_per_question: timePerQuestion,
+          })
+          .eq("id", roomId);
+      }
     } else {
       setScreen("finished");
-      broadcastToRoom(roomCode, {
-        type: "FINISH_GAME",
-      });
+      if (roomId) {
+        await supabase
+          .from("quiz_rooms")
+          .update({
+            status: "finished",
+          })
+          .eq("id", roomId);
+      }
     }
-  }, [currentIdx, activeQuestions, timePerQuestion, roomCode, broadcastToRoom]);
+  }, [currentIdx, activeQuestions.length, timePerQuestion, roomId, playBackgroundMusic]);
 
   useEffect(() => {
     if (screen !== "playing" || !questionEndTime) return;
@@ -910,20 +1250,15 @@ export default function BilimQuizPage() {
       const remaining = Math.max(0, Math.ceil((questionEndTime - Date.now()) / 1000));
       setTimeLeft(remaining);
 
-      if (remaining > 0 && lastTickSecRef.current !== remaining) {
-        lastTickSecRef.current = remaining;
-        playSecondTickSound(remaining);
-      }
-
       if (remaining <= 0) {
-        advanceToNextQuestion();
+        openQuestionSummary(currentIdx);
       }
     };
 
     tick();
-    const interval = setInterval(tick, 180);
+    const interval = setInterval(tick, 150);
     return () => clearInterval(interval);
-  }, [screen, questionEndTime, advanceToNextQuestion, playSecondTickSound]);
+  }, [screen, questionEndTime, currentIdx, openQuestionSummary]);
 
   const handleCopyLink = async () => {
     try {
@@ -984,13 +1319,13 @@ export default function BilimQuizPage() {
     });
   };
 
-  const isFinishedScreen = screen === "finished";
+  const isSingleViewportScreen = screen === "finished" || screen === "question-summary";
 
   return (
     <div
       style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
       className={`w-full bg-cover bg-center bg-no-repeat bg-fixed relative text-slate-800 ${
-        isFinishedScreen ? "h-screen overflow-hidden" : "min-h-screen"
+        isSingleViewportScreen ? "h-screen overflow-hidden" : "min-h-screen"
       }`}
     >
       <div
@@ -1051,19 +1386,19 @@ export default function BilimQuizPage() {
 
       <div
         className={`w-full bg-sky-900/15 px-3 sm:px-5 flex flex-col ${
-          isFinishedScreen ? "h-screen py-2.5 overflow-hidden" : "min-h-screen py-3"
+          isSingleViewportScreen ? "h-screen py-2 overflow-hidden" : "min-h-screen py-3"
         }`}
       >
         <div
           className={`mx-auto w-full flex-1 flex flex-col ${
-            isFinishedScreen
-              ? "max-w-[1320px] gap-2.5 min-h-0"
+            isSingleViewportScreen
+              ? "max-w-[1320px] gap-2 min-h-0"
               : screen === "waiting-lobby"
               ? "max-w-[1320px] gap-3.5"
               : "max-w-6xl gap-3.5"
           }`}
         >
-          <header className="flex flex-wrap items-center justify-between gap-2 bg-white/88 backdrop-blur-md border border-white shadow-lg rounded-2xl px-4 py-2 z-20 relative shrink-0">
+          <header className="flex flex-wrap items-center justify-between gap-2 bg-white/88 backdrop-blur-md border border-white shadow-lg rounded-2xl px-4 py-1.5 sm:py-2 z-20 relative shrink-0">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1099,26 +1434,23 @@ export default function BilimQuizPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  getAudioContext();
-                  setSoundEnabled((prev) => !prev);
-                }}
+                onClick={handleToggleSound}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
                   soundEnabled
                     ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
-                    : "bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-300"
+                    : "bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300"
                 }`}
-                title="Секунд үнүн күйгүзүү/өчүрүү"
+                title="Фондук музыканы күйгүзүү/өчүрүү"
               >
                 {soundEnabled ? (
                   <>
                     <Volume2 className="w-4 h-4 text-amber-600" />
-                    Секунд үнү күйүк
+                    Музыка күйүк
                   </>
                 ) : (
                   <>
-                    <VolumeX className="w-4 h-4 text-slate-500" />
-                    Секунд үнү өчүк
+                    <VolumeX className="w-4 h-4 text-rose-600" />
+                    Музыка өчүк
                   </>
                 )}
               </button>
@@ -1143,7 +1475,7 @@ export default function BilimQuizPage() {
             </div>
           </header>
 
-          {statusMessage && !isFinishedScreen && (
+          {statusMessage && !isSingleViewportScreen && (
             <div className="bg-emerald-50/95 border border-emerald-300 text-emerald-900 text-xs font-bold px-4 py-2 rounded-2xl flex items-center justify-between shadow-xs shrink-0">
               <span>{statusMessage}</span>
               <button
@@ -1302,9 +1634,7 @@ export default function BilimQuizPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <span className="text-sm font-semibold text-slate-700">
-                    Турду тандаңыз:
-                  </span>
+                  <span className="text-sm font-semibold text-slate-700">Турду тандаңыз:</span>
                   <div className="flex items-center gap-2">
                     {([1, 2, 3] as const).map((t) => (
                       <button
@@ -1382,11 +1712,7 @@ export default function BilimQuizPage() {
                       className="p-2 bg-white rounded-2xl border border-slate-200 shadow-sm hover:border-blue-400 transition cursor-pointer shrink-0 flex flex-col items-center"
                       title="QR кодду чоңойтуу"
                     >
-                      <img
-                        src={qrImageUrl}
-                        alt="QR код"
-                        className="w-20 h-20 object-contain"
-                      />
+                      <img src={qrImageUrl} alt="QR код" className="w-20 h-20 object-contain" />
                       <span className="text-[10px] font-semibold text-blue-700 mt-0.5 flex items-center gap-0.5">
                         <Maximize2 className="w-2.5 h-2.5" /> Чоңойтуу
                       </span>
@@ -1457,9 +1783,7 @@ export default function BilimQuizPage() {
                       Оюн PIN коду
                     </p>
                     <div className="flex items-center gap-2">
-                      <p className="text-2xl font-bold tracking-widest text-white">
-                        {roomCode}
-                      </p>
+                      <p className="text-2xl font-bold tracking-widest text-white">{roomCode}</p>
                       <button
                         type="button"
                         onClick={handleGenerateNewPin}
@@ -1505,9 +1829,7 @@ export default function BilimQuizPage() {
                     </p>
                   </div>
                   <div className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white text-center">
-                    <p className="text-[10px] uppercase font-semibold text-blue-100">
-                      PIN код:
-                    </p>
+                    <p className="text-[10px] uppercase font-semibold text-blue-100">PIN код:</p>
                     <p className="text-xl sm:text-2xl font-bold tracking-widest text-white">
                       {roomCode.slice(0, 3)} {roomCode.slice(3)}
                     </p>
@@ -1543,7 +1865,7 @@ export default function BilimQuizPage() {
                   {joinedPlayers.map((player) => (
                     <div
                       key={player.nickname}
-                      className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 shadow-sm backdrop-blur-xs border border-white/60 transition ${player.colorClass}`}
+                      className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 shadow-md backdrop-blur-xs border border-white/60 transition ${player.colorClass}`}
                     >
                       <span className="w-7 h-7 rounded-xl bg-white/30 flex items-center justify-center text-base shrink-0">
                         {player.avatar}
@@ -1636,8 +1958,7 @@ export default function BilimQuizPage() {
                     {answeredPlayers.map((name, i) => {
                       const found = joinedPlayers.find((p) => p.nickname === name);
                       const badgeColor =
-                        found?.colorClass ||
-                        PLAYER_CARD_COLORS[i % PLAYER_CARD_COLORS.length];
+                        found?.colorClass || PLAYER_CARD_COLORS[i % PLAYER_CARD_COLORS.length];
                       return (
                         <span
                           key={`${name}-${i}`}
@@ -1658,7 +1979,128 @@ export default function BilimQuizPage() {
             </div>
           )}
 
-          {isFinishedScreen && (
+          {screen === "question-summary" && currentQuestion && (
+            <div className="flex-1 min-h-0 bg-white/88 backdrop-blur-md rounded-3xl shadow-2xl border border-white px-4 sm:px-6 py-3 text-slate-900 flex flex-col justify-between gap-2.5 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold">
+                    <BarChart3 className="w-3.5 h-3.5 text-blue-700" />
+                    Жооптордун статистикасы
+                  </span>
+                  <span className="px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-slate-700 text-xs font-semibold">
+                    {tour}-тур • Суроо {currentIdx + 1} / {activeQuestions.length}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleProceedFromSummary}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition transform active:scale-95 cursor-pointer"
+                >
+                  {currentIdx + 1 < activeQuestions.length ? (
+                    <>
+                      Кийинки суроо
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      Жыйынтыкты көрүү
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="bg-gradient-to-r from-blue-800 via-indigo-800 to-sky-900 border border-white/50 rounded-2xl px-4 py-2 text-center shrink-0 text-white shadow-md">
+                <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold block">
+                  Суроо
+                </span>
+                <h2 className="text-base sm:text-xl font-bold text-white leading-tight truncate">
+                  {currentQuestion.question}
+                </h2>
+              </div>
+
+              <div className="flex-1 min-h-0 bg-sky-50/85 border border-sky-200 rounded-2xl pt-5 pb-2 px-4 sm:px-8 flex flex-col justify-end">
+                <div className="grid grid-cols-4 gap-3 sm:gap-8 items-end h-full min-h-0">
+                  {currentQuestion.options.map((_, idx) => {
+                    const style = OPTION_STYLES[idx];
+                    const votes = optionVoteCounts[idx] ?? 0;
+                    const isCorrect = idx === currentQuestion.correctIndex;
+                    const heightPercent =
+                      votes > 0 ? Math.max(20, Math.round((votes / maxOptionVotes) * 100)) : 12;
+
+                    return (
+                      <div key={idx} className="flex flex-col items-center justify-end h-full min-h-0">
+                        <div
+                          className={`mb-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold shadow-sm shrink-0 ${
+                            isCorrect
+                              ? "bg-emerald-500 text-white ring-2 ring-emerald-200"
+                              : "bg-white text-slate-800 border border-slate-200"
+                          }`}
+                        >
+                          {style.label} • {votes}
+                        </div>
+
+                        <div
+                          style={{ height: `${heightPercent}%` }}
+                          className={`w-11 sm:w-14 rounded-t-xl transition-all duration-500 shadow-md border-t-2 min-h-[14px] ${
+                            style.barBg
+                          } ${isCorrect ? "border-emerald-300 ring-2 ring-emerald-400/70" : "border-white/70"}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
+                {currentQuestion.options.map((opt, idx) => {
+                  const style = OPTION_STYLES[idx];
+                  const votes = optionVoteCounts[idx] ?? 0;
+                  const isCorrect = idx === currentQuestion.correctIndex;
+
+                  return (
+                    <div
+                      key={idx}
+                      className={`rounded-xl px-3.5 py-2 flex items-center justify-between gap-2.5 transition border ${
+                        isCorrect
+                          ? "bg-emerald-50 border-emerald-400 shadow-sm"
+                          : "bg-white/90 border-slate-200 opacity-75"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 ${style.pillBg}`}
+                        >
+                          {style.label}
+                        </span>
+                        <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
+                          {opt}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-800">
+                          {votes} адам
+                        </span>
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${
+                            isCorrect
+                              ? "bg-emerald-500 text-white"
+                              : "bg-rose-100 text-rose-600"
+                          }`}
+                        >
+                          {isCorrect ? "✓" : "✕"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {screen === "finished" && (
             <div
               style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
               className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-950/75 via-indigo-950/75 to-slate-950/85 backdrop-blur-md rounded-3xl shadow-2xl border border-white/30 px-4 sm:px-7 py-3.5 text-white overflow-hidden flex flex-col justify-between"
@@ -1838,17 +2280,13 @@ export default function BilimQuizPage() {
             >
               <X className="w-4 h-4" />
             </button>
-            <h3 className="text-lg font-bold text-slate-800">
-              📱 Оюнга кошулуу QR-коду
-            </h3>
+            <h3 className="text-lg font-bold text-slate-800">📱 Оюнга кошулуу QR-коду</h3>
             <img
               src={qrImageUrl}
               alt="Чоң QR код"
               className="w-64 h-64 mx-auto object-contain border border-slate-200 rounded-2xl p-2"
             />
-            <p className="text-xl font-bold tracking-widest text-blue-700">
-              PIN: {roomCode}
-            </p>
+            <p className="text-xl font-bold tracking-widest text-blue-700">PIN: {roomCode}</p>
             <p className="text-xs text-slate-500 break-all">{shareUrl}</p>
           </div>
         </div>

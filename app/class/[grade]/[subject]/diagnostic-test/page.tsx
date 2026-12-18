@@ -58,6 +58,17 @@ interface DiagnosticSubmissionRow {
   expiresAt: string;
 }
 
+interface SavedQuestionArchiveRecord {
+  sessionId: string;
+  classGrade: string;
+  subject: string;
+  subjectLabel: string;
+  lang: "ky" | "ru";
+  questions: DiagnosticQuestionItem[];
+  savedAt: string;
+  expiresAt: string;
+}
+
 export interface WrongQuestionDetail {
   questionNumber: number;
   sectionTitle: string;
@@ -172,7 +183,7 @@ const UI_TEXT = {
     fewQuestions:
       "Базада бул класс/предмет боюнча уникалдуу суроо аз экен: тестке {n} суроо кирди.",
     imgSavedDelete:
-      "Таблица PNG катары сакталды. Жыйынтыктар 15 мүнөттөн кийин базадан автоматтык түрдө өчөт.",
+      "Таблица PNG катары сакталды. Жыйынтыктар жана сакталган тест суроолору 15 мүнөттөн кийин автоматтык түрдө өчөт.",
     deleteFailed:
       "Таблица сакталды, бирок базадан автоөчүрүү иштеген жок (Supabase SQL аткарылганын текшериңиз).",
     saveFailed:
@@ -220,7 +231,26 @@ const UI_TEXT = {
     mainTopicsRepeat: "Негизги темалар боюнча кайталоо",
     levelsBreakdownPrefix: "Деңгээлдер",
     footnote:
-      "Эскертүү: Билим сапаты «5» жана «4» алган окуучулардын катышкан окуучуларга болгон пайыздык катышы менен эсептелет. Сессия жана жыйынтыктар түзүлгөндөн 12 саат өткөндө автоматтык өчөт.",
+      "Эскертүү: Билим сапаты «5» жана «4» алган окуучулардын катышкан окуучуларга болгон пайыздык катышы менен эсептелет. Сессия, жыйынтыктар жана сакталган тест суроолору түзүлгөндөн 12 саат өткөндө автоматтык өчөт.",
+    givenTestsTitle:
+      "Берилген диагностикалык тесттер (өзүнчө сактагыч — кийин балдардын үстүнөн иштөө үчүн)",
+    givenTestsSubtitle:
+      "Жыйынтык чыккандан кийин балдарга берилген суроолор өзүнчө сакталып көрсөтүлөт. Таблица өчкөндө бул блок да чогуу өчөт.",
+    showGivenTestsBtn: "Берилген тесттерди көрсөтүү",
+    hideGivenTestsBtn: "Берилген тесттерди жашыруу",
+    testPngSavedMsg: "Берилген тест суроолору сүрөт (PNG) катары сакталды.",
+    workWithStudentLabel: "Окуучунун үстүнөн иштөө (машыгуу/кайталоо)",
+    allStudentsOption: "Жалпы класс / бардык суроолор",
+    wrongOnlyFilter: "Ката кеткен суроолор гана",
+    allQuestionsFilter: "Бардык суроолор",
+    correctAnswerLabel: "Туура жооп",
+    noGivenTestsYet:
+      "Жыйынтык чыга элек же тест суроолору азырынча түзүлө элек.",
+    savedSeparateBadge: "Өзүнчө сакталды (таблица өчкөндө чогуу өчөт)",
+    openPracticeBtn: "Бул суроолор менен машыгууну ачуу",
+    closePracticeBtn: "Машыгууну жабуу",
+    practiceNote:
+      "Тандалган окуучунун/суроолордун үстүнөн кайталоо жана бышыктоо режими.",
   },
   ru: {
     loading: "Загрузка диагностической панели...",
@@ -257,7 +287,7 @@ const UI_TEXT = {
     fewQuestions:
       "В базе мало уникальных вопросов по этому классу/предмету: в тест вошло {n}.",
     imgSavedDelete:
-      "Таблица сохранена как PNG. Результаты автоматически удалятся из базы через 15 минут.",
+      "Таблица сохранена как PNG. Результаты и сохранённые вопросы теста автоматически удалятся через 15 минут.",
     deleteFailed:
       "Таблица сохранена, но автоудаление из базы не сработало (проверьте выполнение SQL в Supabase).",
     saveFailed:
@@ -305,7 +335,26 @@ const UI_TEXT = {
     mainTopicsRepeat: "Повторение основных тем",
     levelsBreakdownPrefix: "Уровни",
     footnote:
-      "Примечание: Качество знаний рассчитывается как процент учеников, получивших «5» и «4», от числа участвовавших. Сессия и результаты автоматически удаляются через 12 часов после создания.",
+      "Примечание: Качество знаний рассчитывается как процент учеников, получивших «5» и «4», от числа участвовавших. Сессия, результаты и сохранённые вопросы теста автоматически удаляются через 12 часов после создания.",
+    givenTestsTitle:
+      "Выданные диагностические тесты (отдельное хранилище — для последующей работы с учениками)",
+    givenTestsSubtitle:
+      "После появления результатов вопросы, выданные ученикам, сохраняются отдельно и отображаются здесь. При удалении таблицы этот блок удаляется вместе с ней.",
+    showGivenTestsBtn: "Показать выданные тесты",
+    hideGivenTestsBtn: "Скрыть выданные тесты",
+    testPngSavedMsg: "Выданные вопросы теста сохранены как фото (PNG).",
+    workWithStudentLabel: "Работа с учеником (повторение/отработка)",
+    allStudentsOption: "Весь класс / все вопросы",
+    wrongOnlyFilter: "Только вопросы с ошибками",
+    allQuestionsFilter: "Все вопросы",
+    correctAnswerLabel: "Правильный ответ",
+    noGivenTestsYet:
+      "Результаты ещё не получены или вопросы теста пока не сформированы.",
+    savedSeparateBadge: "Сохранено отдельно (удаляется вместе с таблицей)",
+    openPracticeBtn: "Открыть отработку по этим вопросам",
+    closePracticeBtn: "Закрыть отработку",
+    practiceNote:
+      "Режим повторения и закрепления по выбранному ученику/вопросам.",
   },
 } as const;
 
@@ -822,6 +871,17 @@ function localizeSubmissionForDisplay(
   };
 }
 
+function extractMissedQuestionNumbers(missedSections: string): Set<number> {
+  const nums = new Set<number>();
+  if (!missedSections) return nums;
+  const matches = missedSections.match(/№\s*(\d+)/g) || [];
+  for (const m of matches) {
+    const n = Number(m.replace(/[^\d]/g, ""));
+    if (n > 0) nums.add(n);
+  }
+  return nums;
+}
+
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -903,6 +963,22 @@ function TeacherDiagnosticContent() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [exportingImg, setExportingImg] = useState(false);
+  const [exportingTestPng, setExportingTestPng] = useState(false);
+
+  // Өзүнчө сакталган тест суроолору (таблица өчкөндө чогуу өчөт)
+  const [savedQuestionsArchive, setSavedQuestionsArchive] =
+    useState<SavedQuestionArchiveRecord | null>(null);
+  const [showGivenTestsPanel, setShowGivenTestsPanel] =
+    useState<boolean>(true);
+  const [selectedStudentForWork, setSelectedStudentForWork] =
+    useState<string>("ALL");
+  const [questionFilterMode, setQuestionFilterMode] = useState<
+    "ALL" | "WRONG_ONLY"
+  >("ALL");
+  const [practiceOpen, setPracticeOpen] = useState<boolean>(false);
+  const [practiceAnswers, setPracticeAnswers] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     setMounted(true);
@@ -916,6 +992,80 @@ function TeacherDiagnosticContent() {
     [rawGrade, subjectInfo.slug]
   );
 
+  const clearSeparateQuestionStorage = useCallback(async (sessionId: string) => {
+    const archiveKey = `bilim_diag_questions_archive_v2:${sessionId}`;
+    try {
+      window.localStorage.removeItem(archiveKey);
+    } catch {
+      // ignore
+    }
+    try {
+      await supabase
+        .from("diagnostic_session_question_sets")
+        .delete()
+        .eq("session_id", sessionId);
+    } catch {
+      // ignore if table not created yet
+    }
+  }, []);
+
+  const persistQuestionsSeparately = useCallback(
+    async (
+      sess: DiagnosticSessionRecord,
+      subsSnapshot: DiagnosticSubmissionRow[]
+    ): Promise<SavedQuestionArchiveRecord | null> => {
+      if (!sess || !Array.isArray(sess.questions) || sess.questions.length === 0) {
+        return null;
+      }
+      if (new Date(sess.expiresAt).getTime() <= Date.now()) {
+        await clearSeparateQuestionStorage(sess.id);
+        setSavedQuestionsArchive(null);
+        return null;
+      }
+
+      const record: SavedQuestionArchiveRecord = {
+        sessionId: sess.id,
+        classGrade: sess.classGrade,
+        subject: sess.subject,
+        subjectLabel: sess.subjectLabel,
+        lang: sess.lang,
+        questions: sess.questions,
+        savedAt: new Date().toISOString(),
+        expiresAt: sess.expiresAt,
+      };
+
+      const archiveKey = `bilim_diag_questions_archive_v2:${sess.id}`;
+      try {
+        window.localStorage.setItem(archiveKey, JSON.stringify(record));
+      } catch {
+        // ignore
+      }
+
+      try {
+        await supabase.from("diagnostic_session_question_sets").upsert(
+          {
+            session_id: record.sessionId,
+            class_grade: record.classGrade,
+            subject: record.subject,
+            subject_label: record.subjectLabel,
+            lang: record.lang,
+            questions_data: record.questions,
+            submission_count_at_save: subsSnapshot.length,
+            saved_at: record.savedAt,
+            expires_at: record.expiresAt,
+          },
+          { onConflict: "session_id" }
+        );
+      } catch {
+        // ignore if table not present yet
+      }
+
+      setSavedQuestionsArchive(record);
+      return record;
+    },
+    [clearSeparateQuestionStorage]
+  );
+
   const pruneAndLoad = useCallback(async () => {
     const nowMs = Date.now();
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
@@ -926,6 +1076,7 @@ function TeacherDiagnosticContent() {
       // ignore
     }
 
+    let expiredLocalSessionId: string | null = null;
     let activeSession: DiagnosticSessionRecord | null = null;
     try {
       const rawLocal = window.localStorage.getItem(localSessionKey);
@@ -934,6 +1085,7 @@ function TeacherDiagnosticContent() {
         if (new Date(parsed.expiresAt).getTime() > nowMs) {
           activeSession = parsed;
         } else {
+          expiredLocalSessionId = parsed.id;
           window.localStorage.removeItem(localSessionKey);
         }
       }
@@ -993,12 +1145,18 @@ function TeacherDiagnosticContent() {
       // ignore
     }
 
-    setSession(activeSession);
-
     if (!activeSession) {
+      if (expiredLocalSessionId) {
+        await clearSeparateQuestionStorage(expiredLocalSessionId);
+      }
+      setSession(null);
       setSubmissions([]);
+      setSavedQuestionsArchive(null);
+      setPracticeOpen(false);
       return;
     }
+
+    setSession(activeSession);
 
     const subStorageKey = `bilim_diag_subs_v2:${activeSession.id}`;
     let loadedSubs: DiagnosticSubmissionRow[] = [];
@@ -1048,7 +1206,38 @@ function TeacherDiagnosticContent() {
     }
 
     setSubmissions(loadedSubs);
-  }, [rawGrade, subjectInfo.slug, localSessionKey]);
+
+    const archiveKey = `bilim_diag_questions_archive_v2:${activeSession.id}`;
+    let loadedArchive: SavedQuestionArchiveRecord | null = null;
+    try {
+      const rawArch = window.localStorage.getItem(archiveKey);
+      if (rawArch) {
+        const parsedArch = JSON.parse(rawArch) as SavedQuestionArchiveRecord;
+        if (new Date(parsedArch.expiresAt).getTime() > nowMs) {
+          loadedArchive = {
+            ...parsedArch,
+            expiresAt: activeSession.expiresAt,
+          };
+        } else {
+          await clearSeparateQuestionStorage(activeSession.id);
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    if (!loadedArchive && loadedSubs.length > 0 && activeSession.questions.length > 0) {
+      loadedArchive = await persistQuestionsSeparately(activeSession, loadedSubs);
+    }
+
+    setSavedQuestionsArchive(loadedArchive);
+  }, [
+    rawGrade,
+    subjectInfo.slug,
+    localSessionKey,
+    clearSeparateQuestionStorage,
+    persistQuestionsSeparately,
+  ]);
 
   useEffect(() => {
     pruneAndLoad();
@@ -1074,6 +1263,10 @@ function TeacherDiagnosticContent() {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
       const sessionId = generateUuid();
+
+      if (session?.id) {
+        await clearSeparateQuestionStorage(session.id);
+      }
 
       saveFailedRef.current = false;
       let dbRows: any[] = [];
@@ -1157,12 +1350,26 @@ function TeacherDiagnosticContent() {
       langSyncedForRef.current = newSession.id;
       setSession(newSession);
       setSubmissions([]);
+      setSavedQuestionsArchive(null);
+      setSelectedStudentForWork("ALL");
+      setQuestionFilterMode("ALL");
+      setPracticeOpen(false);
+      setPracticeAnswers({});
       setStudentAnswers({});
       setStudentQuestions([]);
       setStudentStarted(false);
       return newSession;
     },
-    [rawGrade, rawSubject, lang, questionCount, durationMinutes, localSessionKey]
+    [
+      rawGrade,
+      rawSubject,
+      lang,
+      questionCount,
+      durationMinutes,
+      localSessionKey,
+      session?.id,
+      clearSeparateQuestionStorage,
+    ]
   );
 
   const handleCreateSession = async () => {
@@ -1339,6 +1546,9 @@ function TeacherDiagnosticContent() {
       // ignore
     }
 
+    await persistQuestionsSeparately(activeSess, updatedSubs);
+    setShowGivenTestsPanel(true);
+
     setSubmittingStudent(false);
     setStudentStarted(false);
     setStudentQuestions([]);
@@ -1502,6 +1712,7 @@ function TeacherDiagnosticContent() {
     const iso = deleteAt.toISOString();
     const updatedSession = { ...session, expiresAt: iso };
     const updatedSubs = submissions.map((s) => ({ ...s, expiresAt: iso }));
+    const archiveKey = `bilim_diag_questions_archive_v2:${session.id}`;
     try {
       window.localStorage.setItem(
         localSessionKey,
@@ -1515,6 +1726,22 @@ function TeacherDiagnosticContent() {
         `bilim_diag_subs_v2:${session.id}`,
         JSON.stringify(updatedSubs)
       );
+      if (savedQuestionsArchive) {
+        const updatedArch: SavedQuestionArchiveRecord = {
+          ...savedQuestionsArchive,
+          expiresAt: iso,
+        };
+        window.localStorage.setItem(archiveKey, JSON.stringify(updatedArch));
+        setSavedQuestionsArchive(updatedArch);
+      }
+      try {
+        await supabase
+          .from("diagnostic_session_question_sets")
+          .update({ expires_at: iso })
+          .eq("session_id", session.id);
+      } catch {
+        // ignore
+      }
     } catch {
       // ignore
     }
@@ -1937,6 +2164,277 @@ function TeacherDiagnosticContent() {
   const activeQuestions =
     studentQuestions.length > 0 ? studentQuestions : session?.questions || [];
   const answeredCount = Object.keys(studentAnswers).length;
+
+  const archiveQuestions = useMemo(() => {
+    if (
+      savedQuestionsArchive &&
+      Array.isArray(savedQuestionsArchive.questions) &&
+      savedQuestionsArchive.questions.length > 0
+    ) {
+      return savedQuestionsArchive.questions;
+    }
+    if (submissions.length > 0 && session?.questions?.length) {
+      return session.questions;
+    }
+    return [];
+  }, [savedQuestionsArchive, submissions.length, session?.questions]);
+
+  const selectedStudentRow = useMemo(() => {
+    if (selectedStudentForWork === "ALL") return null;
+    return (
+      submissions.find((s) => s.id === selectedStudentForWork) || null
+    );
+  }, [selectedStudentForWork, submissions]);
+
+  const studentWrongQuestionNumbers = useMemo(() => {
+    if (!selectedStudentRow) return new Set<number>();
+    return extractMissedQuestionNumbers(selectedStudentRow.missedSections);
+  }, [selectedStudentRow]);
+
+  const filteredArchiveQuestions = useMemo(() => {
+    if (
+      questionFilterMode === "WRONG_ONLY" &&
+      selectedStudentRow &&
+      studentWrongQuestionNumbers.size > 0
+    ) {
+      return archiveQuestions.filter((q, idx) =>
+        studentWrongQuestionNumbers.has(q.questionNumber || idx + 1)
+      );
+    }
+    return archiveQuestions;
+  }, [
+    archiveQuestions,
+    questionFilterMode,
+    selectedStudentRow,
+    studentWrongQuestionNumbers,
+  ]);
+
+  // Берилген диагностикалык тестти PNG сүрөт катары сактоо
+  const handleSaveGivenTestsAsPng = useCallback(async () => {
+    const questionsToRender =
+      filteredArchiveQuestions.length > 0
+        ? filteredArchiveQuestions
+        : archiveQuestions;
+    if (questionsToRender.length === 0) return;
+
+    setExportingTestPng(true);
+    setStatusMsg(null);
+
+    try {
+      const imgWidth = 1440;
+      const padX = 40;
+      const innerW = imgWidth - padX * 2;
+      const lineH = 22;
+
+      const measureCanvas = document.createElement("canvas");
+      const mCtx = measureCanvas.getContext("2d");
+      if (!mCtx) return;
+
+      type QBlockLayout = {
+        qNum: number;
+        sectionTitle: string;
+        qLines: string[];
+        optRows: {
+          letter: string;
+          lines: string[];
+          isCorrect: boolean;
+          rowH: number;
+        }[];
+        correctLine: string;
+        blockHeight: number;
+      };
+
+      const layouts: QBlockLayout[] = questionsToRender.map((q, idx) => {
+        const qNum = q.questionNumber || idx + 1;
+        mCtx.font = "bold 17px Arial, sans-serif";
+        const qLines = wrapCanvasText(
+          mCtx,
+          `${qNum}. ${q.questionText}`,
+          innerW - 36
+        );
+
+        mCtx.font = "bold 15px Arial, sans-serif";
+        const optRows = (q.options || []).map((opt, optIdx) => {
+          const letter = String.fromCharCode(65 + optIdx);
+          const lines = wrapCanvasText(mCtx, opt, innerW - 96);
+          const rowH = Math.max(36, lines.length * 20 + 16);
+          return {
+            letter,
+            lines,
+            isCorrect: optIdx === q.correctIndex,
+            rowH,
+          };
+        });
+
+        const correctText = q.options?.[q.correctIndex]
+          ? `${t.correctAnswerLabel}: ${q.options[q.correctIndex]}`
+          : "";
+
+        const optsTotalH = optRows.reduce((sum, r) => sum + r.rowH + 8, 0);
+        const blockHeight =
+          18 + // top pad + section
+          22 +
+          qLines.length * lineH +
+          12 +
+          optsTotalH +
+          (correctText ? 26 : 6) +
+          16;
+
+        return {
+          qNum,
+          sectionTitle: q.sectionTitle || "",
+          qLines,
+          optRows,
+          correctLine: correctText,
+          blockHeight,
+        };
+      });
+
+      const studentBannerLines: string[] = [];
+      if (selectedStudentRow) {
+        studentBannerLines.push(
+          `${selectedStudentRow.studentName} — ${selectedStudentRow.score}/${selectedStudentRow.maxScore} (${selectedStudentRow.percent}%) • ${selectedStudentRow.levelLabel}`
+        );
+        studentBannerLines.push(
+          `${t.colMissed}: ${selectedStudentRow.missedSections}`
+        );
+      }
+
+      const headerH = selectedStudentRow ? 185 : 120;
+      const bodyH = layouts.reduce((sum, b) => sum + b.blockHeight + 16, 0);
+      const totalH = headerH + bodyH + 40;
+
+      const canvas = document.createElement("canvas");
+      const scale = 2;
+      canvas.width = imgWidth * scale;
+      canvas.height = totalH * scale;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, imgWidth, totalH);
+
+      // Жогорку аталышы
+      ctx.fillStyle = "#1b4f8c";
+      ctx.font = "bold 24px Arial, sans-serif";
+      ctx.fillText(t.givenTestsTitle, padX, 44);
+
+      ctx.fillStyle = "#334155";
+      ctx.font = "bold 15px Arial, sans-serif";
+      const metaText = `${t.subjectClass}: ${subjectInfo.label}, ${gradeLabel}   |   ${t.dateLabel}: ${
+        sessionDateText || formatDotDate(new Date())
+      }   |   ${questionsToRender.length} ${t.questionsUnit}`;
+      ctx.fillText(metaText, padX, 74);
+
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padX, 92);
+      ctx.lineTo(padX + innerW, 92);
+      ctx.stroke();
+
+      let curY = 112;
+
+      if (selectedStudentRow) {
+        ctx.fillStyle = "#fffbeb";
+        ctx.fillRect(padX, curY, innerW, 56);
+        ctx.strokeStyle = "#fcd34d";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(padX, curY, innerW, 56);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 15px Arial, sans-serif";
+        ctx.fillText(studentBannerLines[0] || "", padX + 16, curY + 23);
+
+        ctx.fillStyle = "#334155";
+        ctx.font = "14px Arial, sans-serif";
+        ctx.fillText(studentBannerLines[1] || "", padX + 16, curY + 45);
+        curY += 72;
+      }
+
+      for (const item of layouts) {
+        // Суроо карточкасы
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(padX, curY, innerW, item.blockHeight);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(padX, curY, innerW, item.blockHeight);
+
+        let yCursor = curY + 22;
+
+        // Бөлүм аталышы
+        ctx.fillStyle = "#64748b";
+        ctx.font = "bold 13px Arial, sans-serif";
+        ctx.fillText(item.sectionTitle, padX + 18, yCursor);
+        yCursor += 24;
+
+        // Суроонун тексти
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 17px Arial, sans-serif";
+        item.qLines.forEach((line) => {
+          ctx.fillText(line, padX + 18, yCursor);
+          yCursor += lineH;
+        });
+
+        yCursor += 8;
+
+        // Варианттар
+        for (const opt of item.optRows) {
+          const optX = padX + 18;
+          const optW = innerW - 36;
+          ctx.fillStyle = opt.isCorrect ? "#ecfdf5" : "#ffffff";
+          ctx.fillRect(optX, yCursor, optW, opt.rowH);
+          ctx.strokeStyle = opt.isCorrect ? "#6ee7b7" : "#e2e8f0";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(optX, yCursor, optW, opt.rowH);
+
+          // A/B/C/D белгиси
+          ctx.fillStyle = opt.isCorrect ? "#047857" : "#334155";
+          ctx.font = "bold 14px Arial, sans-serif";
+          ctx.fillText(`${opt.letter})`, optX + 14, yCursor + 23);
+
+          // Варианттын тексти
+          ctx.fillStyle = opt.isCorrect ? "#064e3b" : "#1e293b";
+          ctx.font = opt.isCorrect
+            ? "bold 15px Arial, sans-serif"
+            : "15px Arial, sans-serif";
+          opt.lines.forEach((oLine, lIdx) => {
+            ctx.fillText(oLine, optX + 44, yCursor + 23 + lIdx * 20);
+          });
+
+          yCursor += opt.rowH + 8;
+        }
+
+        // Туура жооп сабы
+        if (item.correctLine) {
+          ctx.fillStyle = "#065f46";
+          ctx.font = "bold 14px Arial, sans-serif";
+          ctx.fillText(item.correctLine, padX + 18, yCursor + 14);
+        }
+
+        curY += item.blockHeight + 16;
+      }
+
+      const link = document.createElement("a");
+      link.download = `diagnostika-test-${gradeLabel}-${subjectInfo.slug}-${lang}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      setStatusMsg(t.testPngSavedMsg);
+    } finally {
+      setExportingTestPng(false);
+    }
+  }, [
+    filteredArchiveQuestions,
+    archiveQuestions,
+    selectedStudentRow,
+    t,
+    subjectInfo.label,
+    subjectInfo.slug,
+    gradeLabel,
+    sessionDateText,
+    lang,
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
@@ -2455,6 +2953,217 @@ function TeacherDiagnosticContent() {
             {t.footnote}
           </p>
         </div>
+
+        {/* Жыйынтык чыккандан кийин берилген тесттерди өзүнчө сактап көрсөтүү жана кийин балдардын үстүнөн иштөө бөлүгү */}
+        {session && submissions.length > 0 && archiveQuestions.length > 0 && (
+          <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-extrabold text-[#1b4f8c] sm:text-lg">
+                    {t.givenTestsTitle}
+                  </h2>
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-800">
+                    {t.savedSeparateBadge}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium text-slate-600">
+                  {t.givenTestsSubtitle}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={exportingTestPng}
+                  onClick={handleSaveGivenTestsAsPng}
+                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {exportingTestPng ? t.savingImg : t.saveImg}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPracticeOpen((prev) => !prev)}
+                  className="rounded-xl bg-[#1b4f8c] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#153e70] cursor-pointer"
+                >
+                  {practiceOpen ? t.closePracticeBtn : t.openPracticeBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowGivenTestsPanel((prev) => !prev)}
+                  className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  {showGivenTestsPanel
+                    ? t.hideGivenTestsBtn
+                    : t.showGivenTestsBtn}
+                </button>
+              </div>
+            </div>
+
+            {showGivenTestsPanel && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      {t.workWithStudentLabel}
+                    </label>
+                    <select
+                      value={selectedStudentForWork}
+                      onChange={(e) => {
+                        setSelectedStudentForWork(e.target.value);
+                        setPracticeAnswers({});
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                    >
+                      <option value="ALL">{t.allStudentsOption}</option>
+                      {submissions.map((sub, idx) => (
+                        <option key={sub.id} value={sub.id}>
+                          {idx + 1}. {sub.studentName} ({sub.score}/{sub.maxScore}{" "}
+                          • {sub.percent}%)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      {t.colMissed}
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setQuestionFilterMode("ALL")}
+                        className={`rounded-xl border py-2 text-xs font-extrabold cursor-pointer ${
+                          questionFilterMode === "ALL"
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-slate-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        {t.allQuestionsFilter} ({archiveQuestions.length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!selectedStudentRow}
+                        onClick={() => setQuestionFilterMode("WRONG_ONLY")}
+                        className={`rounded-xl border py-2 text-xs font-extrabold disabled:opacity-50 cursor-pointer ${
+                          questionFilterMode === "WRONG_ONLY"
+                            ? "border-amber-600 bg-amber-600 text-white"
+                            : "border-slate-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        {t.wrongOnlyFilter}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedStudentRow && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-slate-800">
+                    <div className="font-extrabold text-slate-900">
+                      {selectedStudentRow.studentName} — {selectedStudentRow.score}/
+                      {selectedStudentRow.maxScore} ({selectedStudentRow.percent}
+                      %) • {selectedStudentRow.levelLabel}
+                    </div>
+                    <div className="mt-1 font-semibold text-slate-700">
+                      {t.colMissed}: {selectedStudentRow.missedSections}
+                    </div>
+                    <div className="mt-1 text-slate-700">
+                      {t.colRec}: {selectedStudentRow.recommendation}
+                    </div>
+                  </div>
+                )}
+
+                {practiceOpen && (
+                  <div className="rounded-xl border-2 border-blue-200 bg-blue-50/40 p-3.5 text-xs font-bold text-blue-950">
+                    {t.practiceNote}
+                  </div>
+                )}
+
+                {filteredArchiveQuestions.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs font-semibold text-slate-500">
+                    {t.noGivenTestsYet}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredArchiveQuestions.map((q, idx) => {
+                      const qNum = q.questionNumber || idx + 1;
+                      const isWrongForSelected =
+                        selectedStudentRow &&
+                        studentWrongQuestionNumbers.has(qNum);
+                      const chosenPracticeIdx = practiceAnswers[q.id];
+
+                      return (
+                        <div
+                          key={`${q.id}-${qNum}`}
+                          className={`rounded-xl border p-4 ${
+                            isWrongForSelected
+                              ? "border-rose-300 bg-rose-50/40"
+                              : "border-slate-200 bg-slate-50/40"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
+                            <span>{q.sectionTitle}</span>
+                            {isWrongForSelected && (
+                              <span className="rounded bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                                №{qNum}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-1 text-sm font-bold text-slate-900">
+                            {qNum}. {q.questionText}
+                          </div>
+
+                          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {q.options.map((opt, optIdx) => {
+                              const isCorrectOpt = optIdx === q.correctIndex;
+                              const isChosenPractice =
+                                chosenPracticeIdx === optIdx;
+                              return (
+                                <button
+                                  key={`${q.id}-arch-opt-${optIdx}`}
+                                  type="button"
+                                  disabled={!practiceOpen}
+                                  onClick={() =>
+                                    setPracticeAnswers((prev) => ({
+                                      ...prev,
+                                      [q.id]: optIdx,
+                                    }))
+                                  }
+                                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                                    practiceOpen && isChosenPractice
+                                      ? isCorrectOpt
+                                        ? "border-emerald-600 bg-emerald-100 text-emerald-950"
+                                        : "border-rose-600 bg-rose-100 text-rose-950"
+                                      : isCorrectOpt
+                                      ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                                      : "border-slate-200 bg-white text-slate-700"
+                                  } ${practiceOpen ? "cursor-pointer" : "cursor-default"}`}
+                                >
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[11px] font-extrabold">
+                                    {String.fromCharCode(65 + optIdx)}
+                                  </span>
+                                  <span className="flex-1">{opt}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {q.options[q.correctIndex] && (
+                            <div className="mt-2 text-xs font-bold text-emerald-800">
+                              {t.correctAnswerLabel}:{" "}
+                              {q.options[q.correctIndex]}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

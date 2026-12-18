@@ -35,6 +35,22 @@ const MATH_GAMES_LIST: InteractiveGameItem[] = [
   },
 ];
 
+const KYRGYZ_LANGUAGE_OR_LITERATURE_GAMES_LIST: InteractiveGameItem[] = [
+  {
+    id: "sentence-builder",
+    icon: "✍️",
+    titleKy: "Сүйлөм устаты",
+    titleRu: "Мастер предложений",
+    descKy: "Сөздөрдөн жана тыныш белгилеринен туура сүйлөм чогултуп, каталарды оңдоңуз!",
+    descRu: "Собирайте правильные предложения из слов и знаков препинания и исправляйте ошибки!",
+    badgeKy: "3–11-класс",
+    badgeRu: "3–11 классы",
+    accentClass:
+      "from-indigo-500/20 to-sky-500/20 border-indigo-400/60 hover:border-indigo-300",
+    ready: true,
+  },
+];
+
 function isChemistrySubject(subjectSlug: string): boolean {
   const s = decodeURIComponent(subjectSlug).toLowerCase().trim();
   return s.includes("chem") || s.includes("himiya") || s.includes("химия");
@@ -48,6 +64,18 @@ function isMathOrAlgebraSubject(subjectSlug: string): boolean {
     s.includes("algebra") ||
     s.includes("алгебра") ||
     s.includes("математика")
+  );
+}
+
+function isKyrgyzLanguageOrLiteratureSubject(subjectSlug: string): boolean {
+  const s = decodeURIComponent(subjectSlug).toLowerCase().trim();
+  return (
+    s.includes("kyrgyz-tili") ||
+    s.includes("kyrgyz-adabiyaty") ||
+    s.includes("кыргыз-тили") ||
+    s.includes("кыргыз-адабияты") ||
+    s.includes("кыргыз тили") ||
+    s.includes("кыргыз адабияты")
   );
 }
 
@@ -80,14 +108,20 @@ function ClassSubjectGameContent() {
 
   const isChem = Boolean(rawSubject) && isChemistrySubject(rawSubject);
   const isMath = Boolean(rawSubject) && isMathOrAlgebraSubject(rawSubject);
+  const isKyrgyzLangOrLit =
+    Boolean(rawSubject) && isKyrgyzLanguageOrLiteratureSubject(rawSubject);
 
-  if (!isChem && !isMath) {
+  if (!isChem && !isMath && !isKyrgyzLangOrLit) {
     notFound();
   }
 
   const gradeNum = getGradeNumber(rawGrade);
 
   if (isChem && (gradeNum === null || gradeNum < 7 || gradeNum > 11)) {
+    notFound();
+  }
+
+  if (isKyrgyzLangOrLit && (gradeNum === null || gradeNum < 1 || gradeNum > 11)) {
     notFound();
   }
 
@@ -220,6 +254,59 @@ function ClassSubjectGameContent() {
                 </div>
               </div>
             </button>
+          </div>
+        ) : isKyrgyzLangOrLit ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {KYRGYZ_LANGUAGE_OR_LITERATURE_GAMES_LIST.map((game) => (
+              <button
+                key={game.id}
+                type="button"
+                disabled={!game.ready}
+                onClick={() =>
+                  game.ready &&
+                  router.push(
+                    `/games/sentence-builder?grade=${gradeNum}&subject=${encodeURIComponent(
+                      rawSubject
+                    )}`
+                  )
+                }
+                className={`text-left rounded-2xl bg-gradient-to-br ${game.accentClass} border-2 p-5 transition shadow-lg flex flex-col justify-between gap-4 ${
+                  game.ready
+                    ? "cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]"
+                    : "opacity-60 cursor-not-allowed"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-slate-900/90 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                    {game.icon}
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold">
+                    {lang === "ky" ? game.badgeKy : game.badgeRu}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-white">
+                    {lang === "ky" ? game.titleKy : game.titleRu}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+                    {lang === "ky" ? game.descKy : game.descRu}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex items-center justify-between text-xs sm:text-sm font-extrabold text-emerald-300">
+                  <span>
+                    {game.ready
+                      ? lang === "ky"
+                        ? "Оюнду ачуу →"
+                        : "Открыть игру →"
+                      : lang === "ky"
+                      ? "Жакында кошулат"
+                      : "Скоро"}
+                  </span>
+                </div>
+              </button>
+            ))}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
