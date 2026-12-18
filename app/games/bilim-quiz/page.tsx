@@ -60,9 +60,36 @@ type JoinedPlayer = {
   answeredInCurrentRound?: boolean;
 };
 
-const FOLDER_STORAGE_KEY = "bilim_quiz_personal_folder_v2";
-const USED_DB_QUESTIONS_KEY = "bilim_quiz_used_db_ids_v2";
+const FOLDER_STORAGE_KEY_PREFIX = "bilim_quiz_personal_folder_v2";
+const USED_DB_QUESTIONS_KEY_PREFIX = "bilim_quiz_used_db_ids_v2";
+const TEACHER_KEY_STORAGE = "bilim_quiz_teacher_account_key";
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+function generateRandomPin(): string {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+}
+
+async function resolveTeacherAccountKey(): Promise<string> {
+  if (typeof window === "undefined") return "server-teacher";
+  try {
+    const { data } = await supabase.auth.getUser();
+    const userId = data?.user?.id;
+    if (userId) return `auth:${userId}`;
+  } catch {
+    // ignore
+  }
+  try {
+    const existing = window.localStorage.getItem(TEACHER_KEY_STORAGE);
+    if (existing && existing.trim()) return existing.trim();
+    const created = `anon_teacher_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 10)}`;
+    window.localStorage.setItem(TEACHER_KEY_STORAGE, created);
+    return created;
+  } catch {
+    return "fallback-teacher";
+  }
+}
 
 const KYRGYZ_CLEAN_FONT =
   "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif";
@@ -602,12 +629,13 @@ function extractAnsweredTimestamp(row: Record<string, unknown>): string | null {
 }
 
 export default function BilimQuizPage() {
+  const [teacherKey, setTeacherKey] = useState<string>("");
   const [sourceType, setSourceType] = useState<"database" | "folder">("database");
   const [playerMode, setPlayerMode] = useState<PlayerMode>("phone-question");
   const [tour, setTour] = useState<1 | 2 | 3>(1);
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [timePerQuestion, setTimePerQuestion] = useState<number>(15);
-  const [roomCode, setRoomCode] = useState<string>("748291");
+  const [roomCode, setRoomCode] = useState<string>("------");
   const [roomId, setRoomId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
@@ -641,6 +669,22 @@ export default function BilimQuizPage() {
   const [joinedPlayers, setJoinedPlayers] = useState<JoinedPlayer[]>([]);
 
   const lobbyScrollRef = useRef<HTMLDivElement | null>(null);
+  const screenRef = useRef(screen);
+  const roomIdRef = useRef<string | null>(roomId);
+  const teacherKeyRef = useRef<string>(teacherKey);
+  const cleanedUpRoomIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    screenRef.current = screen;
+  }, [screen]);
+
+  useEffect(() => {
+    roomIdRef.current = roomId;
+  }, [roomId]);
+
+  useEffect(() => {
+    teacherKeyRef.current = teacherKey;
+  }, [teacherKey]);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [questionEndTime, setQuestionEndTime] = useState<number>(0);
@@ -649,6 +693,36 @@ export default function BilimQuizPage() {
   const [answeredCount, setAnsweredCount] = useState(0);
   const [answeredPlayers, setAnsweredPlayers] = useState<string[]>([]);
   const summaryShownForIdxRef = useRef<number>(-1);
+
+  const folderStorageKey = useMemo(
+    () => `${FOLDER_STORAGE_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const usedDbQuestionsKey = useMemo(
+    () => `${USED_DB_QUESTIONS_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const cleanupFinishedRoomData = useCallback(async (targetRoomId?: string | null) => {
+    const idToClean = targetRoomId ?? roomIdRef.current;
+    if (!idToClean || cleanedUpRoomIdRef.current === idToClean) return;
+    cleanedUpRoomIdRef.current = idToClean;
+
+    try {
+      await supabase.from("quiz_players").delete().eq("room_id", idToClean);
+      await supabase.from("quiz_rooms").delete().eq("id", idToClean);
+    } catch {
+      // ignore cleanup errors
+    }
+
+    if (roomIdRef.current === idToClean) {
+      setRoomId(null);
+      setJoinedPlayers([]);
+      setAnsweredCount(0);
+      setAnsweredPlayers([]);
+    }
+  }, []);
 
   const ensureBgAudio = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -691,8 +765,29 @@ export default function BilimQuizPage() {
         bgAudioRef.current.pause();
         bgAudioRef.current.currentTime = 0;
       }
+      if (screenRef.current === "finished" && roomIdRef.current) {
+        void cleanupFinishedRoomData(roomIdRef.current);
+      }
     };
-  }, []);
+  }, [cleanupFinishedRoomData]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleLeaveAfterFinish = () => {
+      if (screenRef.current === "finished" && roomIdRef.current) {
+        void cleanupFinishedRoomData(roomIdRef.current);
+      }
+    };
+
+    window.addEventListener("beforeunload", handleLeaveAfterFinish);
+    window.addEventListener("pagehide", handleLeaveAfterFinish);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleLeaveAfterFinish);
+      window.removeEventListener("pagehide", handleLeaveAfterFinish);
+    };
+  }, [cleanupFinishedRoomData]);
 
   const handleToggleSound = () => {
     const next = !soundEnabled;
@@ -712,29 +807,49 @@ export default function BilimQuizPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const initialNow = Date.now();
-    setNowMs(initialNow);
+    setRoomCode(generateRandomPin());
     if (window.location.origin) {
       setHostAddress(window.location.origin);
     }
 
+    let cancelled = false;
+    resolveTeacherAccountKey().then((resolvedKey) => {
+      if (!cancelled) {
+        setTeacherKey(resolvedKey);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !teacherKey) return;
+    const initialNow = Date.now();
+    setNowMs(initialNow);
+
     try {
-      const savedUsed = window.localStorage.getItem(USED_DB_QUESTIONS_KEY);
+      const savedUsed = window.localStorage.getItem(usedDbQuestionsKey);
       if (savedUsed) {
         const parsed = JSON.parse(savedUsed);
         if (Array.isArray(parsed)) {
           setUsedDbIds(parsed);
         }
+      } else {
+        setUsedDbIds([]);
       }
 
-      const savedFolder = window.localStorage.getItem(FOLDER_STORAGE_KEY);
+      const savedFolder = window.localStorage.getItem(folderStorageKey);
       if (savedFolder) {
         const parsedFolder = JSON.parse(savedFolder);
         if (Array.isArray(parsedFolder)) {
           const activeOnly = filterActiveFolderQuestions(parsedFolder, initialNow);
           setFolderQuestions(activeOnly);
-          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(activeOnly));
+          window.localStorage.setItem(folderStorageKey, JSON.stringify(activeOnly));
         }
+      } else {
+        setFolderQuestions([]);
       }
     } catch {
       // ignore storage errors
@@ -747,7 +862,7 @@ export default function BilimQuizPage() {
         const cleaned = filterActiveFolderQuestions(prev, tickNow);
         if (cleaned.length !== prev.length) {
           try {
-            window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(cleaned));
+            window.localStorage.setItem(folderStorageKey, JSON.stringify(cleaned));
           } catch {
             // ignore storage errors
           }
@@ -758,7 +873,7 @@ export default function BilimQuizPage() {
     }, 30000);
 
     return () => clearInterval(clockTimer);
-  }, []);
+  }, [teacherKey, folderStorageKey, usedDbQuestionsKey]);
 
   const pickNonRepeatingDatabaseQuestions = useCallback(
     (selectedTour: 1 | 2 | 3, count: number) => {
@@ -785,13 +900,13 @@ export default function BilimQuizPage() {
       const updatedUsed = Array.from(new Set([...nextUsedIds, ...chosen.map((c) => c.id)]));
 
       setUsedDbIds(updatedUsed);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(USED_DB_QUESTIONS_KEY, JSON.stringify(updatedUsed));
+      if (typeof window !== "undefined" && teacherKey) {
+        window.localStorage.setItem(usedDbQuestionsKey, JSON.stringify(updatedUsed));
       }
 
       return chosen;
     },
-    [usedDbIds]
+    [usedDbIds, teacherKey, usedDbQuestionsKey]
   );
 
   const pickFolderQuestions = useCallback(
@@ -877,15 +992,22 @@ export default function BilimQuizPage() {
       const cleanPin = pin.trim();
       if (!cleanPin) return null;
 
+      const ownerKey = teacherKeyRef.current || (await resolveTeacherAccountKey());
+      if (!teacherKeyRef.current) {
+        setTeacherKey(ownerKey);
+      }
+
       const { data: existing } = await supabase
         .from("quiz_rooms")
-        .select("id")
+        .select("id, teacher_id")
         .eq("pin_code", cleanPin)
+        .eq("teacher_id", ownerKey)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (existing?.id) {
+        cleanedUpRoomIdRef.current = null;
         await supabase
           .from("quiz_rooms")
           .update({
@@ -906,6 +1028,7 @@ export default function BilimQuizPage() {
         .from("quiz_rooms")
         .insert({
           pin_code: cleanPin,
+          teacher_id: ownerKey,
           status: "waiting",
           current_question_index: 0,
           question_started_at: null,
@@ -920,6 +1043,7 @@ export default function BilimQuizPage() {
         return null;
       }
       if (created?.id) {
+        cleanedUpRoomIdRef.current = null;
         setRoomId(created.id);
         return created.id;
       }
@@ -1098,12 +1222,19 @@ export default function BilimQuizPage() {
   }, [screen, joinedPlayers.length]);
 
   const handleGenerateNewPin = () => {
-    const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
+    const randomPin = generateRandomPin();
     setRoomCode(randomPin);
     setRoomId(null);
     setJoinedPlayers([]);
     setAnsweredCount(0);
     setAnsweredPlayers([]);
+  };
+
+  const handleReturnToSetup = async () => {
+    if (screen === "finished" && roomId) {
+      await cleanupFinishedRoomData(roomId);
+    }
+    setScreen("setup");
   };
 
   const handleOpenLobby = async () => {
@@ -1296,7 +1427,7 @@ export default function BilimQuizPage() {
     setFolderQuestions((prev) => {
       const updated = [created, ...filterActiveFolderQuestions(prev, now)];
       if (typeof window !== "undefined") {
-        window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(updated));
+        window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
       }
       return updated;
     });
@@ -1313,7 +1444,7 @@ export default function BilimQuizPage() {
     setFolderQuestions((prev) => {
       const updated = prev.filter((item) => item.id !== id);
       if (typeof window !== "undefined") {
-        window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(updated));
+        window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
       }
       return updated;
     });
@@ -1402,7 +1533,7 @@ export default function BilimQuizPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setScreen("setup")}
+                onClick={() => void handleReturnToSetup()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -2252,7 +2383,7 @@ export default function BilimQuizPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScreen("setup")}
+                  onClick={() => void handleReturnToSetup()}
                   style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                   className="px-5 py-2.5 rounded-2xl bg-white/95 hover:bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-lg transition cursor-pointer"
                 >

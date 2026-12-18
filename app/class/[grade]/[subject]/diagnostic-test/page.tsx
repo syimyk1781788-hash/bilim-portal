@@ -30,6 +30,7 @@ interface DiagnosticQuestionItem {
 
 interface DiagnosticSessionRecord {
   id: string;
+  teacherId?: string;
   classGrade: string;
   subject: string;
   subjectLabel: string;
@@ -389,6 +390,27 @@ function getOrCreateDeviceId(): string {
     return generated;
   } catch {
     return "fallback-device";
+  }
+}
+
+async function resolveTeacherAccountKey(): Promise<string> {
+  if (typeof window === "undefined") return "server-teacher";
+  try {
+    const { data } = await supabase.auth.getUser();
+    const userId = data?.user?.id;
+    if (userId) return `auth:${userId}`;
+  } catch {
+    // ignore
+  }
+  try {
+    const key = "bilim_diag_teacher_account_key";
+    const existing = window.localStorage.getItem(key);
+    if (existing && existing.trim()) return existing.trim();
+    const created = `anon_teacher_${generateUuid()}`;
+    window.localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return "fallback-teacher";
   }
 }
 
@@ -932,6 +954,7 @@ function TeacherDiagnosticContent() {
     : String(params?.subject ?? "");
 
   const [mounted, setMounted] = useState(false);
+  const [teacherKey, setTeacherKey] = useState<string>("");
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [durationMinutes, setDurationMinutes] = useState<number>(20);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
@@ -982,14 +1005,24 @@ function TeacherDiagnosticContent() {
 
   useEffect(() => {
     setMounted(true);
+    let active = true;
+    resolveTeacherAccountKey().then((k) => {
+      if (active) setTeacherKey(k);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const effectiveTeacherKey = teacherKey || "pending-teacher";
 
   const localSessionKey = useMemo(
     () =>
-      `bilim_diag_session_v2:${normalizeGradeKey(rawGrade, "ky")}:${
-        subjectInfo.slug
-      }`,
-    [rawGrade, subjectInfo.slug]
+      `bilim_diag_session_v2:${effectiveTeacherKey}:${normalizeGradeKey(
+        rawGrade,
+        "ky"
+      )}:${subjectInfo.slug}`,
+    [effectiveTeacherKey, rawGrade, subjectInfo.slug]
   );
 
   const clearSeparateQuestionStorage = useCallback(async (sessionId: string) => {
@@ -1067,6 +1100,7 @@ function TeacherDiagnosticContent() {
   );
 
   const pruneAndLoad = useCallback(async () => {
+    if (!teacherKey) return;
     const nowMs = Date.now();
     const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
 
@@ -1082,7 +1116,10 @@ function TeacherDiagnosticContent() {
       const rawLocal = window.localStorage.getItem(localSessionKey);
       if (rawLocal) {
         const parsed = JSON.parse(rawLocal) as DiagnosticSessionRecord;
-        if (new Date(parsed.expiresAt).getTime() > nowMs) {
+        if (
+          parsed.teacherId === teacherKey &&
+          new Date(parsed.expiresAt).getTime() > nowMs
+        ) {
           activeSession = parsed;
         } else {
           expiredLocalSessionId = parsed.id;
@@ -1097,6 +1134,7 @@ function TeacherDiagnosticContent() {
       const { data: sRows } = await supabase
         .from("diagnostic_sessions")
         .select("*")
+        .eq("teacher_id", teacherKey)
         .eq("class_grade", canonicalGrade)
         .eq("subject", subjectInfo.slug)
         .gt("expires_at", new Date().toISOString())
@@ -1114,6 +1152,7 @@ function TeacherDiagnosticContent() {
         const sessionLang: "ky" | "ru" = row.lang === "ru" ? "ru" : "ky";
         activeSession = {
           id: row.id,
+          teacherId: row.teacher_id || teacherKey,
           classGrade: row.class_grade,
           subject: row.subject,
           subjectLabel:
@@ -1158,7 +1197,7 @@ function TeacherDiagnosticContent() {
 
     setSession(activeSession);
 
-    const subStorageKey = `bilim_diag_subs_v2:${activeSession.id}`;
+    const subStorageKey = `bilim_diag_subs_v2:${teacherKey}:${activeSession.id}`;
     let loadedSubs: DiagnosticSubmissionRow[] = [];
 
     try {
@@ -1232,6 +1271,7 @@ function TeacherDiagnosticContent() {
 
     setSavedQuestionsArchive(loadedArchive);
   }, [
+    teacherKey,
     rawGrade,
     subjectInfo.slug,
     localSessionKey,
@@ -1240,10 +1280,11 @@ function TeacherDiagnosticContent() {
   ]);
 
   useEffect(() => {
+    if (!teacherKey) return;
     pruneAndLoad();
     const interval = setInterval(pruneAndLoad, 8000);
     return () => clearInterval(interval);
-  }, [pruneAndLoad]);
+  }, [teacherKey, pruneAndLoad]);
 
   const handleSelectLanguage = (nextLang: "ky" | "ru") => {
     setLang(nextLang);
@@ -1252,6 +1293,9 @@ function TeacherDiagnosticContent() {
 
   const prepareSessionRecord = useCallback(
     async (): Promise<DiagnosticSessionRecord> => {
+      const ownerKey = teacherKey || (await resolveTeacherAccountKey());
+      if (!teacherKey) setTeacherKey(ownerKey);
+
       const canonicalGrade = normalizeGradeKey(rawGrade, "ky");
       const localizedSubject = normalizeSubjectKey(rawSubject, lang);
       const localizedGrade = normalizeGradeKey(rawGrade, lang);
@@ -1295,6 +1339,7 @@ function TeacherDiagnosticContent() {
 
       const newSession: DiagnosticSessionRecord = {
         id: sessionId,
+        teacherId: ownerKey,
         classGrade: canonicalGrade,
         subject: localizedSubject.slug,
         subjectLabel: localizedSubject.label,
@@ -1317,6 +1362,7 @@ function TeacherDiagnosticContent() {
             .from("diagnostic_sessions")
             .insert({
               id: newSession.id,
+              teacher_id: newSession.teacherId,
               class_grade: newSession.classGrade,
               subject: newSession.subject,
               subject_label: newSession.subjectLabel,
@@ -1336,13 +1382,16 @@ function TeacherDiagnosticContent() {
         saveFailedRef.current = true;
       }
 
+      const ownerSessionKey = `bilim_diag_session_v2:${ownerKey}:${canonicalGrade}:${localizedSubject.slug}`;
       try {
-        window.localStorage.setItem(localSessionKey, JSON.stringify(newSession));
+        window.localStorage.setItem(ownerSessionKey, JSON.stringify(newSession));
         window.localStorage.setItem(
           `bilim_diag_session_lookup:${newSession.id}`,
           JSON.stringify(newSession)
         );
-        window.localStorage.removeItem(`bilim_diag_subs_v2:${newSession.id}`);
+        window.localStorage.removeItem(
+          `bilim_diag_subs_v2:${ownerKey}:${newSession.id}`
+        );
       } catch {
         // ignore storage errors
       }
@@ -1361,12 +1410,12 @@ function TeacherDiagnosticContent() {
       return newSession;
     },
     [
+      teacherKey,
       rawGrade,
       rawSubject,
       lang,
       questionCount,
       durationMinutes,
-      localSessionKey,
       session?.id,
       clearSeparateQuestionStorage,
     ]
@@ -1430,6 +1479,7 @@ function TeacherDiagnosticContent() {
     }
 
     const activeSess = session || (await prepareSessionRecord());
+    const ownerKey = activeSess.teacherId || teacherKey || "pending-teacher";
     setSubmittingStudent(true);
     setStatusMsg(null);
 
@@ -1539,7 +1589,7 @@ function TeacherDiagnosticContent() {
     setSubmissions(updatedSubs);
     try {
       window.localStorage.setItem(
-        `bilim_diag_subs_v2:${activeSess.id}`,
+        `bilim_diag_subs_v2:${ownerKey}:${activeSess.id}`,
         JSON.stringify(updatedSubs)
       );
     } catch {
@@ -1689,6 +1739,7 @@ function TeacherDiagnosticContent() {
 
   const scheduleDeletion = async (): Promise<boolean> => {
     if (!session) return false;
+    const ownerKey = session.teacherId || teacherKey || "pending-teacher";
     const deleteAt = new Date(Date.now() + 15 * 60 * 1000);
     if (new Date(session.expiresAt).getTime() <= deleteAt.getTime()) return true;
 
@@ -1723,7 +1774,7 @@ function TeacherDiagnosticContent() {
         JSON.stringify(updatedSession)
       );
       window.localStorage.setItem(
-        `bilim_diag_subs_v2:${session.id}`,
+        `bilim_diag_subs_v2:${ownerKey}:${session.id}`,
         JSON.stringify(updatedSubs)
       );
       if (savedQuestionsArchive) {

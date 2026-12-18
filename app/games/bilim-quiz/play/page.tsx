@@ -46,7 +46,7 @@ const DEFAULT_QUESTIONS: Question[] = [
 ];
 
 export default function BilimQuizPlayPage() {
-  const [roomPin, setRoomPin] = useState("748291");
+  const [roomPin, setRoomPin] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -75,6 +75,9 @@ export default function BilimQuizPlayPage() {
 
   const totalPointsRef = useRef<number>(0);
   const nicknameRef = useRef<string>("");
+  const playerIdRef = useRef<string | null>(null);
+  const roomIdRef = useRef<string | null>(null);
+  const joinedRef = useRef<boolean>(false);
   const timeLeftRef = useRef<number>(15);
   const secPerQuestionRef = useRef<number>(15);
   const lastAppliedQuestionKeyRef = useRef<string>("");
@@ -87,6 +90,18 @@ export default function BilimQuizPlayPage() {
   useEffect(() => {
     nicknameRef.current = nickname;
   }, [nickname]);
+
+  useEffect(() => {
+    playerIdRef.current = playerId;
+  }, [playerId]);
+
+  useEffect(() => {
+    roomIdRef.current = roomId;
+  }, [roomId]);
+
+  useEffect(() => {
+    joinedRef.current = joined;
+  }, [joined]);
 
   useEffect(() => {
     timeLeftRef.current = timeLeft;
@@ -109,48 +124,35 @@ export default function BilimQuizPlayPage() {
   }, [roomId]);
 
   useEffect(() => {
-    if (!joined || !roomId) return;
-
     const removePlayerOnExit = () => {
-      const cleanNick = nicknameRef.current.trim();
-      const ch = supabase.channel(`room-presence-${roomId}`);
-      ch.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          ch.send({
-            type: "broadcast",
-            event: "player_left",
-            payload: {
-              playerId,
-              nickname: cleanNick,
-            },
-          });
-        }
-      });
+      if (!joinedRef.current) return;
+      const activePlayerId = playerIdRef.current;
+      const activeRoomId = roomIdRef.current;
+      if (!activePlayerId || !activeRoomId) return;
 
-      if (playerId) {
-        void supabase.from("quiz_players").delete().eq("id", playerId);
-      } else if (cleanNick) {
-        void supabase
-          .from("quiz_players")
-          .delete()
-          .eq("room_id", roomId)
-          .eq("nickname", cleanNick);
+      const ch = answerChannelRef.current;
+      if (ch) {
+        void ch.send({
+          type: "broadcast",
+          event: "player_left",
+          payload: {
+            playerId: activePlayerId,
+            nickname: nicknameRef.current.trim(),
+          },
+        });
       }
+
+      void supabase.from("quiz_players").delete().eq("id", activePlayerId);
     };
 
-    const handlePageHide = () => {
-      removePlayerOnExit();
-    };
-
-    window.addEventListener("pagehide", handlePageHide);
-    window.addEventListener("beforeunload", handlePageHide);
+    window.addEventListener("pagehide", removePlayerOnExit);
+    window.addEventListener("beforeunload", removePlayerOnExit);
 
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      window.removeEventListener("beforeunload", handlePageHide);
-      removePlayerOnExit();
+      window.removeEventListener("pagehide", removePlayerOnExit);
+      window.removeEventListener("beforeunload", removePlayerOnExit);
     };
-  }, [joined, roomId, playerId]);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -188,7 +190,7 @@ export default function BilimQuizPlayPage() {
 
       const myName = nicknameRef.current.trim();
       const idx = players.findIndex(
-        (p) => (playerId && p.id === playerId) || p.nickname === myName
+        (p) => (playerIdRef.current && p.id === playerIdRef.current) || p.nickname === myName
       );
       if (idx >= 0) {
         setPlayerRank(idx + 1);
@@ -197,7 +199,7 @@ export default function BilimQuizPlayPage() {
         setPlayerRank(better + 1);
       }
     },
-    [playerId]
+    []
   );
 
   const applyRoomSnapshot = useCallback(
@@ -266,9 +268,16 @@ export default function BilimQuizPlayPage() {
         .eq("id", roomId)
         .maybeSingle();
 
-      if (data) {
-        await applyRoomSnapshot(data);
+      if (!data) {
+        setJoined(false);
+        setRoomId(null);
+        setPlayerId(null);
+        setPhase("lobby");
+        setJoinError("Оюн аяктады же бөлмө жабылды.");
+        return;
       }
+
+      await applyRoomSnapshot(data);
     };
 
     pullRoomState();
@@ -287,6 +296,22 @@ export default function BilimQuizPlayPage() {
           if (payload.new) {
             applyRoomSnapshot(payload.new as Parameters<typeof applyRoomSnapshot>[0]);
           }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "quiz_rooms",
+          filter: `id=eq.${roomId}`,
+        },
+        () => {
+          setJoined(false);
+          setRoomId(null);
+          setPlayerId(null);
+          setPhase("lobby");
+          setJoinError("Оюн аяктады же бөлмө жабылды.");
         }
       )
       .subscribe();
@@ -322,33 +347,19 @@ export default function BilimQuizPlayPage() {
     setIsJoining(true);
 
     try {
-      let { data: room } = await supabase
+      const { data: room } = await supabase
         .from("quiz_rooms")
         .select("id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json")
         .eq("pin_code", cleanPin)
+        .in("status", ["waiting", "active"])
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (!room) {
-        const { data: createdRoom, error: roomErr } = await supabase
-          .from("quiz_rooms")
-          .insert({
-            pin_code: cleanPin,
-            status: "waiting",
-            current_question_index: 0,
-            sec_per_question: secPerQuestionRef.current,
-            tour,
-          })
-          .select("id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json")
-          .single();
-
-        if (roomErr || !createdRoom) {
-          setJoinError("Бөлмөгө туташууда ката кетти. PIN кодду текшерип кайра басыңыз.");
-          setIsJoining(false);
-          return;
-        }
-        room = createdRoom;
+        setJoinError("Бөлмө табылган жок же оюн аяктаган. PIN кодду текшерип кайра кириңиз.");
+        setIsJoining(false);
+        return;
       }
 
       const { data: createdPlayer, error: playerErr } = await supabase

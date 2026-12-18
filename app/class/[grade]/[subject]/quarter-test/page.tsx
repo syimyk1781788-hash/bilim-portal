@@ -22,6 +22,7 @@ const STUDENT_DEVICE_ID_KEY = "quarter_test_browser_device_id";
 
 interface QuarterQuestionItem {
   id: string;
+  teacherId?: string;
   quarter: number;
   sectionTitle: string;
   questionNumber: number;
@@ -35,6 +36,8 @@ interface QuarterQuestionItem {
 
 interface QuarterSubmissionRow {
   id: string;
+  teacherId?: string;
+  sessionId?: string;
   quarter: number;
   testSource: "base" | "teacher";
   accountKey: string;
@@ -301,6 +304,34 @@ function safeDecode(v: string): string {
   }
 }
 
+function generateId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function resolveTeacherAccountKey(): Promise<string> {
+  if (typeof window === "undefined") return "server-teacher";
+  try {
+    const { data } = await supabase.auth.getUser();
+    const userId = data?.user?.id;
+    if (userId) return `auth:${userId}`;
+  } catch {
+    // ignore
+  }
+  try {
+    const key = "bilim_quarter_teacher_account_key";
+    const existing = window.localStorage.getItem(key);
+    if (existing && existing.trim()) return existing.trim();
+    const created = generateId("anon_teacher");
+    window.localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return "fallback-teacher";
+  }
+}
+
 function cleanQuestionDisplayText(rawText: string): string {
   return rawText
     .replace(/\[[^\]]*\]/g, "")
@@ -319,10 +350,7 @@ function getOrCreateDeviceId(): string {
   try {
     const existing = window.localStorage.getItem(STUDENT_DEVICE_ID_KEY);
     if (existing && existing.trim()) return existing.trim();
-    const generated =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? `qdev_${crypto.randomUUID()}`
-        : `qdev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const generated = generateId("qdev");
     window.localStorage.setItem(STUDENT_DEVICE_ID_KEY, generated);
     return generated;
   } catch {
@@ -537,6 +565,8 @@ function QuarterTestContent() {
     ? String(params.subject[0] ?? "")
     : String(params?.subject ?? "");
 
+  const [teacherKey, setTeacherKey] = useState<string>("");
+  const [sessionId, setSessionId] = useState<string>("default");
   const [quarter, setQuarter] = useState<number>(1);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
@@ -600,22 +630,44 @@ function QuarterTestContent() {
     if (modeParam === "teacher" || modeParam === "base") {
       setTestSource(modeParam);
     }
-    if (sp.get("student") === "1" || sp.get("role") === "student") {
+    const teacherParam = sp.get("teacher");
+    const sessionParam = sp.get("session");
+    const isStudent = sp.get("student") === "1" || sp.get("role") === "student";
+
+    if (isStudent) {
       setIsStudentLink(true);
       setShowTestForm(true);
+      if (teacherParam) setTeacherKey(teacherParam);
+      if (sessionParam) setSessionId(sessionParam);
+    } else {
+      resolveTeacherAccountKey().then((k) => {
+        setTeacherKey(teacherParam || k);
+        setSessionId(sessionParam || k);
+      });
     }
   }, []);
 
+  const effectiveTeacherKey = teacherKey || "pending-teacher";
+  const effectiveSessionId = sessionId || effectiveTeacherKey;
+
   const customQuestionsKey = useMemo(
     () =>
-      `bilim_quarter_teacher_qs_12h:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`,
-    [gradeLabel, subjectInfo.slug, quarter, lang]
+      `bilim_quarter_teacher_qs_12h:${effectiveTeacherKey}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`,
+    [effectiveTeacherKey, gradeLabel, subjectInfo.slug, quarter, lang]
   );
 
   const submissionsStorageKey = useMemo(
     () =>
-      `bilim_quarter_subs_v2:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${lang}`,
-    [gradeLabel, subjectInfo.slug, quarter, testSource, lang]
+      `bilim_quarter_subs_v2:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${lang}`,
+    [
+      effectiveTeacherKey,
+      effectiveSessionId,
+      gradeLabel,
+      subjectInfo.slug,
+      quarter,
+      testSource,
+      lang,
+    ]
   );
 
   const pruneExpiredSubmissions = useCallback(
@@ -632,6 +684,7 @@ function QuarterTestContent() {
   const loadCustomQuestions12h = useCallback(async (): Promise<
     QuarterQuestionItem[]
   > => {
+    if (!teacherKey) return [];
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     let list: QuarterQuestionItem[] = [];
@@ -642,6 +695,7 @@ function QuarterTestContent() {
         if (raw) {
           const parsed = JSON.parse(raw) as QuarterQuestionItem[];
           list = parsed.filter((item) => {
+            if (item?.teacherId && item.teacherId !== teacherKey) return false;
             if (!item?.expiresAt) return true;
             return new Date(item.expiresAt).getTime() > nowMs;
           });
@@ -655,6 +709,7 @@ function QuarterTestContent() {
       const { data: dbTeacherRows } = await supabase
         .from("quarter_teacher_questions")
         .select("*")
+        .eq("teacher_id", teacherKey)
         .eq("class_grade", gradeLabel)
         .eq("subject", subjectInfo.slug)
         .eq("quarter", quarter)
@@ -671,6 +726,7 @@ function QuarterTestContent() {
           const opts = Array.isArray(r.options) ? r.options : [];
           mergedMap.set(String(r.id), {
             id: String(r.id),
+            teacherId: String(r.teacher_id ?? teacherKey),
             quarter: Number(r.quarter ?? quarter),
             sectionTitle: "",
             questionNumber: 0,
@@ -695,6 +751,7 @@ function QuarterTestContent() {
 
     const normalized = list.map((q, idx) => ({
       ...q,
+      teacherId: teacherKey,
       sectionTitle: "",
       questionText: cleanQuestionDisplayText(q.questionText),
       isTeacherCustom: true,
@@ -713,7 +770,7 @@ function QuarterTestContent() {
     }
 
     return normalized;
-  }, [customQuestionsKey, gradeLabel, subjectInfo.slug, quarter, lang]);
+  }, [teacherKey, customQuestionsKey, gradeLabel, subjectInfo.slug, quarter, lang]);
 
   const loadQuarterData = useCallback(async () => {
     setLoadingQuestions(true);
@@ -746,6 +803,8 @@ function QuarterTestContent() {
     setTeacherQuestions(loadedTeacher);
     setLoadingQuestions(false);
 
+    if (!teacherKey) return;
+
     let localSubs: QuarterSubmissionRow[] = [];
     try {
       const raw = window.localStorage.getItem(submissionsStorageKey);
@@ -761,13 +820,59 @@ function QuarterTestContent() {
       // ignore
     }
 
+    try {
+      const { data: dbSubs } = await supabase
+        .from("quarter_submissions")
+        .select("*")
+        .eq("teacher_id", teacherKey)
+        .eq("session_id", effectiveSessionId)
+        .eq("class_grade", gradeLabel)
+        .eq("subject", subjectInfo.slug)
+        .eq("quarter", quarter)
+        .eq("test_source", testSource)
+        .eq("lang", lang)
+        .order("submitted_at", { ascending: true });
+
+      if (Array.isArray(dbSubs) && dbSubs.length > 0) {
+        const mapped: QuarterSubmissionRow[] = dbSubs.map((d) => ({
+          id: String(d.id),
+          teacherId: String(d.teacher_id ?? teacherKey),
+          sessionId: String(d.session_id ?? effectiveSessionId),
+          quarter: Number(d.quarter ?? quarter),
+          testSource: d.test_source === "teacher" ? "teacher" : "base",
+          accountKey: String(d.account_key ?? ""),
+          deviceId: String(d.device_id ?? ""),
+          studentName: String(d.student_name ?? ""),
+          score: Number(d.score ?? 0),
+          maxScore: Number(d.max_score ?? 1),
+          percent: Number(d.percent ?? 0),
+          gradeMark: (d.grade_mark || "2") as "5" | "4" | "3" | "2",
+          levelLabel: String(d.level_label ?? ""),
+          autoClosed: Boolean(d.auto_closed),
+          closeReason: d.close_reason ?? null,
+          submittedAt: String(d.submitted_at ?? new Date().toISOString()),
+          deleteAt: d.delete_at ?? null,
+        }));
+        localSubs = pruneExpiredSubmissions(mapped);
+        window.localStorage.setItem(
+          submissionsStorageKey,
+          JSON.stringify(localSubs)
+        );
+      }
+    } catch {
+      // ignore if table not created yet
+    }
+
     setSubmissions(localSubs);
   }, [
+    teacherKey,
+    effectiveSessionId,
     gradeLabel,
     subjectInfo.slug,
     subjectInfo.label,
     quarter,
     lang,
+    testSource,
     loadCustomQuestions12h,
     submissionsStorageKey,
     pruneExpiredSubmissions,
@@ -850,6 +955,9 @@ function QuarterTestContent() {
       return;
     }
 
+    const ownerKey = teacherKey || (await resolveTeacherAccountKey());
+    if (!teacherKey) setTeacherKey(ownerKey);
+
     const now = new Date();
     const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
     const topicLabel = customTopic.trim();
@@ -858,6 +966,7 @@ function QuarterTestContent() {
       id: `tq-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 6)}`,
+      teacherId: ownerKey,
       quarter,
       sectionTitle: "",
       questionNumber: teacherQuestions.length + 1,
@@ -886,6 +995,7 @@ function QuarterTestContent() {
     try {
       await supabase.from("quarter_teacher_questions").insert({
         id: newItem.id,
+        teacher_id: ownerKey,
         class_grade: gradeLabel,
         subject: subjectInfo.slug,
         quarter: newItem.quarter,
@@ -921,7 +1031,11 @@ function QuarterTestContent() {
       }
     }
     try {
-      await supabase.from("quarter_teacher_questions").delete().eq("id", id);
+      await supabase
+        .from("quarter_teacher_questions")
+        .delete()
+        .eq("id", id)
+        .eq("teacher_id", effectiveTeacherKey);
     } catch {
       // ignore
     }
@@ -929,10 +1043,15 @@ function QuarterTestContent() {
 
   const handleCopyShareLink = async () => {
     if (typeof window === "undefined") return;
+    const ownerKey = teacherKey || (await resolveTeacherAccountKey());
+    if (!teacherKey) setTeacherKey(ownerKey);
+    const activeSess = sessionId || ownerKey;
     const url = new URL(window.location.href);
     url.searchParams.set("quarter", String(quarter));
     url.searchParams.set("lang", lang);
     url.searchParams.set("mode", testSource);
+    url.searchParams.set("teacher", ownerKey);
+    url.searchParams.set("session", activeSess);
     url.searchParams.set("student", "1");
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -959,8 +1078,8 @@ function QuarterTestContent() {
         return true;
       }
       if (typeof window !== "undefined") {
-        const accountLock = `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`;
-        const deviceLock = `bilim_qtest_dev_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`;
+        const accountLock = `bilim_qtest_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`;
+        const deviceLock = `bilim_qtest_dev_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`;
         if (
           window.localStorage.getItem(accountLock) ||
           window.localStorage.getItem(deviceLock)
@@ -970,7 +1089,15 @@ function QuarterTestContent() {
       }
       return false;
     },
-    [submissions, gradeLabel, subjectInfo.slug, quarter, testSource]
+    [
+      submissions,
+      effectiveTeacherKey,
+      effectiveSessionId,
+      gradeLabel,
+      subjectInfo.slug,
+      quarter,
+      testSource,
+    ]
   );
 
   const handleStartStudent = () => {
@@ -1028,6 +1155,8 @@ function QuarterTestContent() {
         id: `qsub-${Date.now().toString(36)}-${Math.random()
           .toString(36)
           .slice(2, 6)}`,
+        teacherId: effectiveTeacherKey,
+        sessionId: effectiveSessionId,
         quarter,
         testSource,
         accountKey,
@@ -1052,15 +1181,42 @@ function QuarterTestContent() {
           JSON.stringify(nextSubs)
         );
         window.localStorage.setItem(
-          `bilim_qtest_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`,
+          `bilim_qtest_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${accountKey}`,
           "1"
         );
         window.localStorage.setItem(
-          `bilim_qtest_dev_lock:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`,
+          `bilim_qtest_dev_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${deviceId}`,
           "1"
         );
       } catch {
         // ignore
+      }
+
+      try {
+        await supabase.from("quarter_submissions").insert({
+          id: newRow.id,
+          teacher_id: effectiveTeacherKey,
+          session_id: effectiveSessionId,
+          class_grade: gradeLabel,
+          subject: subjectInfo.slug,
+          quarter: newRow.quarter,
+          test_source: newRow.testSource,
+          lang,
+          account_key: newRow.accountKey,
+          device_id: newRow.deviceId,
+          student_name: newRow.studentName,
+          score: newRow.score,
+          max_score: newRow.maxScore,
+          percent: newRow.percent,
+          grade_mark: newRow.gradeMark,
+          level_label: newRow.levelLabel,
+          auto_closed: newRow.autoClosed,
+          close_reason: newRow.closeReason,
+          submitted_at: newRow.submittedAt,
+          delete_at: newRow.deleteAt,
+        });
+      } catch {
+        // ignore if table not created yet
       }
 
       setStudentSummary({
@@ -1089,6 +1245,8 @@ function QuarterTestContent() {
       testSource,
       t.leftTabReason,
       activeDeleteAt,
+      effectiveTeacherKey,
+      effectiveSessionId,
       gradeLabel,
       subjectInfo.slug,
       submissions,
@@ -1169,7 +1327,7 @@ function QuarterTestContent() {
     };
   }, [submissions, currentPool.length]);
 
-  const handleSaveExcel = () => {
+  const handleSaveExcel = async () => {
     const todayStr = formatDotDate(new Date());
     const avgGradeLabel = getQuarterGrade(stats.avgPercent, lang).label;
     const kindText =
@@ -1251,6 +1409,20 @@ function QuarterTestContent() {
         );
       } catch {
         // ignore
+      }
+      try {
+        await supabase
+          .from("quarter_submissions")
+          .update({ delete_at: deleteAtIso })
+          .eq("teacher_id", effectiveTeacherKey)
+          .eq("session_id", effectiveSessionId)
+          .eq("class_grade", gradeLabel)
+          .eq("subject", subjectInfo.slug)
+          .eq("quarter", quarter)
+          .eq("test_source", testSource)
+          .eq("lang", lang);
+      } catch {
+        // ignore if table not created yet
       }
     }
     setStatusMsg(t.excelSavedDelete15m);
@@ -1379,7 +1551,7 @@ function QuarterTestContent() {
               </button>
               <button
                 type="button"
-                onClick={handleSaveExcel}
+                onClick={() => void handleSaveExcel()}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
               >
                 {t.saveExcel}
