@@ -821,19 +821,19 @@ function QuarterTestContent() {
     }
 
     try {
-      const { data: dbSubs } = await supabase
+      const { data: dbSubs, error: dbSubsError } = await supabase
         .from("quarter_submissions")
         .select("*")
         .eq("teacher_id", teacherKey)
-        .eq("session_id", effectiveSessionId)
         .eq("class_grade", gradeLabel)
         .eq("subject", subjectInfo.slug)
         .eq("quarter", quarter)
         .eq("test_source", testSource)
-        .eq("lang", lang)
         .order("submitted_at", { ascending: true });
 
-      if (Array.isArray(dbSubs) && dbSubs.length > 0) {
+      if (dbSubsError) {
+        setStatusMsg(`Базадан окуу катасы: ${dbSubsError.message}`);
+      } else if (Array.isArray(dbSubs)) {
         const mapped: QuarterSubmissionRow[] = dbSubs.map((d) => ({
           id: String(d.id),
           teacherId: String(d.teacher_id ?? teacherKey),
@@ -854,13 +854,17 @@ function QuarterTestContent() {
           deleteAt: d.delete_at ?? null,
         }));
         localSubs = pruneExpiredSubmissions(mapped);
-        window.localStorage.setItem(
-          submissionsStorageKey,
-          JSON.stringify(localSubs)
-        );
+        try {
+          window.localStorage.setItem(
+            submissionsStorageKey,
+            JSON.stringify(localSubs)
+          );
+        } catch {
+          // ignore
+        }
       }
-    } catch {
-      // ignore if table not created yet
+    } catch (err: any) {
+      setStatusMsg(`Базага туташуу катасы: ${err?.message || "белгисиз"}`);
     }
 
     setSubmissions(localSubs);
@@ -879,7 +883,7 @@ function QuarterTestContent() {
   ]);
 
   useEffect(() => {
-    loadQuarterData();
+    void loadQuarterData();
     const timer = setInterval(() => {
       void loadCustomQuestions12h().then((fresh) => setTeacherQuestions(fresh));
       setSubmissions((prev) => {
@@ -898,12 +902,38 @@ function QuarterTestContent() {
       });
       setClockTick((c) => c + 1);
     }, 1000);
-    return () => clearInterval(timer);
+
+    const channel = supabase
+      .channel(
+        `quarter-subs-${effectiveTeacherKey}-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}`
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "quarter_submissions",
+        },
+        () => {
+          void loadQuarterData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
   }, [
     loadQuarterData,
     loadCustomQuestions12h,
     pruneExpiredSubmissions,
     submissionsStorageKey,
+    effectiveTeacherKey,
+    gradeLabel,
+    subjectInfo.slug,
+    quarter,
+    testSource,
   ]);
 
   const activeDeleteAt = useMemo(() => {
@@ -1192,31 +1222,39 @@ function QuarterTestContent() {
         // ignore
       }
 
+      let dbSavedMsg: string | null = null;
       try {
-        await supabase.from("quarter_submissions").insert({
-          id: newRow.id,
-          teacher_id: effectiveTeacherKey,
-          session_id: effectiveSessionId,
-          class_grade: gradeLabel,
-          subject: subjectInfo.slug,
-          quarter: newRow.quarter,
-          test_source: newRow.testSource,
-          lang,
-          account_key: newRow.accountKey,
-          device_id: newRow.deviceId,
-          student_name: newRow.studentName,
-          score: newRow.score,
-          max_score: newRow.maxScore,
-          percent: newRow.percent,
-          grade_mark: newRow.gradeMark,
-          level_label: newRow.levelLabel,
-          auto_closed: newRow.autoClosed,
-          close_reason: newRow.closeReason,
-          submitted_at: newRow.submittedAt,
-          delete_at: newRow.deleteAt,
-        });
-      } catch {
-        // ignore if table not created yet
+        const { error: insertErr } = await supabase
+          .from("quarter_submissions")
+          .insert({
+            id: newRow.id,
+            teacher_id: effectiveTeacherKey,
+            session_id: effectiveSessionId,
+            class_grade: gradeLabel,
+            subject: subjectInfo.slug,
+            quarter: newRow.quarter,
+            test_source: newRow.testSource,
+            lang,
+            account_key: newRow.accountKey,
+            device_id: newRow.deviceId,
+            student_name: newRow.studentName,
+            score: newRow.score,
+            max_score: newRow.maxScore,
+            percent: newRow.percent,
+            grade_mark: newRow.gradeMark,
+            level_label: newRow.levelLabel,
+            auto_closed: newRow.autoClosed,
+            close_reason: newRow.closeReason,
+            submitted_at: newRow.submittedAt,
+            delete_at: newRow.deleteAt,
+          });
+        if (insertErr) {
+          dbSavedMsg = `Жыйынтык базага сакталган жок: ${insertErr.message}`;
+        }
+      } catch (err: any) {
+        dbSavedMsg = `Жыйынтык базага сакталган жок: ${
+          err?.message || "белгисиз"
+        }`;
       }
 
       setStudentSummary({
@@ -1232,7 +1270,7 @@ function QuarterTestContent() {
       setStudentQuestions([]);
       setStudentAnswers({});
       setStudentName("");
-      setStatusMsg(null);
+      setStatusMsg(dbSavedMsg);
     },
     [
       studentName,
@@ -1544,7 +1582,7 @@ function QuarterTestContent() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={loadQuarterData}
+                onClick={() => void loadQuarterData()}
                 className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 {t.refresh}
