@@ -60,10 +60,12 @@ interface QuarterSubmissionRow {
 interface StudentFinishedSummary {
   studentName: string;
   score: number;
+  wrongCount: number;
   maxScore: number;
   percent: number;
   gradeLabel: string;
   autoClosed: boolean;
+  timeExpired: boolean;
 }
 
 const SUBJECT_LABELS_KY: Record<string, string> = {
@@ -141,6 +143,10 @@ const UI_TEXT = {
     loading: "Чейректик тест жүктөлүүдө...",
     back: "← Артка",
     refresh: "↻ Жаңылоо",
+    clearTable: "🗑 Тазалоо",
+    clearingTable: "Тазаланууда...",
+    tableClearedMsg:
+      "Жыйынтык таблицасы бардык жактан (базадан жана түзмөктөн) толук тазаланды.",
     saveImg: "🖼 Ведомость (PNG) сактоо",
     savingImg: "Сакталууда...",
     saveExcel: "📊 Excel (CSV) сактоо",
@@ -152,6 +158,12 @@ const UI_TEXT = {
     quarterUnit: "-чейрек",
     langLabel: "Тили:",
     qLimitLabel: "Суроо саны",
+    timeLimitLabel: "Убакыт (мүн)",
+    timeUnit: "мүн",
+    timeLeftLabel: "Калган убакыт",
+    timeExpiredReason: "убакыт бүттү",
+    timeExpiredTitle: "Убактыңыз аяктады.",
+    timeExpiredBadge: "Убактысы аяктап калды",
     enrolledLabel: "Класстагы окуучу саны",
     kyBtn: "Кыргызча",
     ruBtn: "Орусча",
@@ -197,9 +209,13 @@ const UI_TEXT = {
     stayOnTestHint:
       "Эскертүү: Тест учурунда башка бетке же өтмөккө чыкпаңыз — чыксаңыз тест автоматтык жабылат.",
     answeredLabel: "Жооп берилди",
+    unansweredAlertPrefix: "Толук белгилеңиз! Белгиленбеген суроолор:",
+    unansweredBadge: "Белгиленбей калды",
     submitTestBtn: "Тестти аяктоо",
     submittingTestBtn: "Сакталууда...",
     resultCardTitle: "Сиздин тест жыйынтыгыңыз",
+    correctCountLabel: "Туура жооп",
+    wrongCountLabel: "Туура эмес",
     yourScoreLabel: "Алган упайыңыз",
     yourPercentLabel: "Пайызы",
     yourMarkLabel: "Бааңыз",
@@ -228,6 +244,10 @@ const UI_TEXT = {
     loading: "Загрузка четвертного теста...",
     back: "← Назад",
     refresh: "↻ Обновить",
+    clearTable: "🗑 Очистить",
+    clearingTable: "Очистка...",
+    tableClearedMsg:
+      "Таблица результатов полностью очищена (из базы и устройства).",
     saveImg: "🖼 Сохранить ведомость (PNG)",
     savingImg: "Сохранение...",
     saveExcel: "📊 Сохранить Excel (CSV)",
@@ -239,6 +259,12 @@ const UI_TEXT = {
     quarterUnit: "-я четверть",
     langLabel: "Язык:",
     qLimitLabel: "Кол-во вопросов",
+    timeLimitLabel: "Время (мин)",
+    timeUnit: "мин",
+    timeLeftLabel: "Осталось времени",
+    timeExpiredReason: "время вышло",
+    timeExpiredTitle: "Ваше время истекло.",
+    timeExpiredBadge: "Время истекло",
     enrolledLabel: "Учеников в классе",
     kyBtn: "Кыргызский",
     ruBtn: "Русский",
@@ -285,9 +311,13 @@ const UI_TEXT = {
     stayOnTestHint:
       "Внимание: не переключайтесь на другие вкладки и страницы — при выходе тест закроется автоматически.",
     answeredLabel: "Отвечено",
+    unansweredAlertPrefix: "Отметьте все вопросы! Не отмечены:",
+    unansweredBadge: "Не отмечено",
     submitTestBtn: "Завершить тест",
     submittingTestBtn: "Сохранение...",
     resultCardTitle: "Ваш результат теста",
+    correctCountLabel: "Правильных",
+    wrongCountLabel: "Неправильных",
     yourScoreLabel: "Набрано баллов",
     yourPercentLabel: "Процент",
     yourMarkLabel: "Оценка",
@@ -426,6 +456,22 @@ function formatRemainingMinutesSec(deleteAtIso: string): string {
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatCountdownSeconds(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function isTimeExpiredSubmission(sub: QuarterSubmissionRow): boolean {
+  const reason = (sub.closeReason || "").toLowerCase();
+  return (
+    reason.includes("убакыт бүттү") ||
+    reason.includes("время вышло") ||
+    reason.includes("time")
+  );
 }
 
 export function normalizeGradeKey(rawGrade: string): string {
@@ -576,6 +622,9 @@ function QuarterTestContent() {
   }>();
   const router = useRouter();
   const autoExitTriggeredRef = useRef(false);
+  const deadlineRef = useRef<number | null>(null);
+  const activeStudentNameRef = useRef<string>("");
+  const questionCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const rawGrade = Array.isArray(params?.grade)
     ? String(params.grade[0] ?? "9")
@@ -589,6 +638,8 @@ function QuarterTestContent() {
   const [quarter, setQuarter] = useState<number>(1);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
   const [questionLimit, setQuestionLimit] = useState<number>(15);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number>(20);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(20 * 60);
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
   const [testSource, setTestSource] = useState<"base" | "teacher">("base");
   const [isStudentLink, setIsStudentLink] = useState<boolean>(false);
@@ -623,6 +674,7 @@ function QuarterTestContent() {
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>(
     {}
   );
+  const [unansweredIds, setUnansweredIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [studentSummary, setStudentSummary] =
     useState<StudentFinishedSummary | null>(null);
@@ -630,6 +682,7 @@ function QuarterTestContent() {
   const [submissions, setSubmissions] = useState<QuarterSubmissionRow[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [exportingImg, setExportingImg] = useState<boolean>(false);
+  const [clearingTable, setClearingTable] = useState<boolean>(false);
   const [, setClockTick] = useState<number>(0);
 
   const t = UI_TEXT[lang];
@@ -658,6 +711,12 @@ function QuarterTestContent() {
     const limitParam = Number(sp.get("limit"));
     if ([10, 15, 20, 25, 30, 35, 40].includes(limitParam)) {
       setQuestionLimit(limitParam);
+    }
+    const timeParam = Number(sp.get("time"));
+    if (Number.isFinite(timeParam) && timeParam >= 1 && timeParam <= 240) {
+      const mins = Math.round(timeParam);
+      setTimeLimitMinutes(mins);
+      setRemainingSeconds(mins * 60);
     }
     const teacherParam = sp.get("teacher");
     const sessionParam = sp.get("session");
@@ -705,13 +764,31 @@ function QuarterTestContent() {
     ]
   );
 
+  const deleteSubmissionsFromDbByIds = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return;
+    try {
+      await supabase.from("quarter_submissions").delete().in("id", ids);
+    } catch {
+      // ignore if table not created yet
+    }
+  }, []);
+
   const pruneExpiredSubmissions = useCallback(
-    (rows: QuarterSubmissionRow[]): QuarterSubmissionRow[] => {
+    (rows: QuarterSubmissionRow[]): {
+      active: QuarterSubmissionRow[];
+      expiredIds: string[];
+    } => {
       const nowMs = Date.now();
-      return rows.filter((item) => {
-        if (!item.deleteAt) return true;
-        return new Date(item.deleteAt).getTime() > nowMs;
-      });
+      const active: QuarterSubmissionRow[] = [];
+      const expiredIds: string[] = [];
+      for (const item of rows) {
+        if (item.deleteAt && new Date(item.deleteAt).getTime() <= nowMs) {
+          expiredIds.push(item.id);
+        } else {
+          active.push(item);
+        }
+      }
+      return { active, expiredIds };
     },
     []
   );
@@ -723,6 +800,7 @@ function QuarterTestContent() {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const mergedMap = new Map<string, QuarterQuestionItem>();
+    const expiredTeacherIds: string[] = [];
 
     if (typeof window !== "undefined") {
       for (const storageKey of [customQuestionsKey, legacyCustomQuestionsKey]) {
@@ -737,6 +815,7 @@ function QuarterTestContent() {
                 item?.expiresAt &&
                 new Date(item.expiresAt).getTime() <= nowMs
               ) {
+                expiredTeacherIds.push(item.id);
                 continue;
               }
               mergedMap.set(item.id, item);
@@ -762,11 +841,13 @@ function QuarterTestContent() {
       if (!error && Array.isArray(dbTeacherRows)) {
         for (const r of dbTeacherRows) {
           const expiresAtStr = r.expires_at ? String(r.expires_at) : undefined;
+          const idStr = String(r.id);
           if (expiresAtStr && new Date(expiresAtStr).getTime() <= nowMs) {
+            expiredTeacherIds.push(idStr);
+            mergedMap.delete(idStr);
             continue;
           }
           const opts = Array.isArray(r.options) ? r.options : [];
-          const idStr = String(r.id);
           const existing = mergedMap.get(idStr);
           mergedMap.set(idStr, {
             id: idStr,
@@ -790,6 +871,19 @@ function QuarterTestContent() {
       }
     } catch {
       // ignore if table not created yet
+    }
+
+    if (expiredTeacherIds.length > 0) {
+      const uniqueExpired = Array.from(new Set(expiredTeacherIds));
+      try {
+        await supabase
+          .from("quarter_teacher_questions")
+          .delete()
+          .in("id", uniqueExpired)
+          .eq("teacher_id", teacherKey);
+      } catch {
+        // ignore
+      }
     }
 
     const normalized = Array.from(mergedMap.values()).map((q, idx) => ({
@@ -862,7 +956,11 @@ function QuarterTestContent() {
       const raw = window.localStorage.getItem(submissionsStorageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as QuarterSubmissionRow[];
-        localSubs = pruneExpiredSubmissions(parsed);
+        const { active, expiredIds } = pruneExpiredSubmissions(parsed);
+        localSubs = active;
+        if (expiredIds.length > 0) {
+          void deleteSubmissionsFromDbByIds(expiredIds);
+        }
         window.localStorage.setItem(
           submissionsStorageKey,
           JSON.stringify(localSubs)
@@ -905,7 +1003,11 @@ function QuarterTestContent() {
           submittedAt: String(d.submitted_at ?? new Date().toISOString()),
           deleteAt: d.delete_at ?? null,
         }));
-        localSubs = pruneExpiredSubmissions(mapped);
+        const { active, expiredIds } = pruneExpiredSubmissions(mapped);
+        localSubs = active;
+        if (expiredIds.length > 0) {
+          void deleteSubmissionsFromDbByIds(expiredIds);
+        }
         try {
           window.localStorage.setItem(
             submissionsStorageKey,
@@ -932,6 +1034,7 @@ function QuarterTestContent() {
     loadCustomQuestions48h,
     submissionsStorageKey,
     pruneExpiredSubmissions,
+    deleteSubmissionsFromDbByIds,
   ]);
 
   useEffect(() => {
@@ -939,18 +1042,22 @@ function QuarterTestContent() {
     const timer = setInterval(() => {
       void loadCustomQuestions48h().then((fresh) => setTeacherQuestions(fresh));
       setSubmissions((prev) => {
-        const next = pruneExpiredSubmissions(prev);
-        if (next.length !== prev.length && typeof window !== "undefined") {
-          try {
-            window.localStorage.setItem(
-              submissionsStorageKey,
-              JSON.stringify(next)
-            );
-          } catch {
-            // ignore
+        const { active, expiredIds } = pruneExpiredSubmissions(prev);
+        if (expiredIds.length > 0) {
+          void deleteSubmissionsFromDbByIds(expiredIds);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem(
+                submissionsStorageKey,
+                JSON.stringify(active)
+              );
+            } catch {
+              // ignore
+            }
           }
+          return active;
         }
-        return next;
+        return prev;
       });
       setClockTick((c) => c + 1);
     }, 1000);
@@ -980,6 +1087,7 @@ function QuarterTestContent() {
     loadQuarterData,
     loadCustomQuestions48h,
     pruneExpiredSubmissions,
+    deleteSubmissionsFromDbByIds,
     submissionsStorageKey,
     effectiveTeacherKey,
     gradeLabel,
@@ -996,6 +1104,75 @@ function QuarterTestContent() {
     return new Date(Math.min(...scheduled)).toISOString();
   }, [submissions]);
 
+  const handleClearTableEverywhere = async () => {
+    setClearingTable(true);
+    const removedRows = [...submissions];
+    setSubmissions([]);
+
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(submissionsStorageKey);
+        for (const sub of removedRows) {
+          if (sub.accountKey) {
+            window.localStorage.removeItem(
+              `bilim_qtest_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${sub.accountKey}`
+            );
+          }
+          if (sub.deviceId) {
+            window.localStorage.removeItem(
+              `bilim_qtest_dev_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:${sub.deviceId}`
+            );
+          }
+        }
+        const lockPrefix = `bilim_qtest_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:`;
+        const devPrefix = `bilim_qtest_dev_lock:${effectiveTeacherKey}:${effectiveSessionId}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${testSource}:`;
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (k && (k.startsWith(lockPrefix) || k.startsWith(devPrefix))) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+      } catch {
+        // ignore
+      }
+    }
+
+    let dbDeleteError: string | null = null;
+    try {
+      const idsToDelete = removedRows.map((r) => r.id).filter(Boolean);
+      if (idsToDelete.length > 0) {
+        const { error: byIdErr } = await supabase
+          .from("quarter_submissions")
+          .delete()
+          .in("id", idsToDelete);
+        if (byIdErr) dbDeleteError = byIdErr.message;
+      }
+
+      const { error: byScopeErr } = await supabase
+        .from("quarter_submissions")
+        .delete()
+        .eq("teacher_id", effectiveTeacherKey)
+        .eq("class_grade", gradeLabel)
+        .eq("subject", subjectInfo.slug)
+        .eq("quarter", quarter)
+        .eq("test_source", testSource);
+      if (byScopeErr && !dbDeleteError) {
+        dbDeleteError = byScopeErr.message;
+      }
+    } catch (err: any) {
+      dbDeleteError = err?.message || "белгисиз ката";
+    }
+
+    setClearingTable(false);
+    setStatusMsg(
+      dbDeleteError
+        ? `Базадан өчүрүүдө ката: ${dbDeleteError}`
+        : t.tableClearedMsg
+    );
+  };
+
   const handleSelectQuarter = (nextQuarter: number) => {
     setQuarter(nextQuarter);
     setEditingQuestionId(null);
@@ -1005,6 +1182,7 @@ function QuarterTestContent() {
       setShowTestForm(false);
     }
     setStudentAnswers({});
+    setUnansweredIds([]);
     setStatusMsg(null);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -1028,6 +1206,7 @@ function QuarterTestContent() {
     setStudentStarted(false);
     setStudentSummary(null);
     setStudentAnswers({});
+    setUnansweredIds([]);
     setStatusMsg(null);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -1235,6 +1414,7 @@ function QuarterTestContent() {
     url.searchParams.set("quarter", String(quarter));
     url.searchParams.set("lang", lang);
     url.searchParams.set("limit", String(questionLimit));
+    url.searchParams.set("time", String(timeLimitMinutes));
     url.searchParams.set("mode", testSource);
     url.searchParams.set("teacher", ownerKey);
     url.searchParams.set("session", activeSess);
@@ -1324,17 +1504,25 @@ function QuarterTestContent() {
     }
 
     autoExitTriggeredRef.current = false;
+    deadlineRef.current = null;
+    activeStudentNameRef.current = clean;
     setStudentSummary(null);
     const seed = `q${quarter}__${testSource}__${deviceId}__${accountKey}__${Date.now()}`;
     setStudentQuestions(personalizeQuestionsForStudent(currentPool, seed));
     setStudentAnswers({});
+    setUnansweredIds([]);
+    setRemainingSeconds(Math.max(1, timeLimitMinutes) * 60);
     setStudentStarted(true);
     setStatusMsg(null);
   };
 
   const finalizeQuarterSubmission = useCallback(
-    async (autoClosed = false, closeReason?: string | null) => {
-      const clean = studentName.trim();
+    async (
+      autoClosed = false,
+      closeReason?: string | null,
+      requireAllAnswered = false
+    ) => {
+      const clean = (studentName || activeStudentNameRef.current).trim();
       if (!clean) return;
       const accountKey = clean.toLowerCase().replace(/\s+/g, "_");
       const deviceId = getOrCreateDeviceId();
@@ -1343,8 +1531,26 @@ function QuarterTestContent() {
         return;
       }
 
-      setSubmitting(true);
       const qs = studentQuestions.length > 0 ? studentQuestions : currentPool;
+
+      if (requireAllAnswered) {
+        const missing = qs
+          .map((q, idx) => ({ q, num: idx + 1 }))
+          .filter(({ q }) => studentAnswers[q.id] === undefined);
+
+        if (missing.length > 0) {
+          setUnansweredIds(missing.map((m) => m.q.id));
+          const numsText = missing.map((m) => `${m.num}`).join(", ");
+          setStatusMsg(`${t.unansweredAlertPrefix} ${numsText}`);
+          const firstEl = questionCardRefs.current[missing[0].q.id];
+          if (firstEl) {
+            firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          return;
+        }
+      }
+
+      setSubmitting(true);
       let score = 0;
 
       qs.forEach((q) => {
@@ -1354,8 +1560,21 @@ function QuarterTestContent() {
       });
 
       const maxScore = qs.length || 1;
+      const wrongCount = Math.max(0, maxScore - score);
       const percent = Math.round((score / maxScore) * 1000) / 10;
       const gInfo = getQuarterGrade(percent, lang);
+
+      const reasonLower = (closeReason || "").toLowerCase();
+      const timeExpired =
+        reasonLower.includes("убакыт бүттү") ||
+        reasonLower.includes("время вышло") ||
+        reasonLower.includes("time");
+
+      const resolvedReason = timeExpired
+        ? t.timeExpiredReason
+        : autoClosed
+        ? closeReason ?? t.leftTabReason
+        : null;
 
       const newRow: QuarterSubmissionRow = {
         id: `qsub-${Date.now().toString(36)}-${Math.random()
@@ -1374,7 +1593,7 @@ function QuarterTestContent() {
         gradeMark: gInfo.mark,
         levelLabel: gInfo.label,
         autoClosed,
-        closeReason: autoClosed ? closeReason ?? t.leftTabReason : null,
+        closeReason: resolvedReason,
         submittedAt: new Date().toISOString(),
         deleteAt: activeDeleteAt,
       };
@@ -1433,20 +1652,25 @@ function QuarterTestContent() {
         }`;
       }
 
+      deadlineRef.current = null;
+      activeStudentNameRef.current = "";
+      setUnansweredIds([]);
       setStudentSummary({
         studentName: clean,
         score,
+        wrongCount,
         maxScore,
         percent,
         gradeLabel: gInfo.label,
         autoClosed,
+        timeExpired,
       });
       setSubmitting(false);
       setStudentStarted(false);
       setStudentQuestions([]);
       setStudentAnswers({});
       setStudentName("");
-      setStatusMsg(dbSavedMsg);
+      setStatusMsg(timeExpired ? t.timeExpiredTitle : dbSavedMsg);
     },
     [
       studentName,
@@ -1458,6 +1682,9 @@ function QuarterTestContent() {
       quarter,
       testSource,
       t.leftTabReason,
+      t.timeExpiredReason,
+      t.timeExpiredTitle,
+      t.unansweredAlertPrefix,
       activeDeleteAt,
       effectiveTeacherKey,
       effectiveSessionId,
@@ -1468,13 +1695,18 @@ function QuarterTestContent() {
     ]
   );
 
+  const finalizeRef = useRef(finalizeQuarterSubmission);
+  useEffect(() => {
+    finalizeRef.current = finalizeQuarterSubmission;
+  }, [finalizeQuarterSubmission]);
+
   useEffect(() => {
     if (!showTestForm || !studentStarted || submitting) return;
 
     const triggerAutoClose = () => {
       if (autoExitTriggeredRef.current) return;
       autoExitTriggeredRef.current = true;
-      void finalizeQuarterSubmission(true, t.leftTabReason);
+      void finalizeRef.current(true, t.leftTabReason, false);
     };
 
     const onVisibility = () => {
@@ -1492,13 +1724,39 @@ function QuarterTestContent() {
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [
-    showTestForm,
-    studentStarted,
-    submitting,
-    finalizeQuarterSubmission,
-    t.leftTabReason,
-  ]);
+  }, [showTestForm, studentStarted, submitting, t.leftTabReason]);
+
+  useEffect(() => {
+    if (!showTestForm || !studentStarted || submitting) {
+      deadlineRef.current = null;
+      return;
+    }
+
+    if (!deadlineRef.current) {
+      deadlineRef.current =
+        Date.now() + Math.max(1, timeLimitMinutes) * 60 * 1000;
+    }
+
+    const tick = () => {
+      if (!deadlineRef.current) return;
+      const left = Math.max(
+        0,
+        Math.ceil((deadlineRef.current - Date.now()) / 1000)
+      );
+      setRemainingSeconds(left);
+
+      if (left <= 0 && !autoExitTriggeredRef.current) {
+        autoExitTriggeredRef.current = true;
+        deadlineRef.current = null;
+        void finalizeRef.current(true, UI_TEXT[lang].timeExpiredReason, false);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 500);
+
+    return () => clearInterval(interval);
+  }, [showTestForm, studentStarted, submitting, timeLimitMinutes, lang]);
 
   const stats = useMemo(() => {
     const count = submissions.length;
@@ -1568,8 +1826,13 @@ function QuarterTestContent() {
       );
     } else {
       submissions.forEach((s, idx) => {
-        const nameDisplay = s.autoClosed
-          ? `${s.studentName} (${t.autoClosedBadge})`
+        const badgeText = isTimeExpiredSubmission(s)
+          ? t.timeExpiredBadge
+          : s.autoClosed
+          ? t.autoClosedBadge
+          : "";
+        const nameDisplay = badgeText
+          ? `${s.studentName} (${badgeText})`
           : s.studentName;
         lines.push(
           [
@@ -1629,12 +1892,10 @@ function QuarterTestContent() {
           .from("quarter_submissions")
           .update({ delete_at: deleteAtIso })
           .eq("teacher_id", effectiveTeacherKey)
-          .eq("session_id", effectiveSessionId)
           .eq("class_grade", gradeLabel)
           .eq("subject", subjectInfo.slug)
           .eq("quarter", quarter)
-          .eq("test_source", testSource)
-          .eq("lang", lang);
+          .eq("test_source", testSource);
       } catch {
         // ignore if table not created yet
       }
@@ -1701,9 +1962,14 @@ function QuarterTestContent() {
       y += rowH;
       submissions.forEach((s, idx) => {
         const bg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
+        const badgeText = isTimeExpiredSubmission(s)
+          ? t.timeExpiredBadge
+          : s.autoClosed
+          ? t.autoClosedBadge
+          : "";
         const rowValues = [
           String(idx + 1),
-          s.autoClosed ? `${s.studentName} (${t.autoClosedBadge})` : s.studentName,
+          badgeText ? `${s.studentName} (${badgeText})` : s.studentName,
           String(s.maxScore),
           String(s.score),
           `${s.percent}%`,
@@ -1774,6 +2040,9 @@ function QuarterTestContent() {
                 {quarter}
                 {t.quarterUnit}
               </span>
+              <span className="rounded-xl bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-sky-800">
+                ⏱ {timeLimitMinutes} {t.timeUnit}
+              </span>
               {activeDeleteAt && (
                 <span className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700">
                   ⏱ {t.deleteCountdownPrefix}:{" "}
@@ -1810,7 +2079,7 @@ function QuarterTestContent() {
         )}
 
         {statusMsg && (
-          <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-900">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-900">
             {statusMsg}
           </div>
         )}
@@ -1955,6 +2224,32 @@ function QuarterTestContent() {
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-600">
+                      {t.timeLimitLabel}:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={timeLimitMinutes}
+                      onChange={(e) => {
+                        const val = Math.max(
+                          1,
+                          Math.min(240, Number(e.target.value) || 20)
+                        );
+                        setTimeLimitMinutes(val);
+                        setRemainingSeconds(val * 60);
+                        if (typeof window !== "undefined") {
+                          const url = new URL(window.location.href);
+                          url.searchParams.set("time", String(val));
+                          window.history.replaceState({}, "", url.toString());
+                        }
+                      }}
+                      className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
+                    />
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -2176,51 +2471,70 @@ function QuarterTestContent() {
           )}
 
           {showTestForm && (
-            <div className="rounded-2xl border-2 border-teal-200 bg-teal-50/40 p-4 sm:p-5">
+            <div className="rounded-2xl border border-teal-200 bg-white p-6 sm:p-10 shadow-sm">
               {studentSummary ? (
-                <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-teal-200 bg-white p-6 text-center shadow-sm">
-                  <div className="text-base font-extrabold text-teal-800">
-                    {t.resultCardTitle}
+                <div className="mx-auto max-w-2xl rounded-2xl border border-teal-200 bg-white px-6 py-8 text-center shadow-xs sm:px-10">
+                  <div
+                    className={`text-lg font-extrabold sm:text-xl ${
+                      studentSummary.timeExpired
+                        ? "text-rose-700"
+                        : "text-teal-800"
+                    }`}
+                  >
+                    {studentSummary.timeExpired
+                      ? t.timeExpiredTitle
+                      : t.resultCardTitle}
                   </div>
-                  <div className="text-sm font-bold text-slate-900">
+                  <div className="mt-2 text-sm font-bold text-slate-800">
                     {studentSummary.studentName}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-teal-50 p-3">
-                    <div>
-                      <div className="text-[11px] font-bold text-slate-600">
+                  <div className="mt-5 grid grid-cols-1 gap-3 rounded-2xl bg-teal-50/70 p-4 sm:grid-cols-3">
+                    <div className="rounded-xl bg-white/80 px-3 py-3">
+                      <div className="text-xs font-bold text-slate-600">
                         {t.yourScoreLabel}
                       </div>
-                      <div className="mt-0.5 text-lg font-extrabold text-teal-900">
+                      <div className="mt-1 text-2xl font-extrabold text-slate-900 whitespace-nowrap">
                         {studentSummary.score} / {studentSummary.maxScore}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[11px] font-bold text-slate-600">
+                    <div className="rounded-xl bg-white/80 px-3 py-3">
+                      <div className="text-xs font-bold text-slate-600">
                         {t.yourPercentLabel}
                       </div>
-                      <div className="mt-0.5 text-lg font-extrabold text-slate-900">
+                      <div className="mt-1 text-2xl font-extrabold text-slate-900 whitespace-nowrap">
                         {studentSummary.percent}%
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[11px] font-bold text-slate-600">
+                    <div className="rounded-xl bg-white/80 px-3 py-3">
+                      <div className="text-xs font-bold text-slate-600">
                         {t.yourMarkLabel}
                       </div>
-                      <div className="mt-0.5 text-sm font-extrabold text-emerald-800">
+                      <div className="mt-1 text-sm font-extrabold text-teal-900 leading-snug">
                         {studentSummary.gradeLabel}
                       </div>
                     </div>
                   </div>
 
-                  {studentSummary.autoClosed && (
-                    <p className="text-xs font-bold text-rose-700">
+                  {studentSummary.timeExpired && (
+                    <p className="mt-3 text-xs font-extrabold text-rose-700">
+                      {t.timeExpiredTitle} ({t.timeExpiredBadge})
+                    </p>
+                  )}
+                  {!studentSummary.timeExpired && studentSummary.autoClosed && (
+                    <p className="mt-3 text-xs font-bold text-rose-700">
                       {t.autoClosedNote}
                     </p>
                   )}
                 </div>
               ) : !studentStarted ? (
                 <div className="mx-auto max-w-md space-y-3">
+                  <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/50 px-3.5 py-2 text-xs font-extrabold text-teal-900">
+                    <span>{t.timeLimitLabel}</span>
+                    <span>
+                      ⏱ {timeLimitMinutes} {t.timeUnit}
+                    </span>
+                  </div>
                   <label className="block text-xs font-bold text-slate-800">
                     {t.studentNameLabel}
                   </label>
@@ -2241,29 +2555,68 @@ function QuarterTestContent() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-900 shadow-xs">
                     <span>{studentName}</span>
-                    <span>
-                      {t.answeredLabel}: {answeredCount} /{" "}
-                      {activeQuestions.length}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span
+                        className={`rounded-lg px-2.5 py-1 ${
+                          remainingSeconds <= 60
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-teal-50 text-teal-900"
+                        }`}
+                      >
+                        ⏱ {t.timeLeftLabel}:{" "}
+                        {formatCountdownSeconds(remainingSeconds)}
+                      </span>
+                      <span>
+                        {t.answeredLabel}: {answeredCount} /{" "}
+                        {activeQuestions.length}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950">
                     {t.stayOnTestHint}
                   </div>
 
+                  {unansweredIds.length > 0 && (
+                    <div className="rounded-xl border-2 border-rose-400 bg-rose-50 px-4 py-2.5 text-xs font-extrabold text-rose-900">
+                      {t.unansweredAlertPrefix}{" "}
+                      {activeQuestions
+                        .map((q, idx) =>
+                          unansweredIds.includes(q.id) ? `${idx + 1}` : null
+                        )
+                        .filter(Boolean)
+                        .join(", ")}
+                    </div>
+                  )}
+
                   <div className="space-y-3">
                     {activeQuestions.map((q, qIdx) => {
                       const chosenIdx = studentAnswers[q.id];
+                      const isMissing = unansweredIds.includes(q.id);
                       const cleanTitle = cleanQuestionDisplayText(q.questionText);
                       return (
                         <div
                           key={q.id}
-                          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                          ref={(el) => {
+                            questionCardRefs.current[q.id] = el;
+                          }}
+                          className={`rounded-2xl border p-4 shadow-xs ${
+                            isMissing
+                              ? "border-2 border-rose-500 bg-rose-50/40"
+                              : "border-slate-200 bg-white"
+                          }`}
                         >
-                          <div className="text-sm font-bold text-slate-900">
-                            {qIdx + 1}. {cleanTitle}
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="text-sm font-bold text-slate-900">
+                              {qIdx + 1}. {cleanTitle}
+                            </div>
+                            {isMissing && (
+                              <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-700">
+                                {t.unansweredBadge}
+                              </span>
+                            )}
                           </div>
 
                           <div className="mt-3 space-y-2">
@@ -2273,12 +2626,15 @@ function QuarterTestContent() {
                                 <button
                                   key={`${q.id}-opt-${optIdx}`}
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
                                     setStudentAnswers((prev) => ({
                                       ...prev,
                                       [q.id]: optIdx,
-                                    }))
-                                  }
+                                    }));
+                                    setUnansweredIds((prev) =>
+                                      prev.filter((id) => id !== q.id)
+                                    );
+                                  }}
                                   className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition cursor-pointer sm:text-sm ${
                                     isSelected
                                       ? "border-teal-600 bg-teal-50 text-teal-950"
@@ -2307,7 +2663,9 @@ function QuarterTestContent() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => void finalizeQuarterSubmission(false, null)}
+                    onClick={() =>
+                      void finalizeQuarterSubmission(false, null, true)
+                    }
                     className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                   >
                     {submitting ? t.submittingTestBtn : t.submitTestBtn}
@@ -2321,9 +2679,19 @@ function QuarterTestContent() {
         {!isStudentLink && (
           <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white p-4 shadow-md sm:p-6">
             <div className="mb-3 border-b-2 border-teal-700 pb-2.5">
-              <h2 className="text-lg font-extrabold text-teal-800 sm:text-xl">
-                {t.tableTitle}
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-extrabold text-teal-800 sm:text-xl">
+                  {t.tableTitle}
+                </h2>
+                <button
+                  type="button"
+                  disabled={clearingTable || submissions.length === 0}
+                  onClick={() => void handleClearTableEverywhere()}
+                  className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-1.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                >
+                  {clearingTable ? t.clearingTable : t.clearTable}
+                </button>
+              </div>
               <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs font-semibold text-slate-700">
                 <span>
                   <strong>{t.subjectClass}:</strong> {subjectInfo.label},{" "}
@@ -2379,33 +2747,40 @@ function QuarterTestContent() {
                       </td>
                     </tr>
                   ) : (
-                    submissions.map((sub, idx) => (
-                      <tr key={sub.id} className="even:bg-slate-50/70">
-                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                          {idx + 1}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
-                          <div>{sub.studentName}</div>
-                          {sub.autoClosed && (
-                            <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
-                              {t.autoClosedBadge}
-                            </span>
-                          )}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2">
-                          {sub.maxScore}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-teal-900">
-                          {sub.score}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 font-bold">
-                          {sub.percent}%
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 font-extrabold">
-                          {getQuarterGrade(sub.percent, lang).label}
-                        </td>
-                      </tr>
-                    ))
+                    submissions.map((sub, idx) => {
+                      const expiredByTime = isTimeExpiredSubmission(sub);
+                      return (
+                        <tr key={sub.id} className="even:bg-slate-50/70">
+                          <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                            {idx + 1}
+                          </td>
+                          <td className="border border-slate-300 px-3 py-2 font-bold text-slate-900">
+                            <div>{sub.studentName}</div>
+                            {expiredByTime ? (
+                              <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                                {t.timeExpiredBadge}
+                              </span>
+                            ) : sub.autoClosed ? (
+                              <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                {t.autoClosedBadge}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-2">
+                            {sub.maxScore}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-2 font-extrabold text-teal-900">
+                            {sub.score}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-2 font-bold">
+                            {sub.percent}%
+                          </td>
+                          <td className="border border-slate-300 px-3 py-2 font-extrabold">
+                            {getQuarterGrade(sub.percent, lang).label}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
 
                   <tr className="bg-teal-50/80 font-bold text-slate-900">
