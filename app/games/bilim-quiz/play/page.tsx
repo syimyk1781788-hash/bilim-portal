@@ -19,6 +19,16 @@ type Question = {
 
 type PlayerMode = "phone-question" | "board-only";
 
+type RoomSnapshot = {
+  id: string;
+  status?: string | null;
+  current_question_index?: number | null;
+  question_started_at?: string | null;
+  sec_per_question?: number | null;
+  tour?: number | null;
+  questions_json?: Question[] | null;
+};
+
 const KYRGYZ_CLEAN_FONT =
   "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif";
 
@@ -81,7 +91,9 @@ export default function BilimQuizPlayPage() {
   const phaseRef = useRef<"lobby" | "playing" | "finished">("lobby");
   const timeLeftRef = useRef<number>(15);
   const secPerQuestionRef = useRef<number>(15);
+  const questionsRef = useRef<Question[]>(DEFAULT_QUESTIONS);
   const lastAppliedQuestionKeyRef = useRef<string>("");
+  const clockOffsetMsRef = useRef<number>(0);
   const answerChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const answerChannelReadyRef = useRef<boolean>(false);
   const supportsLastSeenRef = useRef<boolean>(true);
@@ -117,6 +129,10 @@ export default function BilimQuizPlayPage() {
   useEffect(() => {
     secPerQuestionRef.current = secPerQuestion;
   }, [secPerQuestion]);
+
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -212,66 +228,62 @@ export default function BilimQuizPlayPage() {
     }
   }, []);
 
-  const fetchFinalPlacement = useCallback(
-    async (targetRoomId: string) => {
-      const { data: players } = await supabase
-        .from("quiz_players")
-        .select("id, nickname, score")
-        .eq("room_id", targetRoomId)
-        .order("score", { ascending: false });
+  const fetchFinalPlacement = useCallback(async (targetRoomId: string) => {
+    const { data: players } = await supabase
+      .from("quiz_players")
+      .select("id, nickname, score")
+      .eq("room_id", targetRoomId)
+      .order("score", { ascending: false });
 
-      if (!players || players.length === 0) {
-        return;
+    if (!players || players.length === 0) {
+      return;
+    }
+
+    const playersById = new Map<string, { id: string; nickname: string; score: number }>();
+    players.forEach((p) => {
+      if (p.id) {
+        playersById.set(p.id, {
+          id: p.id,
+          nickname: p.nickname,
+          score: p.score ?? 0,
+        });
       }
+    });
 
-      const playersById = new Map<string, { id: string; nickname: string; score: number }>();
-      players.forEach((p) => {
-        if (p.id) {
-          playersById.set(p.id, {
-            id: p.id,
-            nickname: p.nickname,
-            score: p.score ?? 0,
-          });
-        }
-      });
+    const orderedPlayers = Array.from(playersById.values());
+    setTotalPlayersCount(orderedPlayers.length);
 
-      const orderedPlayers = Array.from(playersById.values());
-      setTotalPlayersCount(orderedPlayers.length);
+    const activeId = playerIdRef.current;
+    const idx = activeId
+      ? orderedPlayers.findIndex((p) => p.id === activeId)
+      : orderedPlayers.findIndex((p) => p.nickname === nicknameRef.current.trim());
 
-      const activeId = playerIdRef.current;
-      const idx = activeId
-        ? orderedPlayers.findIndex((p) => p.id === activeId)
-        : orderedPlayers.findIndex((p) => p.nickname === nicknameRef.current.trim());
-
-      let computedRank = 0;
-      if (idx >= 0) {
-        computedRank = idx + 1;
-        setTotalPoints(orderedPlayers[idx].score);
-        totalPointsRef.current = orderedPlayers[idx].score;
-      } else {
-        const better = orderedPlayers.filter((p) => p.score > totalPointsRef.current).length;
-        computedRank = better + 1;
-      }
-      setPlayerRank(computedRank);
-    },
-    []
-  );
+    let computedRank = 0;
+    if (idx >= 0) {
+      computedRank = idx + 1;
+      setTotalPoints(orderedPlayers[idx].score);
+      totalPointsRef.current = orderedPlayers[idx].score;
+    } else {
+      const better = orderedPlayers.filter((p) => p.score > totalPointsRef.current).length;
+      computedRank = better + 1;
+    }
+    setPlayerRank(computedRank);
+  }, []);
 
   const applyRoomSnapshot = useCallback(
-    async (room: {
-      id: string;
-      status?: string | null;
-      current_question_index?: number | null;
-      question_started_at?: string | null;
-      sec_per_question?: number | null;
-      tour?: number | null;
-      questions_json?: Question[] | null;
-    }) => {
+    async (room: RoomSnapshot) => {
       if (room.tour === 1 || room.tour === 2 || room.tour === 3) {
         setTour(room.tour);
       }
+
+      const nextQuestions =
+        Array.isArray(room.questions_json) && room.questions_json.length > 0
+          ? room.questions_json
+          : questionsRef.current;
+
       if (Array.isArray(room.questions_json) && room.questions_json.length > 0) {
         setQuestions(room.questions_json);
+        questionsRef.current = room.questions_json;
       }
 
       const sec =
@@ -280,26 +292,50 @@ export default function BilimQuizPlayPage() {
           : secPerQuestionRef.current;
 
       if (room.status === "active") {
-        const qIdx = typeof room.current_question_index === "number" ? room.current_question_index : 0;
-        const startMs = room.question_started_at
+        const rawIdx =
+          typeof room.current_question_index === "number" ? room.current_question_index : 0;
+        const qIdx = Math.max(0, Math.min(rawIdx, Math.max(0, nextQuestions.length - 1)));
+
+        const nowClientMs = Date.now();
+        const parsedStartMs = room.question_started_at
           ? new Date(room.question_started_at).getTime()
-          : Date.now();
-        const endMs = startMs + sec * 1000;
-        const questionKey = `${qIdx}-${room.question_started_at || ""}`;
+          : nowClientMs;
+        const safeStartMs = Number.isFinite(parsedStartMs) ? parsedStartMs : nowClientMs;
+
+        const questionKey = `${room.tour ?? tour}-${qIdx}-${room.question_started_at || "no-start"}`;
 
         if (lastAppliedQuestionKeyRef.current !== questionKey) {
           lastAppliedQuestionKeyRef.current = questionKey;
+
+          // Хосттун сааты менен телефондун саатынын айырмасын жумшартуу
+          const rawDiff = nowClientMs - safeStartMs;
+          if (Math.abs(rawDiff) > sec * 1000 + 2000) {
+            clockOffsetMsRef.current = rawDiff;
+          } else {
+            clockOffsetMsRef.current = 0;
+          }
+
+          const adjustedStartMs = safeStartMs + clockOffsetMsRef.current;
+          const rawEndMs = adjustedStartMs + sec * 1000;
+          const endMs =
+            rawEndMs <= nowClientMs ? nowClientMs + Math.min(sec, 10) * 1000 : rawEndMs;
+
           if (qIdx === 0 && totalPointsRef.current > 0 && !room.question_started_at) {
             setTotalPoints(0);
             totalPointsRef.current = 0;
           }
+
           setSecPerQuestion(sec);
+          secPerQuestionRef.current = sec;
           setSelectedOption(null);
           setLastEarnedPoints(0);
           setWasLastCorrect(null);
           setCurrentIdx(qIdx);
           setQuestionEndTime(endMs);
-          setTimeLeft(Math.max(0, Math.ceil((endMs - Date.now()) / 1000)));
+
+          const initialRem = Math.max(1, Math.ceil((endMs - nowClientMs) / 1000));
+          setTimeLeft(initialRem);
+          timeLeftRef.current = initialRem;
         }
         setPhase("playing");
       } else if (room.status === "finished") {
@@ -311,7 +347,7 @@ export default function BilimQuizPlayPage() {
         setPhase("lobby");
       }
     },
-    [fetchFinalPlacement]
+    [fetchFinalPlacement, tour]
   );
 
   useEffect(() => {
@@ -320,7 +356,9 @@ export default function BilimQuizPlayPage() {
     const pullRoomState = async () => {
       const { data } = await supabase
         .from("quiz_rooms")
-        .select("id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json")
+        .select(
+          "id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json"
+        )
         .eq("id", roomId)
         .maybeSingle();
 
@@ -334,10 +372,10 @@ export default function BilimQuizPlayPage() {
         return;
       }
 
-      await applyRoomSnapshot(data);
+      await applyRoomSnapshot(data as RoomSnapshot);
     };
 
-    pullRoomState();
+    void pullRoomState();
 
     const channel = supabase
       .channel(`player-room-${roomId}`)
@@ -351,7 +389,7 @@ export default function BilimQuizPlayPage() {
         },
         (payload) => {
           if (payload.new) {
-            applyRoomSnapshot(payload.new as Parameters<typeof applyRoomSnapshot>[0]);
+            void applyRoomSnapshot(payload.new as RoomSnapshot);
           }
         }
       )
@@ -374,7 +412,9 @@ export default function BilimQuizPlayPage() {
       )
       .subscribe();
 
-    const fallbackPoll = setInterval(pullRoomState, 1500);
+    const fallbackPoll = setInterval(() => {
+      void pullRoomState();
+    }, 1500);
 
     return () => {
       clearInterval(fallbackPoll);
@@ -407,7 +447,9 @@ export default function BilimQuizPlayPage() {
     try {
       const { data: room } = await supabase
         .from("quiz_rooms")
-        .select("id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json")
+        .select(
+          "id, status, current_question_index, question_started_at, sec_per_question, tour, questions_json"
+        )
         .eq("pin_code", cleanPin)
         .in("status", ["waiting", "active"])
         .order("created_at", { ascending: false })
@@ -465,7 +507,7 @@ export default function BilimQuizPlayPage() {
       setPlayerRank(0);
       setTotalPlayersCount(0);
       setJoined(true);
-      await applyRoomSnapshot(room);
+      await applyRoomSnapshot(room as RoomSnapshot);
     } finally {
       setIsJoining(false);
     }
@@ -476,7 +518,10 @@ export default function BilimQuizPlayPage() {
 
     const q = questions[currentIdx];
     const isCorrect = q ? idx === q.correctIndex : false;
-    const speedRatio = Math.max(0.2, Math.min(1, timeLeftRef.current / Math.max(1, secPerQuestionRef.current)));
+    const speedRatio = Math.max(
+      0.2,
+      Math.min(1, timeLeftRef.current / Math.max(1, secPerQuestionRef.current))
+    );
     const earned = isCorrect ? Math.round(100 + speedRatio * 100) : 0;
     const nextTotal = totalPointsRef.current + earned;
     const answeredAtIso = new Date().toISOString();
@@ -545,7 +590,8 @@ export default function BilimQuizPlayPage() {
   };
 
   const currentQuestion = questions[currentIdx];
-  const isTimeOver = phase === "playing" && timeLeft <= 0;
+  const isTimeOver = phase === "playing" && timeLeft <= 0 && selectedOption !== null;
+  const isTimedOutWithoutAnswer = phase === "playing" && timeLeft <= 0 && selectedOption === null;
 
   const renderPlacementCelebration = () => {
     if (playerRank === 1) {
@@ -751,15 +797,25 @@ export default function BilimQuizPlayPage() {
                   {totalPoints} упай
                 </div>
 
-                {selectedOption !== null && (
-                  <p className="text-sm sm:text-base font-bold opacity-95">
-                    {wasLastCorrect
-                      ? `Туура жооп (+${lastEarnedPoints} упай)`
-                      : "Бул суроодо туура эмес"}
-                  </p>
-                )}
+                <p className="text-sm sm:text-base font-bold opacity-95">
+                  {wasLastCorrect
+                    ? `Туура жооп (+${lastEarnedPoints} упай)`
+                    : "Бул суроодо туура эмес"}
+                </p>
 
                 <p className="text-xs sm:text-sm font-semibold text-blue-100 pt-1">
+                  Алып баруучу кийинки суроого өткүчө күтүп туруңуз...
+                </p>
+              </div>
+            ) : isTimedOutWithoutAnswer ? (
+              <div className="rounded-3xl p-8 sm:p-10 text-center shadow-xl border-2 border-amber-200 bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 text-white space-y-3">
+                <p className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300">
+                  ⏰ Убакыт бүттү • Жооп берилген жок
+                </p>
+                <div className="text-4xl sm:text-6xl font-black text-amber-300">
+                  {totalPoints} упай
+                </div>
+                <p className="text-xs sm:text-sm text-blue-100">
                   Алып баруучу кийинки суроого өткүчө күтүп туруңуз...
                 </p>
               </div>
@@ -818,7 +874,7 @@ export default function BilimQuizPlayPage() {
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => handleSelectOption(idx)}
+                        onClick={() => void handleSelectOption(idx)}
                         className={`p-4 sm:p-5 rounded-2xl text-left font-bold text-base sm:text-lg shadow-md flex items-center gap-3.5 text-white transition transform active:scale-[0.97] cursor-pointer ${style.bg}`}
                       >
                         <span className="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center font-extrabold shrink-0">
@@ -844,7 +900,9 @@ export default function BilimQuizPlayPage() {
                 {celebration.badge}
               </span>
 
-              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${celebration.iconBg}`}>
+              <div
+                className={`w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${celebration.iconBg}`}
+              >
                 <Trophy className="w-9 h-9" />
               </div>
 

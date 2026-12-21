@@ -184,7 +184,9 @@ const UI_TEXT = {
     left48h: "48 сааттан калды",
     expired48h: "48 саат өттү",
     copyLinkBtn: "🔗 Шилтемени көчүрүү",
+    renewLinkBtn: "🔄 Шилтемени жаңылоо",
     linkCopied: "Окуучуга арналган шилтеме көчүрүлдү!",
+    linkRenewed: "Жаңы шилтеме түзүлдү жана көчүрүлдү!",
     studentNameLabel: "Окуучунун аты-жөнү",
     studentNamePlaceholder: "Мисалы: Алина Каримова",
     startStudentTestBtn: "Тестке кирүү",
@@ -270,7 +272,9 @@ const UI_TEXT = {
     left48h: "осталось из 48 ч.",
     expired48h: "48 часов истекли",
     copyLinkBtn: "🔗 Копировать ссылку",
+    renewLinkBtn: "🔄 Обновить ссылку",
     linkCopied: "Ссылка для ученика скопирована!",
+    linkRenewed: "Новая ссылка создана и скопирована!",
     studentNameLabel: "Имя и фамилия ученика",
     studentNamePlaceholder: "Например: Алина Каримова",
     startStudentTestBtn: "Начать тест",
@@ -1218,11 +1222,15 @@ function QuarterTestContent() {
     }
   };
 
-  const handleCopyShareLink = async () => {
-    if (typeof window === "undefined") return;
+  const buildShareUrl = async (renewSession = false): Promise<string> => {
     const ownerKey = teacherKey || (await resolveTeacherAccountKey());
     if (!teacherKey) setTeacherKey(ownerKey);
-    const activeSess = sessionId || ownerKey;
+    const activeSess = renewSession
+      ? generateId("sess")
+      : sessionId || ownerKey;
+    if (renewSession) {
+      setSessionId(activeSess);
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("quarter", String(quarter));
     url.searchParams.set("lang", lang);
@@ -1231,11 +1239,28 @@ function QuarterTestContent() {
     url.searchParams.set("teacher", ownerKey);
     url.searchParams.set("session", activeSess);
     url.searchParams.set("student", "1");
+    return url.toString();
+  };
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = await buildShareUrl(false);
     try {
-      await navigator.clipboard.writeText(url.toString());
+      await navigator.clipboard.writeText(shareUrl);
       setStatusMsg(t.linkCopied);
     } catch {
-      setStatusMsg(url.toString());
+      setStatusMsg(shareUrl);
+    }
+  };
+
+  const handleRenewShareLink = async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = await buildShareUrl(true);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setStatusMsg(t.linkRenewed);
+    } catch {
+      setStatusMsg(shareUrl);
     }
   };
 
@@ -1895,6 +1920,14 @@ function QuarterTestContent() {
                     className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
                   >
                     {t.copyLinkBtn}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleRenewShareLink()}
+                    className="rounded-xl border border-teal-300 bg-teal-50 px-4 py-2.5 text-xs font-extrabold text-teal-900 hover:bg-teal-100 cursor-pointer"
+                  >
+                    {t.renewLinkBtn}
                   </button>
                 </div>
 
