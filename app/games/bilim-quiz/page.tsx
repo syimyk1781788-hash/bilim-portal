@@ -19,14 +19,20 @@ import {
   QrCode,
   X,
   Maximize2,
+  Minimize2,
   Sparkles,
   FolderOpen,
+  FolderPlus,
   Database,
   Trash2,
   Volume2,
   VolumeX,
   ArrowRight,
   BarChart3,
+  Trophy,
+  BookOpen,
+  Pencil,
+  Layers,
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 
@@ -38,13 +44,61 @@ const supabase = createClient(
 const BACKGROUND_MUSIC_URL =
   "https://wmqpcnucatwokebntovi.supabase.co/storage/v1/object/sign/bilim-quiz-muzik/bilim-quiz.mpeg?token=eyJraWQiOiJkZjY3OWMxNS00YzBmLTQ5MmQtYWFiYS03NDEyOTQ5M2M4NDAiLCJhbGciOiJFUzI1NiJ9.eyJ1cmwiOiJiaWxpbS1xdWl6LW11emlrL2JpbGltLXF1aXoubXBlZyIsInNjb3BlIjoiZG93bmxvYWQiLCJpYXQiOjE3OTc0MzYwMzQsImV4cCI6MjExMjc5NjAzNH0.-ByiO9MHdFGxfNhNslpaCbwHGrB5ibLTvmVoX_eXgcw16EGZu5BMsXLq5k1QUhQ1KfGro4UkNKLBfbUbYtfGdg";
 
+const SUBJECT_NAMES = [
+  "Кыргыз тили",
+  "Кыргыз адабияты",
+  "Орус тили",
+  "Орус адабияты",
+  "Чет тили",
+  "Тарых",
+  "Адам жана коом",
+  "Диндердин өнүгүү тарыхы",
+  "Алгебра",
+  "Геометрия",
+  "Биология",
+  "География",
+  "Физика. Астрономия",
+  "Химия",
+  "Информатика",
+  "Технология (эмгек, чийме жана дизайн)",
+  "Дене тарбия",
+] as const;
+
+type SubjectName = (typeof SUBJECT_NAMES)[number];
+type SourceKind = "database" | "folder" | "subjects";
+type UiLang = "ky" | "ru";
+
 type Question = {
   id: string;
   tour: 1 | 2 | 3;
+  subject?: SubjectName;
+  folderId?: string;
+  folderName?: string;
   question: string;
   options: [string, string, string, string];
   correctIndex: number;
   expires_at?: string | null;
+};
+
+type CustomFolder = {
+  id: string;
+  name: string;
+  createdAt: number;
+  expires_at: string;
+};
+
+type TourRoundFolder = {
+  id: string;
+  name: string;
+  tour: 1 | 2 | 3;
+  questionIds: string[];
+  createdAt: number;
+};
+
+type TourSourceConfig = {
+  sourceType: SourceKind;
+  subject: SubjectName;
+  folderId: string | null;
 };
 
 type PlayerMode = "phone-question" | "board-only";
@@ -60,13 +114,123 @@ type JoinedPlayer = {
   answeredInCurrentRound?: boolean;
 };
 
-const FOLDER_STORAGE_KEY_PREFIX = "bilim_quiz_personal_folder_v2";
-const USED_DB_QUESTIONS_KEY_PREFIX = "bilim_quiz_used_db_ids_v2";
+const FOLDER_STORAGE_KEY_PREFIX = "bilim_quiz_personal_folder_v3";
+const FOLDERS_META_KEY_PREFIX = "bilim_quiz_personal_folders_meta_v1";
+const TOUR_FOLDERS_KEY_PREFIX = "bilim_quiz_round_folders_v1";
+const USED_DB_QUESTIONS_KEY_PREFIX = "bilim_quiz_used_db_ids_v3";
+const USED_SUBJECT_QUESTIONS_KEY_PREFIX = "bilim_quiz_used_subject_ids_v2";
+const USED_FOLDER_QUESTIONS_KEY_PREFIX = "bilim_quiz_used_folder_ids_v1";
 const TEACHER_KEY_STORAGE = "bilim_quiz_teacher_account_key";
-const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const UI_LANG_STORAGE_KEY = "bilim_quiz_ui_lang_v1";
+const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+const MAX_QUESTIONS_PER_FOLDER = 60;
+const ROOM_CLEANUP_DELAY_MS = 8000;
+
+const SUBJECT_RU_MAP: Record<string, string> = {
+  "Кыргыз тили": "Кыргызский язык",
+  "Кыргыз адабияты": "Кыргызская литература",
+  "Орус тили": "Русский язык",
+  "Орус адабияты": "Русская литература",
+  "Чет тили": "Иностранный язык",
+  "Тарых": "История",
+  "Адам жана коом": "Человек и общество",
+  "Диндердин өнүгүү тарыхы": "История развития религий",
+  "Алгебра": "Алгебра",
+  "Геометрия": "Геометрия",
+  "Биология": "Биология",
+  "География": "География",
+  "Физика. Астрономия": "Физика. Астрономия",
+  "Химия": "Химия",
+  "Информатика": "Информатика",
+  "Технология (эмгек, чийме жана дизайн)": "Технология (труд, черчение и дизайн)",
+  "Дене тарбия": "Физическая культура",
+};
+
+function normalizeSubjectName(raw: string): SubjectName | null {
+  const lower = raw.trim().replace(/\s+/g, " ").toLowerCase();
+  if (lower.includes("физик")) return "Физика. Астрономия";
+  if (lower.includes("англис") || lower.includes("чет тил")) return "Чет тили";
+  const exact = SUBJECT_NAMES.find((s) => s.toLowerCase() === lower);
+  return exact ?? null;
+}
+
+const KY_TO_RU_PHRASES: Array<[RegExp, string]> = [
+  [/Эсептеңиз:\s*/gi, "Вычислите: "],
+  [/Көбөйтүндүнү табыңыз:\s*/gi, "Найдите произведение: "],
+  [/Теңдемени чыгарыңыз:\s*/gi, "Решите уравнение: "],
+  [/(\d+)\s*километрде канча метр бар\?/gi, "Сколько метров в $1 километрах?"],
+  [/(\d+)\s*саатта канча мүнөт бар\?/gi, "Сколько минут в $1 часах?"],
+  [/(\d+)\s*мүнөт/gi, "$1 минут"],
+  [/Кыргызстандын эң бийик чокусу кайсы\?/gi, "Какая самая высокая вершина Кыргызстана?"],
+  [/Жеңиш чокусу/gi, "Пик Победы"],
+  [/Ленин чокусу/gi, "Пик Ленина"],
+  [/«Манас» эпосу канча бөлүктөн турат\?/gi, "Из скольких частей состоит эпос «Манас»?"],
+  [/бөлүк/gi, "части"],
+  [/Ысык-Көлдүн эң терең жери канча метр\?/gi, "Какова наибольшая глубина Иссык-Куля?"],
+  [/Кыргыз элинин салттуу турак жайы эмне деп аталат\?/gi, "Как называется традиционное жилище кыргызов?"],
+  [/Боз үй/gi, "Юрта"],
+  [/Кыргыз Республикасынын мамлекеттик тили кайсы\?/gi, "Какой государственный язык Кыргызской Республики?"],
+  [/Кыргыз тили/gi, "Кыргызский язык"],
+  [/Орус тили/gi, "Русский язык"],
+  [/Англис тили/gi, "Английский язык"],
+  [/Казак тили/gi, "Казахский язык"],
+  [/Кыргызстанда канча облус бар\?/gi, "Сколько областей в Кыргызстане?"],
+  [/Кыргыз желегинде канча нур бар\?/gi, "Сколько лучей на флаге Кыргызстана?"],
+  [/нур/gi, "лучей"],
+  [/облусу/gi, "область"],
+  [/облуста/gi, "области"],
+  [/Күн системасындагы эң чоң планета кайсы\?/gi, "Какая самая большая планета Солнечной системы?"],
+  [/Суунун химиялык формуласы кандай\?/gi, "Какова химическая формула воды?"],
+  [/Бир суткада канча мүнөт бар\?/gi, "Сколько минут в сутках?"],
+  [/Алтындын химиялык белгиси кайсы\?/gi, "Какой химический символ золота?"],
+  [/Адамдын денесиндеги эң чоң орган кайсы\?/gi, "Какой самый большой орган тела человека?"],
+  [/Дүйнөдөгү эң чоң океан кайсы\?/gi, "Какой самый большой океан в мире?"],
+  [/Дүйнөдөгү эң бийик тоо чокусу кайсы\?/gi, "Какая самая высокая горная вершина в мире?"],
+  [/Дүйнөдөгү эң узун дарыя кайсы\?/gi, "Какая самая длинная река в мире?"],
+];
+
+function fallbackTranslateKyToRu(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of KY_TO_RU_PHRASES) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
+async function translateTextToRussian(text: string): Promise<string> {
+  const clean = text.trim();
+  if (!clean) return clean;
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ky&tl=ru&dt=t&q=${encodeURIComponent(
+      clean
+    )}`;
+    const res = await fetch(url);
+    if (!res.ok) return fallbackTranslateKyToRu(clean);
+    const data = (await res.json()) as unknown;
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const translated = (data[0] as Array<[string]>)
+        .map((chunk) => (Array.isArray(chunk) ? chunk[0] || "" : ""))
+        .join("")
+        .trim();
+      if (translated) return translated;
+    }
+  } catch {
+    // fallback below
+  }
+  return fallbackTranslateKyToRu(clean);
+}
 
 function generateRandomPin(): string {
   return Math.floor(100000 + Math.random() * 900000).toString();
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 async function resolveTeacherAccountKey(): Promise<string> {
@@ -95,14 +259,14 @@ const KYRGYZ_CLEAN_FONT =
   "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif";
 
 const PLAYER_CARD_COLORS = [
-  "bg-gradient-to-r from-rose-500/85 to-pink-500/85 text-white",
-  "bg-gradient-to-r from-sky-500/85 to-blue-600/85 text-white",
-  "bg-gradient-to-r from-amber-400/90 to-orange-500/90 text-slate-950",
-  "bg-gradient-to-r from-emerald-500/85 to-teal-600/85 text-white",
-  "bg-gradient-to-r from-violet-500/85 to-purple-600/85 text-white",
-  "bg-gradient-to-r from-fuchsia-500/85 to-rose-500/85 text-white",
-  "bg-gradient-to-r from-cyan-500/85 to-sky-600/85 text-white",
-  "bg-gradient-to-r from-lime-400/90 to-emerald-500/90 text-slate-950",
+  "bg-gradient-to-r from-rose-500/90 to-pink-500/90 text-white",
+  "bg-gradient-to-r from-sky-500/90 to-blue-600/90 text-white",
+  "bg-gradient-to-r from-amber-400/95 to-orange-500/95 text-slate-950",
+  "bg-gradient-to-r from-emerald-500/90 to-teal-600/90 text-white",
+  "bg-gradient-to-r from-violet-500/90 to-purple-600/90 text-white",
+  "bg-gradient-to-r from-fuchsia-500/90 to-rose-500/90 text-white",
+  "bg-gradient-to-r from-cyan-500/90 to-sky-600/90 text-white",
+  "bg-gradient-to-r from-lime-400/95 to-emerald-500/95 text-slate-950",
 ];
 
 const FIREWORK_BURSTS = [
@@ -134,25 +298,25 @@ const OPTION_STYLES = [
   {
     label: "А",
     bg: "bg-gradient-to-br from-rose-500 to-red-600",
-    barBg: "bg-gradient-to-t from-rose-600 to-rose-400",
+    barBg: "bg-gradient-to-t from-rose-600 via-rose-500 to-pink-400",
     pillBg: "bg-rose-500 text-white",
   },
   {
     label: "Б",
     bg: "bg-gradient-to-br from-sky-500 to-blue-600",
-    barBg: "bg-gradient-to-t from-blue-700 to-sky-400",
+    barBg: "bg-gradient-to-t from-blue-700 via-sky-500 to-cyan-300",
     pillBg: "bg-blue-600 text-white",
   },
   {
     label: "В",
     bg: "bg-gradient-to-br from-amber-400 to-orange-500",
-    barBg: "bg-gradient-to-t from-amber-500 to-yellow-300",
+    barBg: "bg-gradient-to-t from-amber-600 via-amber-400 to-yellow-200",
     pillBg: "bg-amber-400 text-slate-950",
   },
   {
     label: "Г",
     bg: "bg-gradient-to-br from-emerald-500 to-teal-600",
-    barBg: "bg-gradient-to-t from-emerald-700 to-emerald-400",
+    barBg: "bg-gradient-to-t from-emerald-700 via-emerald-500 to-teal-300",
     pillBg: "bg-emerald-600 text-white",
   },
 ];
@@ -551,6 +715,13 @@ function filterActiveFolderQuestions(list: Question[], referenceTimeMs: number):
   });
 }
 
+function filterActiveFoldersMeta(list: CustomFolder[], referenceTimeMs: number): CustomFolder[] {
+  return list.filter((f) => {
+    if (!f.expires_at) return false;
+    return new Date(f.expires_at).getTime() > referenceTimeMs;
+  });
+}
+
 function normalizeChoiceValue(val: unknown): number | null {
   if (typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= 3) {
     return val;
@@ -578,6 +749,7 @@ function parseSelectedOptionIndex(
     "streak",
     "created_at",
     "updated_at",
+    "last_seen_at",
     "last_answered_at",
     "answered_at",
   ]);
@@ -629,10 +801,56 @@ function extractAnsweredTimestamp(row: Record<string, unknown>): string | null {
 }
 
 export default function BilimQuizPage() {
+  const [uiLang, setUiLang] = useState<UiLang>("ky");
+  const [translatedQuestionsCache, setTranslatedQuestionsCache] = useState<
+    Record<string, { question: string; options: [string, string, string, string] }>
+  >({});
+
   const [teacherKey, setTeacherKey] = useState<string>("");
-  const [sourceType, setSourceType] = useState<"database" | "folder">("database");
+  const [sourceType, setSourceType] = useState<SourceKind>("database");
+  const [selectedSubject, setSelectedSubject] = useState<SubjectName>("География");
+  const [subjectBankMap, setSubjectBankMap] = useState<Record<string, Question[]>>({});
+  const [loadingSubjects, setLoadingSubjects] = useState<boolean>(false);
+
+  const [folders, setFolders] = useState<CustomFolder[]>([]);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [openedFolderViewId, setOpenedFolderViewId] = useState<string | null>(null);
+
+  const [multiTourMode, setMultiTourMode] = useState<boolean>(false);
+  const [tourConfigs, setTourConfigs] = useState<Record<1 | 2 | 3, TourSourceConfig>>({
+    1: { sourceType: "subjects", subject: "География", folderId: null },
+    2: { sourceType: "folder", subject: "География", folderId: null },
+    3: { sourceType: "database", subject: "Алгебра", folderId: null },
+  });
+
+  const [preparedTourQuestions, setPreparedTourQuestions] = useState<Record<1 | 2 | 3, Question[]>>({
+    1: [],
+    2: [],
+    3: [],
+  });
+  const [prepTourTab, setPrepTourTab] = useState<1 | 2 | 3>(1);
+  const [prepSearch, setPrepSearch] = useState<string>("");
+
+  // ✅ 1-, 2-, 3-турдун ичинде түз түзүлүүчү папкалар
+  const [roundFolders, setRoundFolders] = useState<Record<1 | 2 | 3, TourRoundFolder[]>>({
+    1: [],
+    2: [],
+    3: [],
+  });
+  const [selectedRoundFolderId, setSelectedRoundFolderId] = useState<Record<1 | 2 | 3, string>>({
+    1: "",
+    2: "",
+    3: "",
+  });
+  const [newRoundFolderName, setNewRoundFolderName] = useState<string>("");
+
   const [playerMode, setPlayerMode] = useState<PlayerMode>("phone-question");
   const [tour, setTour] = useState<1 | 2 | 3>(1);
+  const [plannedToursCount, setPlannedToursCount] = useState<1 | 2 | 3>(1);
+  const [activeTourRound, setActiveTourRound] = useState<1 | 2 | 3>(1);
+  const [tourQueue, setTourQueue] = useState<Array<1 | 2 | 3>>([1]);
+  const [tourQueueIndex, setTourQueueIndex] = useState<number>(0);
+
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [timePerQuestion, setTimePerQuestion] = useState<number>(15);
   const [roomCode, setRoomCode] = useState<string>("------");
@@ -640,6 +858,7 @@ export default function BilimQuizPage() {
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showLobbyQr, setShowLobbyQr] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [nowMs, setNowMs] = useState<number>(0);
 
@@ -650,10 +869,16 @@ export default function BilimQuizPage() {
 
   const [folderQuestions, setFolderQuestions] = useState<Question[]>([]);
   const [usedDbIds, setUsedDbIds] = useState<string[]>([]);
+  const [usedSubjectIds, setUsedSubjectIds] = useState<Record<string, string[]>>({});
+  const [usedFolderIds, setUsedFolderIds] = useState<Record<string, string[]>>({});
   const [sessionQuestions, setSessionQuestions] = useState<Question[]>([]);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [modalFolderId, setModalFolderId] = useState<string>("");
+  const [modalFolderName, setModalFolderName] = useState<string>("");
   const [newQText, setNewQText] = useState("");
   const [newOptions, setNewOptions] = useState<[string, string, string, string]>([
     "",
@@ -663,16 +888,135 @@ export default function BilimQuizPage() {
   ]);
   const [newCorrect, setNewCorrect] = useState<number>(0);
 
+  const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
+  const [newFolderOnlyName, setNewFolderOnlyName] = useState("");
+
   const [screen, setScreen] = useState<
     "setup" | "waiting-lobby" | "playing" | "question-summary" | "finished"
   >("setup");
   const [joinedPlayers, setJoinedPlayers] = useState<JoinedPlayer[]>([]);
+  const [finalStandings, setFinalStandings] = useState<JoinedPlayer[]>([]);
 
+  const pageContainerRef = useRef<HTMLDivElement | null>(null);
   const lobbyScrollRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef(screen);
   const roomIdRef = useRef<string | null>(roomId);
   const teacherKeyRef = useRef<string>(teacherKey);
   const cleanedUpRoomIdRef = useRef<string | null>(null);
+  const cleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentIdxRef = useRef<number>(0);
+  const questionStartMsRef = useRef<number>(0);
+  const activeQuestionsLenRef = useRef<number>(0);
+  const timePerQuestionRef = useRef<number>(timePerQuestion);
+  const summaryShownForIdxRef = useRef<number>(-1);
+  const kickedPlayerIdsRef = useRef<Set<string>>(new Set());
+  const kickedNicknamesRef = useRef<Set<string>>(new Set());
+  const usedSessionQuestionIdsRef = useRef<Set<string>>(new Set());
+
+  const tText = useCallback(
+    (ky: string, ru: string) => (uiLang === "ru" ? ru : ky),
+    [uiLang]
+  );
+
+  const getSubjectLabel = useCallback(
+    (subj: string) => (uiLang === "ru" ? SUBJECT_RU_MAP[subj] || subj : subj),
+    [uiLang]
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const savedLang = window.localStorage.getItem(UI_LANG_STORAGE_KEY);
+    if (savedLang === "ru" || savedLang === "ky") {
+      setUiLang(savedLang);
+    }
+  }, []);
+
+  const handleToggleLang = () => {
+    const next: UiLang = uiLang === "ky" ? "ru" : "ky";
+    setUiLang(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(UI_LANG_STORAGE_KEY, next);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => document.removeEventListener("fullscreenchange", handleFsChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (typeof document === "undefined") return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        const target = pageContainerRef.current || document.documentElement;
+        await target.requestFullscreen();
+      }
+    } catch {
+      // ignore fullscreen errors
+    }
+  }, []);
+
+  const translateQuestionListToRu = useCallback(async (items: Question[]) => {
+    const missing = items.filter((q) => !q.id.startsWith("personal-"));
+    if (missing.length === 0) return;
+
+    const batchSize = 8;
+    for (let i = 0; i < missing.length; i += batchSize) {
+      const batch = missing.slice(i, i + batchSize);
+      const updates: Record<string, { question: string; options: [string, string, string, string] }> =
+        {};
+
+      await Promise.all(
+        batch.map(async (q) => {
+          const [qRu, o0, o1, o2, o3] = await Promise.all([
+            translateTextToRussian(q.question),
+            translateTextToRussian(q.options[0]),
+            translateTextToRussian(q.options[1]),
+            translateTextToRussian(q.options[2]),
+            translateTextToRussian(q.options[3]),
+          ]);
+          updates[q.id] = {
+            question: qRu,
+            options: [o0, o1, o2, o3],
+          };
+        })
+      );
+
+      setTranslatedQuestionsCache((prev) => ({ ...prev, ...updates }));
+    }
+  }, []);
+
+  const localizeQuestion = useCallback(
+    (q: Question): Question => {
+      if (uiLang !== "ru") return q;
+      if (q.id.startsWith("personal-")) return q;
+      const cached = translatedQuestionsCache[q.id];
+      if (cached) {
+        return {
+          ...q,
+          question: cached.question,
+          options: cached.options,
+        };
+      }
+      return {
+        ...q,
+        question: fallbackTranslateKyToRu(q.question),
+        options: [
+          fallbackTranslateKyToRu(q.options[0]),
+          fallbackTranslateKyToRu(q.options[1]),
+          fallbackTranslateKyToRu(q.options[2]),
+          fallbackTranslateKyToRu(q.options[3]),
+        ],
+      };
+    },
+    [uiLang, translatedQuestionsCache]
+  );
 
   useEffect(() => {
     screenRef.current = screen;
@@ -686,16 +1030,33 @@ export default function BilimQuizPage() {
     teacherKeyRef.current = teacherKey;
   }, [teacherKey]);
 
+  useEffect(() => {
+    timePerQuestionRef.current = timePerQuestion;
+  }, [timePerQuestion]);
+
   const [currentIdx, setCurrentIdx] = useState(0);
   const [questionEndTime, setQuestionEndTime] = useState<number>(0);
   const [questionStartIso, setQuestionStartIso] = useState<string>("");
   const [timeLeft, setTimeLeft] = useState<number>(15);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [answeredPlayers, setAnsweredPlayers] = useState<string[]>([]);
-  const summaryShownForIdxRef = useRef<number>(-1);
+
+  useEffect(() => {
+    currentIdxRef.current = currentIdx;
+  }, [currentIdx]);
 
   const folderStorageKey = useMemo(
     () => `${FOLDER_STORAGE_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const foldersMetaKey = useMemo(
+    () => `${FOLDERS_META_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const tourFoldersStorageKey = useMemo(
+    () => `${TOUR_FOLDERS_KEY_PREFIX}:${teacherKey || "pending"}`,
     [teacherKey]
   );
 
@@ -703,6 +1064,106 @@ export default function BilimQuizPage() {
     () => `${USED_DB_QUESTIONS_KEY_PREFIX}:${teacherKey || "pending"}`,
     [teacherKey]
   );
+
+  const usedSubjectQuestionsKey = useMemo(
+    () => `${USED_SUBJECT_QUESTIONS_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const usedFolderQuestionsKey = useMemo(
+    () => `${USED_FOLDER_QUESTIONS_KEY_PREFIX}:${teacherKey || "pending"}`,
+    [teacherKey]
+  );
+
+  const fetchSubjectQuestionsFromSupabase = useCallback(async () => {
+    setLoadingSubjects(true);
+    try {
+      const pageSize = 1000;
+      let from = 0;
+      let allRows: Array<Record<string, unknown>> = [];
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("quiz_subject_questions")
+          .select("id, subject, tour, question, option_a, option_b, option_c, option_d, correct_index")
+          .order("id", { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (error) {
+          console.error("quiz_subject_questions load error:", error.message);
+          break;
+        }
+
+        if (!Array.isArray(data) || data.length === 0) break;
+
+        allRows = allRows.concat(data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+
+      if (allRows.length > 0) {
+        const grouped: Record<string, Question[]> = {};
+        allRows.forEach((row) => {
+          const rawSubj = String(row.subject || "");
+          const mappedSubj = normalizeSubjectName(rawSubj);
+          if (!mappedSubj) return;
+          if (!grouped[mappedSubj]) grouped[mappedSubj] = [];
+          const tourVal = row.tour === 2 || row.tour === 3 ? row.tour : 1;
+          const correctVal =
+            typeof row.correct_index === "number" &&
+            row.correct_index >= 0 &&
+            row.correct_index <= 3
+              ? row.correct_index
+              : 0;
+
+          grouped[mappedSubj].push({
+            id: String(row.id),
+            tour: tourVal,
+            subject: mappedSubj,
+            question: String(row.question || ""),
+            options: [
+              String(row.option_a || ""),
+              String(row.option_b || ""),
+              String(row.option_c || ""),
+              String(row.option_d || ""),
+            ],
+            correctIndex: correctVal,
+          });
+        });
+        setSubjectBankMap(grouped);
+      }
+    } catch (err) {
+      console.error("fetchSubjectQuestionsFromSupabase error:", err);
+    } finally {
+      setLoadingSubjects(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchSubjectQuestionsFromSupabase();
+  }, [fetchSubjectQuestionsFromSupabase]);
+
+  useEffect(() => {
+    if (uiLang !== "ru") return;
+    if (sessionQuestions.length > 0) {
+      void translateQuestionListToRu(sessionQuestions);
+    } else if (sourceType === "database") {
+      void translateQuestionListToRu(DATABASE_500_QUESTIONS.slice(0, 60));
+    } else if (sourceType === "subjects") {
+      void translateQuestionListToRu((subjectBankMap[selectedSubject] || []).slice(0, 60));
+    }
+  }, [
+    uiLang,
+    sessionQuestions,
+    sourceType,
+    selectedSubject,
+    subjectBankMap,
+    translateQuestionListToRu,
+  ]);
+
+  const totalLoadedSubjectQuestions = useMemo(() => {
+    return Object.values(subjectBankMap).reduce((sum, list) => sum + list.length, 0);
+  }, [subjectBankMap]);
 
   const cleanupFinishedRoomData = useCallback(async (targetRoomId?: string | null) => {
     const idToClean = targetRoomId ?? roomIdRef.current;
@@ -723,6 +1184,20 @@ export default function BilimQuizPage() {
       setAnsweredPlayers([]);
     }
   }, []);
+
+  const scheduleDelayedCleanup = useCallback(
+    (targetRoomId: string) => {
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+      }
+      cleanupTimerRef.current = setTimeout(() => {
+        if (screenRef.current === "finished" && roomIdRef.current === targetRoomId) {
+          void cleanupFinishedRoomData(targetRoomId);
+        }
+      }, ROOM_CLEANUP_DELAY_MS);
+    },
+    [cleanupFinishedRoomData]
+  );
 
   const ensureBgAudio = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -761,6 +1236,9 @@ export default function BilimQuizPage() {
 
   useEffect(() => {
     return () => {
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+      }
       if (bgAudioRef.current) {
         bgAudioRef.current.pause();
         bgAudioRef.current.currentTime = 0;
@@ -830,27 +1308,111 @@ export default function BilimQuizPage() {
     setNowMs(initialNow);
 
     try {
+      const savedRoundFolders = window.localStorage.getItem(tourFoldersStorageKey);
+      if (savedRoundFolders) {
+        const parsedRF = JSON.parse(savedRoundFolders) as Record<string, TourRoundFolder[]>;
+        const nextRF: Record<1 | 2 | 3, TourRoundFolder[]> = {
+          1: Array.isArray(parsedRF?.[1]) ? parsedRF[1] : [],
+          2: Array.isArray(parsedRF?.[2]) ? parsedRF[2] : [],
+          3: Array.isArray(parsedRF?.[3]) ? parsedRF[3] : [],
+        };
+        setRoundFolders(nextRF);
+        setSelectedRoundFolderId({
+          1: nextRF[1][0]?.id ?? "",
+          2: nextRF[2][0]?.id ?? "",
+          3: nextRF[3][0]?.id ?? "",
+        });
+      }
+
       const savedUsed = window.localStorage.getItem(usedDbQuestionsKey);
       if (savedUsed) {
         const parsed = JSON.parse(savedUsed);
-        if (Array.isArray(parsed)) {
-          setUsedDbIds(parsed);
-        }
+        if (Array.isArray(parsed)) setUsedDbIds(parsed);
       } else {
         setUsedDbIds([]);
       }
 
+      const savedSubjUsed = window.localStorage.getItem(usedSubjectQuestionsKey);
+      if (savedSubjUsed) {
+        const parsedSubj = JSON.parse(savedSubjUsed);
+        if (parsedSubj && typeof parsedSubj === "object") {
+          setUsedSubjectIds(parsedSubj as Record<string, string[]>);
+        }
+      } else {
+        setUsedSubjectIds({});
+      }
+
+      const savedFolderUsed = window.localStorage.getItem(usedFolderQuestionsKey);
+      if (savedFolderUsed) {
+        const parsedFolderUsed = JSON.parse(savedFolderUsed);
+        if (parsedFolderUsed && typeof parsedFolderUsed === "object") {
+          setUsedFolderIds(parsedFolderUsed as Record<string, string[]>);
+        }
+      } else {
+        setUsedFolderIds({});
+      }
+
       const savedFolder = window.localStorage.getItem(folderStorageKey);
+      let activeQuestions: Question[] = [];
       if (savedFolder) {
         const parsedFolder = JSON.parse(savedFolder);
         if (Array.isArray(parsedFolder)) {
-          const activeOnly = filterActiveFolderQuestions(parsedFolder, initialNow);
-          setFolderQuestions(activeOnly);
-          window.localStorage.setItem(folderStorageKey, JSON.stringify(activeOnly));
+          activeQuestions = filterActiveFolderQuestions(parsedFolder, initialNow);
         }
-      } else {
-        setFolderQuestions([]);
       }
+
+      const savedFoldersMeta = window.localStorage.getItem(foldersMetaKey);
+      let activeFolders: CustomFolder[] = [];
+      if (savedFoldersMeta) {
+        const parsedMeta = JSON.parse(savedFoldersMeta);
+        if (Array.isArray(parsedMeta)) {
+          activeFolders = filterActiveFoldersMeta(parsedMeta, initialNow);
+        }
+      }
+
+      if (activeQuestions.length > 0 && activeFolders.length === 0) {
+        const defaultFolderId = `folder-default-${initialNow}`;
+        const maxExp = Math.max(
+          initialNow + FORTY_EIGHT_HOURS_MS,
+          ...activeQuestions.map((q) => new Date(q.expires_at || initialNow).getTime())
+        );
+        const defaultFolder: CustomFolder = {
+          id: defaultFolderId,
+          name: "Менин папкаң",
+          createdAt: initialNow,
+          expires_at: new Date(maxExp).toISOString(),
+        };
+        activeFolders = [defaultFolder];
+        activeQuestions = activeQuestions.map((q) => ({
+          ...q,
+          folderId: q.folderId || defaultFolderId,
+          folderName: q.folderName || defaultFolder.name,
+        }));
+      } else if (activeQuestions.some((q) => !q.folderId) && activeFolders.length > 0) {
+        const fallback = activeFolders[0];
+        activeQuestions = activeQuestions.map((q) => ({
+          ...q,
+          folderId: q.folderId || fallback.id,
+          folderName: q.folderName || fallback.name,
+        }));
+      }
+
+      setFolders(activeFolders);
+      setFolderQuestions(activeQuestions);
+
+      if (activeFolders.length > 0) {
+        setSelectedFolderId((prev) =>
+          prev && activeFolders.some((f) => f.id === prev) ? prev : activeFolders[0].id
+        );
+        setTourConfigs((prev) => ({
+          1: { ...prev[1], folderId: prev[1].folderId || activeFolders[0].id },
+          2: { ...prev[2], folderId: prev[2].folderId || activeFolders[0].id },
+          3: { ...prev[3], folderId: prev[3].folderId || activeFolders[0].id },
+        }));
+      }
+
+      window.localStorage.setItem(folderStorageKey, JSON.stringify(activeQuestions));
+      window.localStorage.setItem(foldersMetaKey, JSON.stringify(activeFolders));
     } catch {
       // ignore storage errors
     }
@@ -858,45 +1420,222 @@ export default function BilimQuizPage() {
     const clockTimer = setInterval(() => {
       const tickNow = Date.now();
       setNowMs(tickNow);
+
       setFolderQuestions((prev) => {
         const cleaned = filterActiveFolderQuestions(prev, tickNow);
         if (cleaned.length !== prev.length) {
           try {
             window.localStorage.setItem(folderStorageKey, JSON.stringify(cleaned));
           } catch {
-            // ignore storage errors
+            // ignore
           }
           return cleaned;
+        }
+        return prev;
+      });
+
+      setFolders((prev) => {
+        const cleanedFolders = filterActiveFoldersMeta(prev, tickNow);
+        if (cleanedFolders.length !== prev.length) {
+          try {
+            window.localStorage.setItem(foldersMetaKey, JSON.stringify(cleanedFolders));
+          } catch {
+            // ignore
+          }
+          return cleanedFolders;
         }
         return prev;
       });
     }, 30000);
 
     return () => clearInterval(clockTimer);
-  }, [teacherKey, folderStorageKey, usedDbQuestionsKey]);
+  }, [
+    teacherKey,
+    folderStorageKey,
+    foldersMetaKey,
+    tourFoldersStorageKey,
+    usedDbQuestionsKey,
+    usedSubjectQuestionsKey,
+    usedFolderQuestionsKey,
+  ]);
+
+  const persistRoundFolders = useCallback(
+    (next: Record<1 | 2 | 3, TourRoundFolder[]>) => {
+      setRoundFolders(next);
+      if (typeof window !== "undefined" && teacherKey) {
+        try {
+          window.localStorage.setItem(tourFoldersStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [teacherKey, tourFoldersStorageKey]
+  );
+
+  const handleCreateRoundFolder = useCallback(() => {
+    const trimmed = newRoundFolderName.trim();
+    if (!trimmed) return;
+    const created: TourRoundFolder = {
+      id: `round-${prepTourTab}-${Date.now()}`,
+      name: trimmed,
+      tour: prepTourTab,
+      questionIds: [],
+      createdAt: Date.now(),
+    };
+    const next: Record<1 | 2 | 3, TourRoundFolder[]> = {
+      ...roundFolders,
+      [prepTourTab]: [created, ...(roundFolders[prepTourTab] || [])],
+    };
+    persistRoundFolders(next);
+    setSelectedRoundFolderId((prev) => ({ ...prev, [prepTourTab]: created.id }));
+    setNewRoundFolderName("");
+  }, [newRoundFolderName, prepTourTab, roundFolders, persistRoundFolders]);
+
+  const activeRoundFolder = useMemo(() => {
+    const list = roundFolders[prepTourTab] || [];
+    const selId = selectedRoundFolderId[prepTourTab];
+    return list.find((f) => f.id === selId) ?? null;
+  }, [roundFolders, prepTourTab, selectedRoundFolderId]);
+
+  const validFolders = useMemo(() => {
+    if (!nowMs) return folders;
+    return filterActiveFoldersMeta(folders, nowMs);
+  }, [folders, nowMs]);
+
+  const validFolderList = useMemo(() => {
+    if (!nowMs) return folderQuestions;
+    return filterActiveFolderQuestions(folderQuestions, nowMs);
+  }, [folderQuestions, nowMs]);
+
+  const getFolderQuestionsCount = useCallback(
+    (folderId: string) => validFolderList.filter((q) => q.folderId === folderId).length,
+    [validFolderList]
+  );
+
+  const candidateQuestionsForPrep = useMemo(() => {
+    const activeCfg: TourSourceConfig = multiTourMode
+      ? tourConfigs[prepTourTab]
+      : {
+          sourceType,
+          subject: selectedSubject,
+          folderId: selectedFolderId,
+        };
+
+    let pool: Question[] = [];
+    if (activeCfg.sourceType === "folder") {
+      pool = activeCfg.folderId
+        ? validFolderList.filter((q) => q.folderId === activeCfg.folderId)
+        : validFolderList;
+    } else if (activeCfg.sourceType === "subjects") {
+      pool = subjectBankMap[activeCfg.subject] || [];
+    } else {
+      pool = DATABASE_500_QUESTIONS;
+    }
+
+    const usedInOtherTours = new Set(
+      ([1, 2, 3] as const)
+        .filter((t) => t !== prepTourTab)
+        .flatMap((t) => (preparedTourQuestions[t] || []).map((q) => q.id))
+    );
+
+    const uniquePool = pool.filter((item) => !usedInOtherTours.has(item.id));
+
+    const q = prepSearch.trim().toLowerCase();
+    if (!q) return uniquePool.slice(0, 50);
+    return uniquePool.filter((item) => item.question.toLowerCase().includes(q)).slice(0, 50);
+  }, [
+    multiTourMode,
+    tourConfigs,
+    prepTourTab,
+    sourceType,
+    selectedSubject,
+    selectedFolderId,
+    validFolderList,
+    subjectBankMap,
+    prepSearch,
+    preparedTourQuestions,
+  ]);
+
+  const handleAddPreparedQuestionToTour = useCallback(
+    (targetTour: 1 | 2 | 3, item: Question) => {
+      setPreparedTourQuestions((prev) => {
+        const current = prev[targetTour] || [];
+        if (current.some((x) => x.id === item.id)) return prev;
+        return {
+          ...prev,
+          [targetTour]: [...current, { ...item, tour: targetTour }],
+        };
+      });
+    },
+    []
+  );
+
+  const handleRemovePreparedQuestionFromTour = useCallback(
+    (targetTour: 1 | 2 | 3, questionId: string) => {
+      setPreparedTourQuestions((prev) => ({
+        ...prev,
+        [targetTour]: (prev[targetTour] || []).filter((x) => x.id !== questionId),
+      }));
+    },
+    []
+  );
+
+  const handleToggleQuestionInRoundFolder = useCallback(
+    (questionId: string) => {
+      if (!activeRoundFolder) return;
+      const exists = activeRoundFolder.questionIds.includes(questionId);
+      const nextIds = exists
+        ? activeRoundFolder.questionIds.filter((id) => id !== questionId)
+        : [...activeRoundFolder.questionIds, questionId];
+
+      const next: Record<1 | 2 | 3, TourRoundFolder[]> = {
+        ...roundFolders,
+        [prepTourTab]: (roundFolders[prepTourTab] || []).map((f) =>
+          f.id === activeRoundFolder.id ? { ...f, questionIds: nextIds } : f
+        ),
+      };
+      persistRoundFolders(next);
+    },
+    [activeRoundFolder, roundFolders, prepTourTab, persistRoundFolders]
+  );
+
+  const handleAddRoundFolderQuestionsToTour = useCallback(() => {
+    if (!activeRoundFolder) return;
+    const allPools: Question[] = [
+      ...validFolderList,
+      ...Object.values(subjectBankMap).flat(),
+      ...DATABASE_500_QUESTIONS,
+    ];
+    const byId = new Map(allPools.map((q) => [q.id, q]));
+
+    for (const qId of activeRoundFolder.questionIds) {
+      const found = byId.get(qId);
+      if (found) {
+        handleAddPreparedQuestionToTour(prepTourTab, found);
+      }
+    }
+  }, [activeRoundFolder, validFolderList, subjectBankMap, prepTourTab, handleAddPreparedQuestionToTour]);
 
   const pickNonRepeatingDatabaseQuestions = useCallback(
-    (selectedTour: 1 | 2 | 3, count: number) => {
+    (selectedTour: 1 | 2 | 3, count: number, excludeIds?: Set<string>) => {
       const tourPool = DATABASE_500_QUESTIONS.filter((q) => q.tour === selectedTour);
       const pool = tourPool.length > 0 ? tourPool : DATABASE_500_QUESTIONS;
 
       const usedSet = new Set(usedDbIds);
-      let unusedPool = pool.filter((q) => !usedSet.has(q.id));
+      let unusedPool = pool.filter(
+        (q) => !usedSet.has(q.id) && !excludeIds?.has(q.id)
+      );
 
       let nextUsedIds = [...usedDbIds];
       if (unusedPool.length < count) {
         const poolIds = new Set(pool.map((p) => p.id));
         nextUsedIds = nextUsedIds.filter((id) => !poolIds.has(id));
-        unusedPool = [...pool];
+        unusedPool = pool.filter((q) => !excludeIds?.has(q.id));
+        if (unusedPool.length === 0) unusedPool = [...pool];
       }
 
-      const shuffled = [...unusedPool];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-
-      const chosen = shuffled.slice(0, Math.min(count, shuffled.length));
+      const chosen = shuffleArray(unusedPool).slice(0, Math.min(count, unusedPool.length));
       const updatedUsed = Array.from(new Set([...nextUsedIds, ...chosen.map((c) => c.id)]));
 
       setUsedDbIds(updatedUsed);
@@ -904,45 +1643,171 @@ export default function BilimQuizPage() {
         window.localStorage.setItem(usedDbQuestionsKey, JSON.stringify(updatedUsed));
       }
 
-      return chosen;
+      return chosen.map((q) => ({ ...q, tour: selectedTour }));
     },
     [usedDbIds, teacherKey, usedDbQuestionsKey]
   );
 
-  const pickFolderQuestions = useCallback(
-    (selectedTour: 1 | 2 | 3, count: number) => {
-      const currentNow = Date.now();
-      const validFolder = filterActiveFolderQuestions(folderQuestions, currentNow);
-      const tourMatches = validFolder.filter((q) => q.tour === selectedTour);
-      const pool = tourMatches.length > 0 ? tourMatches : validFolder;
-      return pool.slice(0, Math.min(count, pool.length));
+  const pickNonRepeatingSubjectQuestions = useCallback(
+    (
+      subj: SubjectName,
+      selectedTour: 1 | 2 | 3,
+      count: number,
+      excludeIds?: Set<string>
+    ) => {
+      const allSubjPool = subjectBankMap[subj] || [];
+      if (allSubjPool.length === 0) return [];
+
+      const prevUsed = usedSubjectIds[subj] || [];
+      const usedSet = new Set(prevUsed);
+
+      let candidates = allSubjPool.filter(
+        (q) => !excludeIds?.has(q.id) && !usedSet.has(q.id)
+      );
+
+      if (candidates.length < count) {
+        candidates = allSubjPool.filter((q) => !excludeIds?.has(q.id));
+      }
+
+      if (candidates.length === 0) {
+        candidates = [...allSubjPool];
+      }
+
+      const chosen = shuffleArray(candidates).slice(0, Math.min(count, candidates.length));
+      const updatedUsed = Array.from(new Set([...prevUsed, ...chosen.map((c) => c.id)]));
+
+      const nextMap = { ...usedSubjectIds, [subj]: updatedUsed };
+      setUsedSubjectIds(nextMap);
+      if (typeof window !== "undefined" && teacherKey) {
+        window.localStorage.setItem(usedSubjectQuestionsKey, JSON.stringify(nextMap));
+      }
+
+      return chosen.map((q) => ({ ...q, tour: selectedTour }));
     },
-    [folderQuestions]
+    [subjectBankMap, usedSubjectIds, teacherKey, usedSubjectQuestionsKey]
   );
 
-  const validFolderList = useMemo(() => {
-    if (!nowMs) return folderQuestions;
-    return filterActiveFolderQuestions(folderQuestions, nowMs);
-  }, [folderQuestions, nowMs]);
+  const pickFolderQuestions = useCallback(
+    (
+      selectedTour: 1 | 2 | 3,
+      count: number,
+      targetFolderId?: string | null,
+      excludeIds?: Set<string>
+    ) => {
+      const currentNow = Date.now();
+      const validFolder = filterActiveFolderQuestions(folderQuestions, currentNow);
+      const byFolder = targetFolderId
+        ? validFolder.filter((q) => q.folderId === targetFolderId)
+        : validFolder;
+
+      const poolBase = byFolder.length > 0 ? byFolder : validFolder;
+      if (poolBase.length === 0) return [];
+
+      const folderMeta = folders.find((f) => f.id === targetFolderId);
+      const folderKey = targetFolderId || "all";
+      const prevUsed = usedFolderIds[folderKey] || [];
+      const usedSet = new Set(prevUsed);
+      let unusedPool = poolBase.filter(
+        (q) => !usedSet.has(q.id) && !excludeIds?.has(q.id)
+      );
+      let nextUsed = [...prevUsed];
+
+      if (unusedPool.length < count) {
+        nextUsed = [];
+        unusedPool = poolBase.filter((q) => !excludeIds?.has(q.id));
+        if (unusedPool.length === 0) unusedPool = [...poolBase];
+      }
+
+      const chosen = shuffleArray(unusedPool).slice(0, Math.min(count, unusedPool.length));
+      const updatedUsed = Array.from(new Set([...nextUsed, ...chosen.map((c) => c.id)]));
+      const nextMap = { ...usedFolderIds, [folderKey]: updatedUsed };
+
+      setUsedFolderIds(nextMap);
+      if (typeof window !== "undefined" && teacherKey) {
+        window.localStorage.setItem(usedFolderQuestionsKey, JSON.stringify(nextMap));
+      }
+
+      return chosen.map((q) => ({
+        ...q,
+        tour: selectedTour,
+        folderName: q.folderName || folderMeta?.name || "Өзүнчө папка",
+      }));
+    },
+    [folderQuestions, folders, usedFolderIds, teacherKey, usedFolderQuestionsKey]
+  );
 
   const availableCountForCurrentSource = useMemo(() => {
+    if (multiTourMode) {
+      let total = 0;
+      ([1, 2, 3] as const).forEach((t) => {
+        const prepared = preparedTourQuestions[t] || [];
+        if (prepared.length > 0) {
+          total += prepared.length;
+          return;
+        }
+        const cfg = tourConfigs[t];
+        if (cfg.sourceType === "folder") {
+          const pool = cfg.folderId
+            ? validFolderList.filter((q) => q.folderId === cfg.folderId)
+            : validFolderList;
+          total += Math.min(questionCount, pool.length);
+        } else if (cfg.sourceType === "subjects") {
+          const pool = subjectBankMap[cfg.subject] || [];
+          total += Math.min(questionCount, pool.length);
+        } else {
+          const pool = DATABASE_500_QUESTIONS.filter((q) => q.tour === t);
+          total += Math.min(questionCount, pool.length);
+        }
+      });
+      return total;
+    }
+
+    const preparedForTour = preparedTourQuestions[tour] || [];
+    if (preparedForTour.length > 0) {
+      return preparedForTour.length;
+    }
+
     if (sourceType === "folder") {
-      const tourSpecific = validFolderList.filter((q) => q.tour === tour);
-      const pool = tourSpecific.length > 0 ? tourSpecific : validFolderList;
+      const pool = selectedFolderId
+        ? validFolderList.filter((q) => q.folderId === selectedFolderId)
+        : validFolderList;
       return Math.min(questionCount, pool.length);
+    }
+    if (sourceType === "subjects") {
+      const subjPool = subjectBankMap[selectedSubject] || [];
+      return Math.min(questionCount, subjPool.length);
     }
     const tourPool = DATABASE_500_QUESTIONS.filter((q) => q.tour === tour);
     return Math.min(questionCount, tourPool.length);
-  }, [sourceType, validFolderList, tour, questionCount]);
+  }, [
+    multiTourMode,
+    preparedTourQuestions,
+    tourConfigs,
+    sourceType,
+    validFolderList,
+    selectedFolderId,
+    tour,
+    questionCount,
+    selectedSubject,
+    subjectBankMap,
+  ]);
 
-  const activeQuestions = sessionQuestions;
+  const activeQuestions = useMemo(
+    () => sessionQuestions.map(localizeQuestion),
+    [sessionQuestions, localizeQuestion]
+  );
   const currentQuestion = activeQuestions[currentIdx];
+
+  useEffect(() => {
+    activeQuestionsLenRef.current = activeQuestions.length;
+  }, [activeQuestions.length]);
 
   const optionVoteCounts = useMemo(() => {
     const counts = [0, 0, 0, 0];
 
     joinedPlayers.forEach((player) => {
       const hasOption =
+        player.answeredInCurrentRound &&
         typeof player.selectedOption === "number" &&
         player.selectedOption >= 0 &&
         player.selectedOption <= 3;
@@ -959,27 +1824,59 @@ export default function BilimQuizPage() {
     return Math.max(1, ...optionVoteCounts);
   }, [optionVoteCounts]);
 
-  const topThreePlayers = useMemo(() => {
-    return [...joinedPlayers].sort((a, b) => b.points - a.points).slice(0, 3);
+  const rankedPlayers = useMemo(() => {
+    return [...joinedPlayers].sort((a, b) => b.points - a.points);
   }, [joinedPlayers]);
+
+  const podiumPlayers = useMemo(() => {
+    if (finalStandings.length > 0) {
+      return [...finalStandings].sort((a, b) => b.points - a.points);
+    }
+    return rankedPlayers;
+  }, [finalStandings, rankedPlayers]);
+
+  const topThreePlayers = useMemo(() => {
+    return podiumPlayers.slice(0, 3);
+  }, [podiumPlayers]);
 
   const firstPlace = topThreePlayers[0];
   const secondPlace = topThreePlayers[1];
   const thirdPlace = topThreePlayers[2];
 
+  const isIntermediateTourFinish = useMemo(() => {
+    return screen === "finished" && tourQueueIndex + 1 < tourQueue.length;
+  }, [screen, tourQueueIndex, tourQueue.length]);
+
+  const nextTourInQueue = useMemo(() => {
+    if (!isIntermediateTourFinish) return null;
+    return tourQueue[tourQueueIndex + 1] ?? null;
+  }, [isIntermediateTourFinish, tourQueue, tourQueueIndex]);
+
   const cleanHostOrigin = useMemo(() => {
-    return hostAddress.trim().replace(/\/+$/, "") || "https://bilim-bulagy.kg";
+    const trimmed = hostAddress.trim().replace(/\/+$/, "");
+    if (!trimmed || trimmed.includes("localhost") || trimmed.includes("127.0.0.1")) {
+      if (
+        typeof window !== "undefined" &&
+        window.location.origin &&
+        !window.location.origin.includes("localhost")
+      ) {
+        return window.location.origin;
+      }
+      return trimmed || "https://bilim-bulagy.kg";
+    }
+    return trimmed;
   }, [hostAddress]);
 
   const shareUrl = useMemo(() => {
     const params = new URLSearchParams({
       room: roomCode,
-      tour: String(tour),
+      tour: String(activeTourRound),
       sec: String(timePerQuestion),
       mode: playerMode,
+      lang: uiLang,
     });
     return `${cleanHostOrigin}/games/bilim-quiz/play?${params.toString()}`;
-  }, [cleanHostOrigin, roomCode, tour, timePerQuestion, playerMode]);
+  }, [cleanHostOrigin, roomCode, activeTourRound, timePerQuestion, playerMode, uiLang]);
 
   const qrImageUrl = useMemo(() => {
     return `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=10&data=${encodeURIComponent(
@@ -987,113 +1884,186 @@ export default function BilimQuizPage() {
     )}`;
   }, [shareUrl]);
 
+  const handleKickPlayer = useCallback(async (player: JoinedPlayer) => {
+    if (player.id) kickedPlayerIdsRef.current.add(player.id);
+    if (player.nickname) kickedNicknamesRef.current.add(player.nickname);
+
+    if (player.id && roomIdRef.current) {
+      try {
+        await supabase
+          .from("quiz_players")
+          .delete()
+          .eq("id", player.id)
+          .eq("room_id", roomIdRef.current);
+      } catch {
+        // ignore
+      }
+    }
+    setJoinedPlayers((prev) => {
+      const filtered = prev.filter((p) =>
+        player.id ? p.id !== player.id : p.nickname !== player.nickname
+      );
+      const answeredNames = Array.from(
+        new Set(filtered.filter((pl) => pl.answeredInCurrentRound).map((pl) => pl.nickname))
+      );
+      setAnsweredCount(answeredNames.length);
+      setAnsweredPlayers(answeredNames);
+      return filtered;
+    });
+  }, []);
+
   const ensureSupabaseRoom = useCallback(
     async (pin: string) => {
       const cleanPin = pin.trim();
       if (!cleanPin) return null;
+
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+      }
 
       const ownerKey = teacherKeyRef.current || (await resolveTeacherAccountKey());
       if (!teacherKeyRef.current) {
         setTeacherKey(ownerKey);
       }
 
-      const { data: existing } = await supabase
-        .from("quiz_rooms")
-        .select("id, teacher_id")
-        .eq("pin_code", cleanPin)
-        .eq("teacher_id", ownerKey)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const activeFolderName =
+        validFolders.find((f) => f.id === selectedFolderId)?.name || null;
 
-      if (existing?.id) {
-        cleanedUpRoomIdRef.current = null;
-        await supabase
+      try {
+        const { data: existing } = await supabase
           .from("quiz_rooms")
-          .update({
+          .select("id, teacher_id")
+          .eq("pin_code", cleanPin)
+          .eq("teacher_id", ownerKey)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (existing?.id) {
+          cleanedUpRoomIdRef.current = null;
+          await supabase
+            .from("quiz_rooms")
+            .update({
+              status: "waiting",
+              current_question_index: 0,
+              question_started_at: null,
+              sec_per_question: timePerQuestion,
+              tour,
+              folder_name: sourceType === "folder" ? activeFolderName : null,
+            })
+            .eq("id", existing.id);
+
+          await supabase.from("quiz_players").delete().eq("room_id", existing.id);
+          setRoomId(existing.id);
+          return existing.id;
+        }
+
+        const { data: created, error } = await supabase
+          .from("quiz_rooms")
+          .insert({
+            pin_code: cleanPin,
+            teacher_id: ownerKey,
             status: "waiting",
             current_question_index: 0,
             question_started_at: null,
             sec_per_question: timePerQuestion,
             tour,
+            folder_name: sourceType === "folder" ? activeFolderName : null,
           })
-          .eq("id", existing.id);
+          .select("id")
+          .single();
 
-        await supabase.from("quiz_players").delete().eq("room_id", existing.id);
-        setRoomId(existing.id);
-        return existing.id;
-      }
-
-      const { data: created, error } = await supabase
-        .from("quiz_rooms")
-        .insert({
-          pin_code: cleanPin,
-          teacher_id: ownerKey,
-          status: "waiting",
-          current_question_index: 0,
-          question_started_at: null,
-          sec_per_question: timePerQuestion,
-          tour,
-        })
-        .select("id")
-        .single();
-
-      if (error) {
-        console.error("quiz_rooms insert error:", error.message);
-        return null;
-      }
-      if (created?.id) {
-        cleanedUpRoomIdRef.current = null;
-        setRoomId(created.id);
-        return created.id;
+        if (error) {
+          console.error("quiz_rooms insert error:", error.message);
+          return null;
+        }
+        if (created?.id) {
+          cleanedUpRoomIdRef.current = null;
+          setRoomId(created.id);
+          return created.id;
+        }
+      } catch (err) {
+        console.error("ensureSupabaseRoom error:", err);
       }
       return null;
     },
-    [timePerQuestion, tour]
+    [timePerQuestion, tour, sourceType, selectedFolderId, validFolders]
   );
 
   const syncPlayersFromSupabase = useCallback(
-    async (targetRoomId: string, qIdx: number) => {
-      const { data: players } = await supabase
-        .from("quiz_players")
-        .select("*")
-        .eq("room_id", targetRoomId)
-        .order("id", { ascending: true });
+    async (targetRoomId: string, qIdx: number): Promise<JoinedPlayer[]> => {
+      try {
+        const { data: players } = await supabase
+          .from("quiz_players")
+          .select("*")
+          .eq("room_id", targetRoomId)
+          .order("id", { ascending: true });
 
-      if (!players) return;
+        if (!players) return [];
 
-      const mappedPlayers: JoinedPlayer[] = players.map((rawRow, idx) => {
-        const p = rawRow as Record<string, unknown>;
-        const selectedOpt = parseSelectedOptionIndex(p, qIdx);
-        const answeredTs = extractAnsweredTimestamp(p);
+        const currentStartMs = questionStartMsRef.current;
+        const staleCutoffMs = Date.now() - 45000;
 
-        const answeredInCurrentRound = selectedOpt !== null;
+        const activeRows = players.filter((rawRow) => {
+          const p = rawRow as Record<string, unknown>;
+          const id = typeof p.id === "string" ? p.id : "";
+          const nickname = typeof p.nickname === "string" ? p.nickname : "";
 
-        return {
-          id: typeof p.id === "string" ? p.id : undefined,
-          nickname: typeof p.nickname === "string" && p.nickname ? p.nickname : "Оюнчу",
-          avatar: typeof p.avatar === "string" && p.avatar ? p.avatar : "😎",
-          colorClass: PLAYER_CARD_COLORS[idx % PLAYER_CARD_COLORS.length],
-          points: typeof p.score === "number" ? p.score : 0,
-          selectedOption: selectedOpt,
-          lastAnsweredAt: answeredTs,
-          answeredInCurrentRound,
-        };
-      });
+          if (id && kickedPlayerIdsRef.current.has(id)) return false;
+          if (!id && nickname && kickedNicknamesRef.current.has(nickname)) return false;
 
-      setJoinedPlayers(mappedPlayers);
+          if (screenRef.current === "waiting-lobby") {
+            const seenRaw =
+              (typeof p.last_seen_at === "string" && p.last_seen_at) ||
+              (typeof p.updated_at === "string" && p.updated_at) ||
+              null;
+            if (seenRaw && new Date(seenRaw).getTime() < staleCutoffMs) {
+              return false;
+            }
+          }
+          return true;
+        });
 
-      const activeNicknames = new Set(mappedPlayers.map((pl) => pl.nickname));
-      const answeredList = mappedPlayers
-        .filter((pl) => pl.answeredInCurrentRound)
-        .map((pl) => pl.nickname);
+        const mappedPlayers: JoinedPlayer[] = activeRows.map((rawRow, idx) => {
+          const p = rawRow as Record<string, unknown>;
+          const selectedOpt = parseSelectedOptionIndex(p, qIdx);
+          const answeredTs = extractAnsweredTimestamp(p);
 
-      setAnsweredPlayers((prevAnswered) => {
-        const stillInRoom = prevAnswered.filter((name) => activeNicknames.has(name));
-        return Array.from(new Set([...answeredList, ...stillInRoom]));
-      });
+          let answeredInCurrentRound = false;
+          if (selectedOpt !== null) {
+            if (answeredTs && currentStartMs > 0) {
+              const ansMs = new Date(answeredTs).getTime();
+              answeredInCurrentRound = ansMs >= currentStartMs - 1500;
+            } else {
+              answeredInCurrentRound = currentStartMs === 0;
+            }
+          }
 
-      setAnsweredCount(answeredList.length);
+          return {
+            id: typeof p.id === "string" ? p.id : undefined,
+            nickname: typeof p.nickname === "string" && p.nickname ? p.nickname : "Оюнчу",
+            avatar: typeof p.avatar === "string" && p.avatar ? p.avatar : "😎",
+            colorClass: PLAYER_CARD_COLORS[idx % PLAYER_CARD_COLORS.length],
+            points: typeof p.score === "number" ? p.score : 0,
+            selectedOption: answeredInCurrentRound ? selectedOpt : null,
+            lastAnsweredAt: answeredTs,
+            answeredInCurrentRound,
+          };
+        });
+
+        setJoinedPlayers(mappedPlayers);
+
+        const answeredList = mappedPlayers
+          .filter((pl) => pl.answeredInCurrentRound)
+          .map((pl) => pl.nickname);
+
+        setAnsweredPlayers(Array.from(new Set(answeredList)));
+        setAnsweredCount(answeredList.length);
+        return mappedPlayers;
+      } catch {
+        return [];
+      }
     },
     []
   );
@@ -1101,7 +2071,7 @@ export default function BilimQuizPage() {
   useEffect(() => {
     if (!roomId) return;
 
-    syncPlayersFromSupabase(roomId, currentIdx);
+    void syncPlayersFromSupabase(roomId, currentIdxRef.current);
 
     const channel = supabase
       .channel(`host-room-${roomId}`)
@@ -1114,83 +2084,139 @@ export default function BilimQuizPage() {
           filter: `room_id=eq.${roomId}`,
         },
         () => {
-          syncPlayersFromSupabase(roomId, currentIdx);
+          void syncPlayersFromSupabase(roomId, currentIdxRef.current);
         }
       )
       .subscribe();
 
     const answerBroadcastChannel = supabase
       .channel(`room-answers-${roomId}`)
-      .on(
-        "broadcast",
-        { event: "player_answer" },
-        (msg) => {
-          const payload = msg.payload as {
-            playerId?: string | null;
-            nickname?: string;
-            avatar?: string;
-            questionIndex?: number;
-            selectedOption?: number;
-            score?: number;
-          };
-          if (typeof payload.selectedOption !== "number") return;
-
-          setJoinedPlayers((prev) => {
-            const updated = prev.map((p) => {
-              const isMatch =
-                (payload.playerId && p.id === payload.playerId) ||
-                (payload.nickname && p.nickname === payload.nickname);
-              if (!isMatch) return p;
-              return {
-                ...p,
-                points: typeof payload.score === "number" ? payload.score : p.points,
-                selectedOption: payload.selectedOption!,
-                answeredInCurrentRound: true,
-              };
-            });
-
-            const answeredNames = updated
-              .filter((pl) => pl.answeredInCurrentRound)
-              .map((pl) => pl.nickname);
-            setAnsweredCount(answeredNames.length);
-            setAnsweredPlayers(answeredNames);
-            return updated;
-          });
+      .on("broadcast", { event: "player_answer" }, (msg) => {
+        const payload = msg.payload as {
+          playerId?: string | null;
+          nickname?: string;
+          avatar?: string;
+          questionIndex?: number;
+          selectedOption?: number;
+          score?: number;
+        };
+        if (typeof payload.selectedOption !== "number") return;
+        if (
+          typeof payload.questionIndex === "number" &&
+          payload.questionIndex !== currentIdxRef.current
+        ) {
+          return;
         }
-      )
+
+        setJoinedPlayers((prev) => {
+          const exists = prev.some((p) =>
+            payload.playerId
+              ? p.id === payload.playerId
+              : Boolean(payload.nickname && p.nickname === payload.nickname)
+          );
+
+          const nowIso = new Date().toISOString();
+          const updated = exists
+            ? prev.map((p) => {
+                const isMatch = payload.playerId
+                  ? p.id === payload.playerId
+                  : Boolean(payload.nickname && p.nickname === payload.nickname);
+                if (!isMatch) return p;
+                return {
+                  ...p,
+                  points: typeof payload.score === "number" ? payload.score : p.points,
+                  selectedOption: payload.selectedOption!,
+                  lastAnsweredAt: nowIso,
+                  answeredInCurrentRound: true,
+                };
+              })
+            : [
+                ...prev,
+                {
+                  id: payload.playerId || undefined,
+                  nickname: payload.nickname || "Оюнчу",
+                  avatar: payload.avatar || "😎",
+                  colorClass: PLAYER_CARD_COLORS[prev.length % PLAYER_CARD_COLORS.length],
+                  points: typeof payload.score === "number" ? payload.score : 0,
+                  selectedOption: payload.selectedOption!,
+                  lastAnsweredAt: nowIso,
+                  answeredInCurrentRound: true,
+                },
+              ];
+
+          const answeredNames = Array.from(
+            new Set(updated.filter((pl) => pl.answeredInCurrentRound).map((pl) => pl.nickname))
+          );
+          setAnsweredCount(answeredNames.length);
+          setAnsweredPlayers(answeredNames);
+          return updated;
+        });
+      })
       .subscribe();
 
     const presenceChannel = supabase
       .channel(`room-presence-${roomId}`)
-      .on(
-        "broadcast",
-        { event: "player_left" },
-        (msg) => {
-          const payload = msg.payload as {
-            playerId?: string | null;
-            nickname?: string;
-          };
-          setJoinedPlayers((prev) => {
-            const filtered = prev.filter((p) => {
-              const matchedById = payload.playerId && p.id === payload.playerId;
-              const matchedByName = payload.nickname && p.nickname === payload.nickname;
-              return !(matchedById || matchedByName);
-            });
+      .on("broadcast", { event: "player_joined" }, (msg) => {
+        const payload = msg.payload as {
+          playerId?: string | null;
+          nickname?: string;
+          avatar?: string;
+          score?: number;
+        };
+        if (!payload.nickname && !payload.playerId) return;
+        if (payload.playerId) kickedPlayerIdsRef.current.delete(payload.playerId);
+        if (payload.nickname) kickedNicknamesRef.current.delete(payload.nickname);
 
-            const answeredNames = filtered
-              .filter((pl) => pl.answeredInCurrentRound)
-              .map((pl) => pl.nickname);
-            setAnsweredCount(answeredNames.length);
-            setAnsweredPlayers(answeredNames);
-            return filtered;
+        setJoinedPlayers((prev) => {
+          const exists = prev.some((p) =>
+            payload.playerId
+              ? p.id === payload.playerId
+              : Boolean(payload.nickname && p.nickname === payload.nickname)
+          );
+          if (exists) return prev;
+          return [
+            ...prev,
+            {
+              id: payload.playerId || undefined,
+              nickname: payload.nickname || "Оюнчу",
+              avatar: payload.avatar || "😎",
+              colorClass: PLAYER_CARD_COLORS[prev.length % PLAYER_CARD_COLORS.length],
+              points: typeof payload.score === "number" ? payload.score : 0,
+              selectedOption: null,
+              answeredInCurrentRound: false,
+            },
+          ];
+        });
+      })
+      .on("broadcast", { event: "player_left" }, (msg) => {
+        const payload = msg.payload as {
+          playerId?: string | null;
+          nickname?: string;
+        };
+        if (payload.playerId) kickedPlayerIdsRef.current.add(payload.playerId);
+        if (payload.nickname) kickedNicknamesRef.current.add(payload.nickname);
+
+        setJoinedPlayers((prev) => {
+          const filtered = prev.filter((p) => {
+            const matchedById = payload.playerId
+              ? p.id === payload.playerId
+              : Boolean(payload.nickname && p.nickname === payload.nickname);
+            return !matchedById;
           });
-        }
-      )
+
+          const answeredNames = Array.from(
+            new Set(filtered.filter((pl) => pl.answeredInCurrentRound).map((pl) => pl.nickname))
+          );
+          setAnsweredCount(answeredNames.length);
+          setAnsweredPlayers(answeredNames);
+          return filtered;
+        });
+      })
       .subscribe();
 
     const pollTimer = setInterval(() => {
-      syncPlayersFromSupabase(roomId, currentIdx);
-    }, 1000);
+      void syncPlayersFromSupabase(roomId, currentIdxRef.current);
+    }, 1200);
 
     return () => {
       clearInterval(pollTimer);
@@ -1198,7 +2224,7 @@ export default function BilimQuizPage() {
       supabase.removeChannel(answerBroadcastChannel);
       supabase.removeChannel(presenceChannel);
     };
-  }, [roomId, currentIdx, syncPlayersFromSupabase]);
+  }, [roomId, syncPlayersFromSupabase]);
 
   useEffect(() => {
     if (screen !== "waiting-lobby") return;
@@ -1223,94 +2249,311 @@ export default function BilimQuizPage() {
 
   const handleGenerateNewPin = () => {
     const randomPin = generateRandomPin();
+    kickedPlayerIdsRef.current.clear();
+    kickedNicknamesRef.current.clear();
     setRoomCode(randomPin);
     setRoomId(null);
     setJoinedPlayers([]);
+    setFinalStandings([]);
     setAnsweredCount(0);
     setAnsweredPlayers([]);
   };
 
   const handleReturnToSetup = async () => {
+    if (cleanupTimerRef.current) {
+      clearTimeout(cleanupTimerRef.current);
+      cleanupTimerRef.current = null;
+    }
     if (screen === "finished" && roomId) {
       await cleanupFinishedRoomData(roomId);
     }
+    setFinalStandings([]);
     setScreen("setup");
   };
 
   const handleOpenLobby = async () => {
-    if (sourceType === "folder" && validFolderList.length === 0) {
-      setStatusMessage("«Өзүнчө папка» азырынча бош. Алгач «+ Суроо кошуу» аркылуу суроо түзүңүз.");
-      return;
+    if (multiTourMode) {
+      const hasAny = ([1, 2, 3] as const).some((t) => {
+        if ((preparedTourQuestions[t] || []).length > 0) return true;
+        const cfg = tourConfigs[t];
+        if (cfg.sourceType === "folder") {
+          return (
+            cfg.folderId
+              ? validFolderList.filter((q) => q.folderId === cfg.folderId)
+              : validFolderList
+          ).length > 0;
+        }
+        if (cfg.sourceType === "subjects") {
+          return (subjectBankMap[cfg.subject] || []).length > 0;
+        }
+        return true;
+      });
+      if (!hasAny) {
+        setStatusMessage(
+          tText("Тандалган турларда суроо табылган жок.", "В выбранных турах вопросы не найдены.")
+        );
+        return;
+      }
+    } else {
+      if ((preparedTourQuestions[tour] || []).length === 0) {
+        if (sourceType === "folder") {
+          const pool = selectedFolderId
+            ? validFolderList.filter((q) => q.folderId === selectedFolderId)
+            : validFolderList;
+          if (pool.length === 0) {
+            setStatusMessage(
+              tText(
+                "«Өзүнчө папка» азырынча бош. Алгач «+ Жаңы папка» же «+ Суроо кошуу» аркылуу папка жана суроо түзүңүз.",
+                "«Отдельная папка» пока пуста. Сначала создайте папку и вопрос."
+              )
+            );
+            return;
+          }
+        }
+        if (sourceType === "subjects") {
+          const subjPool = subjectBankMap[selectedSubject] || [];
+          if (subjPool.length === 0) {
+            setStatusMessage(
+              tText(
+                `«${selectedSubject}» сабагына базада азырынча суроо жүктөлө элек.`,
+                `По предмету «${getSubjectLabel(selectedSubject)}» вопросы ещё не загружены.`
+              )
+            );
+            return;
+          }
+        }
+      }
     }
+
+    kickedPlayerIdsRef.current.clear();
+    kickedNicknamesRef.current.clear();
     setJoinedPlayers([]);
+    setFinalStandings([]);
     setShowLobbyQr(true);
     setScreen("waiting-lobby");
     await ensureSupabaseRoom(roomCode);
   };
 
-  const handleStartGame = async () => {
-    playBackgroundMusic();
+  const buildQuestionsForTour = useCallback(
+    (
+      cfg: TourSourceConfig,
+      targetTour: 1 | 2 | 3,
+      count: number,
+      excludeIds?: Set<string>
+    ): Question[] => {
+      const prepared = preparedTourQuestions[targetTour] || [];
+      if (prepared.length > 0) {
+        return prepared.map((q) => ({ ...q, tour: targetTour }));
+      }
+      if (cfg.sourceType === "folder") {
+        return pickFolderQuestions(targetTour, count, cfg.folderId, excludeIds);
+      }
+      if (cfg.sourceType === "subjects") {
+        return pickNonRepeatingSubjectQuestions(cfg.subject, targetTour, count, excludeIds);
+      }
+      return pickNonRepeatingDatabaseQuestions(targetTour, count, excludeIds);
+    },
+    [
+      preparedTourQuestions,
+      pickFolderQuestions,
+      pickNonRepeatingSubjectQuestions,
+      pickNonRepeatingDatabaseQuestions,
+    ]
+  );
 
-    let chosen: Question[] = [];
+  const startTourRound = useCallback(
+    async (
+      targetTour: 1 | 2 | 3,
+      queue: Array<1 | 2 | 3>,
+      queueIdx: number,
+      options?: {
+        overrideFolderId?: string | null;
+        resetScores?: boolean;
+      }
+    ) => {
+      playBackgroundMusic();
 
-    if (sourceType === "folder") {
-      chosen = pickFolderQuestions(tour, questionCount);
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+      }
+
+      if (options?.resetScores) {
+        usedSessionQuestionIdsRef.current.clear();
+      }
+
+      const targetFolderId =
+        options?.overrideFolderId !== undefined ? options.overrideFolderId : selectedFolderId;
+      const cfg: TourSourceConfig = multiTourMode
+        ? tourConfigs[targetTour]
+        : {
+            sourceType,
+            subject: selectedSubject,
+            folderId: targetFolderId,
+          };
+
+      const resolvedFolderName =
+        cfg.sourceType === "folder"
+          ? validFolders.find((f) => f.id === (cfg.folderId ?? targetFolderId))?.name ||
+            "Өзүнчө папка"
+          : null;
+
+      const chosen = buildQuestionsForTour(
+        cfg,
+        targetTour,
+        questionCount,
+        usedSessionQuestionIdsRef.current
+      );
       if (chosen.length === 0) {
-        setStatusMessage("«Өзүнчө папкада» суроо жок же 12 сааттык мөөнөтү бүткөн.");
+        setStatusMessage(
+          cfg.sourceType === "folder"
+            ? tText(
+                `${targetTour}-тур үчүн тандалган папкада суроо жок же 48 сааттык мөөнөтү бүткөн.`,
+                `Для ${targetTour} тура в папке нет вопросов или истёк срок 48 часов.`
+              )
+            : tText(
+                `${targetTour}-тур үчүн суроолор табылган жок.`,
+                `Вопросы для ${targetTour} тура не найдены.`
+              )
+        );
         setScreen("setup");
         return;
       }
-    } else {
-      chosen = pickNonRepeatingDatabaseQuestions(tour, questionCount);
-    }
 
-    let activeRoomId = roomId;
-    if (!activeRoomId) {
-      activeRoomId = await ensureSupabaseRoom(roomCode);
-    }
+      chosen.forEach((q) => usedSessionQuestionIdsRef.current.add(q.id));
 
-    setSessionQuestions(chosen);
+      if (uiLang === "ru") {
+        void translateQuestionListToRu(chosen);
+      }
 
-    const now = Date.now();
-    const startIso = new Date(now).toISOString();
-    const endTime = now + timePerQuestion * 1000;
+      let activeRoomId = roomId;
+      if (!activeRoomId) {
+        activeRoomId = await ensureSupabaseRoom(roomCode);
+      }
 
-    summaryShownForIdxRef.current = -1;
-    setJoinedPlayers((prev) =>
-      prev.map((p) => ({
-        ...p,
-        points: 0,
-        selectedOption: null,
-        lastAnsweredAt: null,
-        answeredInCurrentRound: false,
-      }))
+      setTourQueue(queue);
+      setTourQueueIndex(queueIdx);
+      setActiveTourRound(targetTour);
+      setSessionQuestions(chosen);
+      activeQuestionsLenRef.current = chosen.length;
+
+      const now = Date.now();
+      const startIso = new Date(now).toISOString();
+      const endTime = now + timePerQuestion * 1000;
+
+      questionStartMsRef.current = now;
+      summaryShownForIdxRef.current = -1;
+      currentIdxRef.current = 0;
+
+      if (options?.resetScores) {
+        setFinalStandings([]);
+        setJoinedPlayers((prev) =>
+          prev.map((p) => ({
+            ...p,
+            points: 0,
+            selectedOption: null,
+            lastAnsweredAt: null,
+            answeredInCurrentRound: false,
+          }))
+        );
+      } else {
+        setJoinedPlayers((prev) =>
+          prev.map((p) => ({
+            ...p,
+            selectedOption: null,
+            lastAnsweredAt: null,
+            answeredInCurrentRound: false,
+          }))
+        );
+      }
+
+      setCurrentIdx(0);
+      setAnsweredCount(0);
+      setAnsweredPlayers([]);
+      setQuestionStartIso(startIso);
+      setQuestionEndTime(endTime);
+      setTimeLeft(timePerQuestion);
+      setScreen("playing");
+
+      if (activeRoomId) {
+        try {
+          if (options?.resetScores) {
+            await supabase.from("quiz_players").update({ score: 0 }).eq("room_id", activeRoomId);
+          }
+
+          await supabase
+            .from("quiz_rooms")
+            .update({
+              status: "active",
+              current_question_index: 0,
+              question_started_at: startIso,
+              sec_per_question: timePerQuestion,
+              tour: targetTour,
+              folder_name: resolvedFolderName,
+              questions_json: chosen,
+            })
+            .eq("id", activeRoomId);
+        } catch {
+          // ignore update errors
+        }
+      }
+    },
+    [
+      playBackgroundMusic,
+      selectedFolderId,
+      multiTourMode,
+      tourConfigs,
+      sourceType,
+      selectedSubject,
+      validFolders,
+      buildQuestionsForTour,
+      questionCount,
+      tText,
+      uiLang,
+      translateQuestionListToRu,
+      roomId,
+      ensureSupabaseRoom,
+      roomCode,
+      timePerQuestion,
+    ]
+  );
+
+  const handleStartGame = async (overrideFolderId?: string | null) => {
+    const queue: Array<1 | 2 | 3> = multiTourMode
+      ? [1, 2, 3]
+      : Array.from({ length: plannedToursCount }, (_, i) => (i + 1) as 1 | 2 | 3);
+    const firstTour = queue[0] ?? 1;
+    await startTourRound(firstTour, queue, 0, {
+      overrideFolderId,
+      resetScores: true,
+    });
+  };
+
+  const handleContinueNextTour = async () => {
+    if (!nextTourInQueue) return;
+    await startTourRound(nextTourInQueue, tourQueue, tourQueueIndex + 1, {
+      resetScores: false,
+    });
+  };
+
+  const handleStartFolderImmediately = async (folderId: string) => {
+    setSourceType("folder");
+    setSelectedFolderId(folderId);
+    setMultiTourMode(false);
+    const folderQs = filterActiveFolderQuestions(folderQuestions, Date.now()).filter(
+      (q) => q.folderId === folderId
     );
-    setCurrentIdx(0);
-    setAnsweredCount(0);
-    setAnsweredPlayers([]);
-    setQuestionStartIso(startIso);
-    setQuestionEndTime(endTime);
-    setTimeLeft(timePerQuestion);
-    setScreen("playing");
-
-    if (activeRoomId) {
-      await supabase
-        .from("quiz_players")
-        .update({ score: 0 })
-        .eq("room_id", activeRoomId);
-
-      await supabase
-        .from("quiz_rooms")
-        .update({
-          status: "active",
-          current_question_index: 0,
-          question_started_at: startIso,
-          sec_per_question: timePerQuestion,
-          tour,
-          questions_json: chosen,
-        })
-        .eq("id", activeRoomId);
+    if (folderQs.length === 0) {
+      setStatusMessage(
+        tText(
+          "Бул папкада азырынча суроо жок. Алгач суроо кошуңуз.",
+          "В этой папке пока нет вопросов. Сначала добавьте вопрос."
+        )
+      );
+      return;
     }
+    setQuestionCount(Math.min(folderQs.length, MAX_QUESTIONS_PER_FOLDER));
+    await handleStartGame(folderId);
   };
 
   const openQuestionSummary = useCallback(
@@ -1318,23 +2561,36 @@ export default function BilimQuizPage() {
       if (summaryShownForIdxRef.current === idxToShow) return;
       summaryShownForIdxRef.current = idxToShow;
 
-      if (roomId) {
-        await syncPlayersFromSupabase(roomId, idxToShow);
+      if (roomIdRef.current) {
+        try {
+          await Promise.race([
+            syncPlayersFromSupabase(roomIdRef.current, idxToShow),
+            new Promise((resolve) => setTimeout(resolve, 1500)),
+          ]);
+        } catch {
+          // ignore
+        }
       }
       setScreen("question-summary");
     },
-    [roomId, syncPlayersFromSupabase]
+    [syncPlayersFromSupabase]
   );
 
   const handleProceedFromSummary = useCallback(async () => {
     playBackgroundMusic();
 
-    if (currentIdx + 1 < activeQuestions.length) {
+    const activeRoomId = roomIdRef.current;
+    const totalQuestions = activeQuestionsLenRef.current;
+    const secPerQ = timePerQuestionRef.current;
+
+    if (currentIdx + 1 < totalQuestions) {
       const nextIndex = currentIdx + 1;
       const now = Date.now();
       const nextStartIso = new Date(now).toISOString();
-      const nextEndTime = now + timePerQuestion * 1000;
+      const nextEndTime = now + secPerQ * 1000;
 
+      questionStartMsRef.current = now;
+      currentIdxRef.current = nextIndex;
       setCurrentIdx(nextIndex);
       setAnsweredCount(0);
       setAnsweredPlayers([]);
@@ -1342,37 +2598,73 @@ export default function BilimQuizPage() {
         prev.map((p) => ({
           ...p,
           selectedOption: null,
+          lastAnsweredAt: null,
           answeredInCurrentRound: false,
         }))
       );
       setQuestionStartIso(nextStartIso);
       setQuestionEndTime(nextEndTime);
-      setTimeLeft(timePerQuestion);
+      setTimeLeft(secPerQ);
       setScreen("playing");
 
-      if (roomId) {
-        await supabase
-          .from("quiz_rooms")
-          .update({
-            status: "active",
-            current_question_index: nextIndex,
-            question_started_at: nextStartIso,
-            sec_per_question: timePerQuestion,
-          })
-          .eq("id", roomId);
+      if (activeRoomId) {
+        try {
+          await supabase
+            .from("quiz_rooms")
+            .update({
+              status: "active",
+              current_question_index: nextIndex,
+              question_started_at: nextStartIso,
+              sec_per_question: secPerQ,
+            })
+            .eq("id", activeRoomId);
+        } catch {
+          // ignore
+        }
       }
     } else {
-      setScreen("finished");
-      if (roomId) {
-        await supabase
-          .from("quiz_rooms")
-          .update({
-            status: "finished",
-          })
-          .eq("id", roomId);
+      let latestStandings = [...rankedPlayers];
+      if (activeRoomId) {
+        try {
+          const synced = (await Promise.race([
+            syncPlayersFromSupabase(activeRoomId, currentIdx),
+            new Promise<JoinedPlayer[]>((resolve) =>
+              setTimeout(() => resolve([]), 1500)
+            ),
+          ])) as JoinedPlayer[];
+          if (synced.length > 0) {
+            latestStandings = [...synced].sort((a, b) => b.points - a.points);
+          }
+        } catch {
+          // ignore
+        }
+        const hasMoreTours = tourQueueIndex + 1 < tourQueue.length;
+        try {
+          await supabase
+            .from("quiz_rooms")
+            .update({
+              status: hasMoreTours ? "waiting" : "finished",
+            })
+            .eq("id", activeRoomId);
+        } catch {
+          // ignore
+        }
+        if (!hasMoreTours) {
+          scheduleDelayedCleanup(activeRoomId);
+        }
       }
+      setFinalStandings(latestStandings);
+      setScreen("finished");
     }
-  }, [currentIdx, activeQuestions.length, timePerQuestion, roomId, playBackgroundMusic]);
+  }, [
+    currentIdx,
+    playBackgroundMusic,
+    rankedPlayers,
+    syncPlayersFromSupabase,
+    tourQueueIndex,
+    tourQueue.length,
+    scheduleDelayedCleanup,
+  ]);
 
   useEffect(() => {
     if (screen !== "playing" || !questionEndTime) return;
@@ -1382,7 +2674,7 @@ export default function BilimQuizPage() {
       setTimeLeft(remaining);
 
       if (remaining <= 0) {
-        openQuestionSummary(currentIdx);
+        void openQuestionSummary(currentIdx);
       }
     };
 
@@ -1401,13 +2693,101 @@ export default function BilimQuizPage() {
     }
   };
 
-  const handleAddQuestion = (e: React.FormEvent) => {
+  const handleCreateNewFolderOnly = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newQText.trim() || newOptions.some((opt) => !opt.trim())) return;
+    const cleanName = newFolderOnlyName.trim();
+    if (!cleanName) return;
 
     const now = Date.now();
     setNowMs(now);
-    const expiresAtIso = new Date(now + TWELVE_HOURS_MS).toISOString();
+    const expiresAtIso = new Date(now + FORTY_EIGHT_HOURS_MS).toISOString();
+
+    const activeFolders = filterActiveFoldersMeta(folders, now);
+    const duplicate = activeFolders.find(
+      (f) => f.name.toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (duplicate) {
+      setSelectedFolderId(duplicate.id);
+      setOpenedFolderViewId(duplicate.id);
+      setSourceType("folder");
+      setShowCreateFolderModal(false);
+      setNewFolderOnlyName("");
+      setStatusMessage(
+        tText(
+          `«${duplicate.name}» папкасы мурунтан бар, тандалды.`,
+          `Папка «${duplicate.name}» уже существует, выбрана.`
+        )
+      );
+      return;
+    }
+
+    const createdFolderId = `folder-${now}-${Math.random().toString(36).slice(2, 6)}`;
+    const newFolder: CustomFolder = {
+      id: createdFolderId,
+      name: cleanName,
+      createdAt: now,
+      expires_at: expiresAtIso,
+    };
+
+    const nextFolders = [newFolder, ...activeFolders];
+    setFolders(nextFolders);
+    setSelectedFolderId(createdFolderId);
+    setOpenedFolderViewId(createdFolderId);
+    setSourceType("folder");
+    setTourConfigs((prev) => ({
+      ...prev,
+      [tour]: { ...prev[tour], sourceType: "folder", folderId: createdFolderId },
+    }));
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(foldersMetaKey, JSON.stringify(nextFolders));
+    }
+
+    setShowCreateFolderModal(false);
+    setNewFolderOnlyName("");
+    setStatusMessage(
+      tText(
+        `«${cleanName}» жаңы папкасы кошулду (48 саат сакталат). Эми ичине суроо кошуңуз.`,
+        `Создана новая папка «${cleanName}» (хранится 48 ч). Добавьте вопросы.`
+      )
+    );
+  };
+
+  const openAddModal = (targetFolderId?: string, forceNewFolder = false) => {
+    const activeFolder = forceNewFolder
+      ? null
+      : validFolders.find((f) => f.id === targetFolderId) || null;
+
+    setEditingQuestionId(null);
+    setModalFolderId(activeFolder ? activeFolder.id : "");
+    setModalFolderName(activeFolder ? activeFolder.name : "");
+    setNewQText("");
+    setNewOptions(["", "", "", ""]);
+    setNewCorrect(0);
+    setShowAddModal(true);
+  };
+
+  const openEditModal = (item: Question) => {
+    const parentFolder = validFolders.find((f) => f.id === item.folderId);
+    setEditingQuestionId(item.id);
+    setModalFolderId(item.folderId || "");
+    setModalFolderName(item.folderName || parentFolder?.name || "Менин папкаң");
+    setNewQText(item.question);
+    setNewOptions([...item.options] as [string, string, string, string]);
+    setNewCorrect(item.correctIndex);
+    setShowAddModal(true);
+  };
+
+  const handleSaveQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newQText.trim() || newOptions.some((opt) => !opt.trim())) return;
+
+    const cleanFolderName = modalFolderName.trim() || "Жаңы папка";
+    const now = Date.now();
+    setNowMs(now);
+    const expiresAtIso = new Date(now + FORTY_EIGHT_HOURS_MS).toISOString();
+
     const cleanedOptions: [string, string, string, string] = [
       newOptions[0].trim(),
       newOptions[1].trim(),
@@ -1415,25 +2795,120 @@ export default function BilimQuizPage() {
       newOptions[3].trim(),
     ];
 
-    const created: Question = {
-      id: `personal-${now}-${Math.random().toString(36).slice(2, 7)}`,
-      tour,
-      question: newQText.trim(),
-      options: cleanedOptions,
-      correctIndex: newCorrect,
-      expires_at: expiresAtIso,
-    };
+    let resolvedFolderId = modalFolderId;
+    let nextFolders = filterActiveFoldersMeta(folders, now);
 
-    setFolderQuestions((prev) => {
-      const updated = [created, ...filterActiveFolderQuestions(prev, now)];
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
-      }
-      return updated;
-    });
+    const existingById = nextFolders.find((f) => f.id === resolvedFolderId);
+    const existingByName = nextFolders.find(
+      (f) => f.name.toLowerCase() === cleanFolderName.toLowerCase()
+    );
+
+    if (existingById) {
+      resolvedFolderId = existingById.id;
+      nextFolders = nextFolders.map((f) =>
+        f.id === resolvedFolderId ? { ...f, name: cleanFolderName, expires_at: expiresAtIso } : f
+      );
+    } else if (existingByName) {
+      resolvedFolderId = existingByName.id;
+      nextFolders = nextFolders.map((f) =>
+        f.id === resolvedFolderId ? { ...f, expires_at: expiresAtIso } : f
+      );
+    } else {
+      resolvedFolderId = `folder-${now}-${Math.random().toString(36).slice(2, 6)}`;
+      nextFolders = [
+        {
+          id: resolvedFolderId,
+          name: cleanFolderName,
+          createdAt: now,
+          expires_at: expiresAtIso,
+        },
+        ...nextFolders,
+      ];
+    }
+
+    const activeQuestionsNow = filterActiveFolderQuestions(folderQuestions, now);
+    const folderCurrentCount = activeQuestionsNow.filter(
+      (q) => q.folderId === resolvedFolderId && q.id !== editingQuestionId
+    ).length;
+
+    if (!editingQuestionId && folderCurrentCount >= MAX_QUESTIONS_PER_FOLDER) {
+      setStatusMessage(
+        tText(
+          `«${cleanFolderName}» папкасында максималдуу ${MAX_QUESTIONS_PER_FOLDER} суроо бар. Жаңы суроо кошуу үчүн эскисин өчүрүңүз же башка папка түзүңүз.`,
+          `В папке «${cleanFolderName}» максимум ${MAX_QUESTIONS_PER_FOLDER} вопросов. Удалите старый или создайте новую папку.`
+        )
+      );
+      return;
+    }
+
+    setFolders(nextFolders);
+    setSelectedFolderId(resolvedFolderId);
+    setTourConfigs((prev) => ({
+      ...prev,
+      [tour]: { ...prev[tour], sourceType: "folder", folderId: resolvedFolderId },
+    }));
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(foldersMetaKey, JSON.stringify(nextFolders));
+    }
+
+    if (editingQuestionId) {
+      setFolderQuestions((prev) => {
+        const active = filterActiveFolderQuestions(prev, now);
+        const updated = active.map((item) =>
+          item.id === editingQuestionId
+            ? {
+                ...item,
+                tour,
+                folderId: resolvedFolderId,
+                folderName: cleanFolderName,
+                question: newQText.trim(),
+                options: cleanedOptions,
+                correctIndex: newCorrect,
+                expires_at: expiresAtIso,
+              }
+            : item
+        );
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
+        }
+        return updated;
+      });
+      setStatusMessage(
+        tText(
+          `Суроо «${cleanFolderName}» папкасында жаңыртылды (48 саат сакталат).`,
+          `Вопрос обновлён в папке «${cleanFolderName}» (хранится 48 ч).`
+        )
+      );
+    } else {
+      const created: Question = {
+        id: `personal-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        tour,
+        folderId: resolvedFolderId,
+        folderName: cleanFolderName,
+        question: newQText.trim(),
+        options: cleanedOptions,
+        correctIndex: newCorrect,
+        expires_at: expiresAtIso,
+      };
+
+      setFolderQuestions((prev) => {
+        const updated = [created, ...filterActiveFolderQuestions(prev, now)];
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
+        }
+        return updated;
+      });
+      setStatusMessage(
+        tText(
+          `Суроо «${cleanFolderName}» папкасына сакталды (${folderCurrentCount + 1}/${MAX_QUESTIONS_PER_FOLDER} • 48 саат).`,
+          `Вопрос сохранён в папку «${cleanFolderName}» (${folderCurrentCount + 1}/${MAX_QUESTIONS_PER_FOLDER} • 48 ч).`
+        )
+      );
+    }
 
     setSourceType("folder");
-    setStatusMessage("Тест жеке «Өзүнчө папка» бөлүмүнө 12 саатка сакталды (башкаларга көрүнбөйт).");
+    setEditingQuestionId(null);
     setNewQText("");
     setNewOptions(["", "", "", ""]);
     setNewCorrect(0);
@@ -1450,10 +2925,36 @@ export default function BilimQuizPage() {
     });
   };
 
+  const handleDeleteFolder = (folderId: string) => {
+    const nextFolders = folders.filter((f) => f.id !== folderId);
+    const nextQuestions = folderQuestions.filter((q) => q.folderId !== folderId);
+    setFolders(nextFolders);
+    setFolderQuestions(nextQuestions);
+    if (openedFolderViewId === folderId) setOpenedFolderViewId(null);
+    if (selectedFolderId === folderId) {
+      setSelectedFolderId(nextFolders[0]?.id ?? null);
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(foldersMetaKey, JSON.stringify(nextFolders));
+      window.localStorage.setItem(folderStorageKey, JSON.stringify(nextQuestions));
+    }
+  };
+
+  const openedFolder = useMemo(
+    () => validFolders.find((f) => f.id === openedFolderViewId) || null,
+    [validFolders, openedFolderViewId]
+  );
+
+  const openedFolderQuestions = useMemo(() => {
+    if (!openedFolderViewId) return [];
+    return validFolderList.filter((q) => q.folderId === openedFolderViewId);
+  }, [validFolderList, openedFolderViewId]);
+
   const isSingleViewportScreen = screen === "finished" || screen === "question-summary";
 
   return (
     <div
+      ref={pageContainerRef}
       style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
       className={`w-full bg-cover bg-center bg-no-repeat bg-fixed relative text-slate-800 ${
         isSingleViewportScreen ? "h-screen overflow-hidden" : "min-h-screen"
@@ -1493,7 +2994,8 @@ export default function BilimQuizPage() {
           }
         }
         @keyframes trophyGlow {
-          0%, 100% {
+          0%,
+          100% {
             transform: translateY(0px) scale(1);
             filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.65));
           }
@@ -1516,72 +3018,81 @@ export default function BilimQuizPage() {
       `}</style>
 
       <div
-        className={`w-full bg-sky-900/15 px-3 sm:px-5 flex flex-col ${
-          isSingleViewportScreen ? "h-screen py-2 overflow-hidden" : "min-h-screen py-3"
+        className={`w-full bg-sky-900/15 px-2.5 sm:px-4 flex flex-col ${
+          isSingleViewportScreen ? "h-screen py-2 overflow-hidden" : "min-h-screen py-2.5"
         }`}
       >
         <div
           className={`mx-auto w-full flex-1 flex flex-col ${
             isSingleViewportScreen
-              ? "max-w-[1320px] gap-2 min-h-0"
+              ? "max-w-[1440px] gap-2 min-h-0"
               : screen === "waiting-lobby"
-              ? "max-w-[1320px] gap-3.5"
-              : "max-w-6xl gap-3.5"
+              ? "max-w-[1400px] gap-3"
+              : "max-w-[1440px] gap-2.5"
           }`}
         >
-          <header className="flex flex-wrap items-center justify-between gap-2 bg-white/88 backdrop-blur-md border border-white shadow-lg rounded-2xl px-4 py-1.5 sm:py-2 z-20 relative shrink-0">
+          <header className="flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-md border border-white shadow-lg rounded-2xl px-3.5 py-1.5 z-20 relative shrink-0">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleReturnToSetup()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Орнотуулар
+                {tText("Орнотуулар", "Настройки")}
               </button>
 
               <a
                 href="/"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs sm:text-sm font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs sm:text-sm font-semibold transition"
               >
                 <Home className="w-4 h-4" />
-                Башкы бет
+                {tText("Башкы бет", "Главная")}
               </a>
 
               <a
                 href={shareUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
               >
                 <Users className="w-4 h-4" />
-                Оюнчу бети • PIN:{" "}
+                {tText("Оюнчу бети", "Игроки")} • PIN:{" "}
                 <span className="px-1.5 py-0.5 rounded-md bg-blue-950/40 text-sky-100 font-bold">
                   {roomCode}
                 </span>
               </a>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleLang}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 text-xs sm:text-sm font-bold transition cursor-pointer"
+                title="Кыргызча / Русский"
+              >
+                🌐 {uiLang === "ky" ? "КЫР → РУС" : "РУС → КЫР"}
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleSound}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
                   soundEnabled
                     ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
                     : "bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300"
                 }`}
-                title="Фондук музыканы күйгүзүү/өчүрүү"
+                title={tText("Фондук музыканы күйгүзүү/өчүрүү", "Вкл/выкл музыку")}
               >
                 {soundEnabled ? (
                   <>
                     <Volume2 className="w-4 h-4 text-amber-600" />
-                    Музыка күйүк
+                    {tText("Музыка күйүк", "Музыка вкл")}
                   </>
                 ) : (
                   <>
                     <VolumeX className="w-4 h-4 text-rose-600" />
-                    Музыка өчүк
+                    {tText("Музыка өчүк", "Музыка выкл")}
                   </>
                 )}
               </button>
@@ -1589,25 +3100,25 @@ export default function BilimQuizPage() {
               <button
                 type="button"
                 onClick={handleOpenLobby}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
               >
                 <QrCode className="w-4 h-4" />
-                Лобби / QR
+                {tText("Лобби / QR", "Лобби / QR")}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-700 hover:to-pink-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
+                onClick={() => openAddModal(selectedFolderId || undefined, false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-700 hover:to-pink-700 text-white text-xs sm:text-sm font-semibold shadow-md transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                Суроо кошуу ({validFolderList.length})
+                {tText("Суроо кошуу", "Добавить вопрос")} ({validFolderList.length})
               </button>
             </div>
           </header>
 
           {statusMessage && !isSingleViewportScreen && (
-            <div className="bg-emerald-50/95 border border-emerald-300 text-emerald-900 text-xs font-bold px-4 py-2 rounded-2xl flex items-center justify-between shadow-xs shrink-0">
+            <div className="bg-emerald-50/95 border border-emerald-300 text-emerald-900 text-xs font-bold px-4 py-1.5 rounded-2xl flex items-center justify-between shadow-xs shrink-0">
               <span>{statusMessage}</span>
               <button
                 type="button"
@@ -1620,188 +3131,652 @@ export default function BilimQuizPage() {
           )}
 
           {screen === "setup" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto">
-              <section className="lg:col-span-7 bg-white/85 backdrop-blur-md rounded-3xl shadow-xl border border-white p-5 sm:p-6 space-y-5">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5">
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-blue-600" />
-                    Тест булагын жана турду тандоо
-                  </h2>
-                  <span className="text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                    Билим Арена
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSourceType("database")}
-                    className={`p-4 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex items-center justify-between ${
-                      sourceType === "database"
-                        ? "border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
-                        : "border-slate-200 bg-white/90 text-slate-700 hover:border-blue-300"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Database className="w-4 h-4 shrink-0" />
-                      База ({DATABASE_500_QUESTIONS.length})
-                    </span>
-                    <span
-                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
-                        sourceType === "database"
-                          ? "bg-white/20 text-white"
-                          : "bg-blue-50 text-blue-700"
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 items-stretch">
+              <section className="lg:col-span-7 bg-white/88 backdrop-blur-md rounded-3xl shadow-xl border border-white p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-0 overflow-y-auto">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-blue-600" />
+                      {tText("Тест булагын жана турду тандоо", "Источник вопросов и выбор тура")}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setMultiTourMode((v) => !v)}
+                      className={`text-xs font-bold px-3 py-1 rounded-full border transition cursor-pointer inline-flex items-center gap-1 ${
+                        multiTourMode
+                          ? "bg-indigo-600 text-white border-indigo-700"
+                          : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
                       }`}
                     >
-                      {sourceType === "database" ? "Тандалды" : "Тандоо"}
-                    </span>
-                  </button>
+                      <Layers className="w-3.5 h-3.5" />
+                      {multiTourMode
+                        ? tText("Ар турду өзүнчө: КҮЙҮК", "Туры раздельно: ВКЛ")
+                        : tText("Билим Арена", "Билим Арена")}
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSourceType("folder")}
-                    className={`p-4 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex items-center justify-between ${
-                      sourceType === "folder"
-                        ? "border-amber-500 bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md"
-                        : "border-slate-200 bg-white/90 text-slate-700 hover:border-amber-300"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <FolderOpen className="w-4 h-4 shrink-0" />
-                      Өзүнчө папка ({validFolderList.length})
-                    </span>
-                    <span
-                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
-                        sourceType === "folder"
-                          ? "bg-black/15 text-slate-950"
-                          : "bg-amber-50 text-amber-800"
-                      }`}
-                    >
-                      {sourceType === "folder" ? "Тандалды" : "Тандоо"}
-                    </span>
-                  </button>
-                </div>
-
-                {sourceType === "folder" && (
-                  <div className="bg-amber-50/95 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-amber-950">
-                        📂 Жеке папкаңыз ({validFolderList.length} тест — 12 саат сакталат)
+                  {multiTourMode ? (
+                    <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl p-3 space-y-2">
+                      <span className="text-xs font-extrabold text-indigo-950 block">
+                        {tText(
+                          "🎯 1-тур, 2-тур жана 3-турга өзүнчө булак тандаңыз",
+                          "🎯 Выберите источник для 1, 2 и 3 тура"
+                        )}
                       </span>
+                      <div className="grid grid-cols-1 gap-2">
+                        {([1, 2, 3] as const).map((t) => {
+                          const cfg = tourConfigs[t];
+                          return (
+                            <div
+                              key={t}
+                              className="bg-white rounded-xl border border-indigo-200 p-2 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="text-xs font-extrabold text-indigo-900">
+                                {t}-{tText("тур", "тур")}:
+                              </span>
+                              <select
+                                value={cfg.sourceType}
+                                onChange={(e) => {
+                                  const nextType = e.target.value as SourceKind;
+                                  setTourConfigs((prev) => ({
+                                    ...prev,
+                                    [t]: {
+                                      ...prev[t],
+                                      sourceType: nextType,
+                                      folderId:
+                                        nextType === "folder"
+                                          ? prev[t].folderId || validFolders[0]?.id || null
+                                          : prev[t].folderId,
+                                    },
+                                  }));
+                                }}
+                                className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                              >
+                                <option value="subjects">{tText("Сабактар", "Предметы")}</option>
+                                <option value="folder">{tText("Өзүнчө папка", "Папка")}</option>
+                                <option value="database">
+                                  {tText("База", "База")} ({DATABASE_500_QUESTIONS.length})
+                                </option>
+                              </select>
+
+                              {cfg.sourceType === "subjects" && (
+                                <select
+                                  value={cfg.subject}
+                                  onChange={(e) => {
+                                    const nextSubj = e.target.value as SubjectName;
+                                    setTourConfigs((prev) => ({
+                                      ...prev,
+                                      [t]: { ...prev[t], subject: nextSubj },
+                                    }));
+                                  }}
+                                  className="px-2 py-1 rounded-lg border border-emerald-300 text-xs font-semibold bg-emerald-50"
+                                >
+                                  {SUBJECT_NAMES.map((s) => (
+                                    <option key={s} value={s}>
+                                      {getSubjectLabel(s)}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {cfg.sourceType === "folder" && (
+                                <select
+                                  value={cfg.folderId || ""}
+                                  onChange={(e) => {
+                                    const nextFolder = e.target.value || null;
+                                    setTourConfigs((prev) => ({
+                                      ...prev,
+                                      [t]: { ...prev[t], folderId: nextFolder },
+                                    }));
+                                  }}
+                                  className="px-2 py-1 rounded-lg border border-amber-300 text-xs font-semibold bg-amber-50"
+                                >
+                                  {validFolders.length === 0 && (
+                                    <option value="">{tText("Папка жок", "Нет папок")}</option>
+                                  )}
+                                  {validFolders.map((f) => (
+                                    <option key={f.id} value={f.id}>
+                                      📁 {f.name} ({getFolderQuestionsCount(f.id)}/
+                                      {MAX_QUESTIONS_PER_FOLDER})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusMessage(null);
+                            setSourceType("database");
+                          }}
+                          className={`p-2.5 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex flex-col justify-between gap-1 ${
+                            sourceType === "database"
+                              ? "border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+                              : "border-slate-200 bg-white/90 text-slate-700 hover:border-blue-300"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <Database className="w-4 h-4 shrink-0" />
+                            {tText("База", "База")} ({DATABASE_500_QUESTIONS.length})
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold w-fit ${
+                              sourceType === "database"
+                                ? "bg-white/20 text-white"
+                                : "bg-blue-50 text-blue-700"
+                            }`}
+                          >
+                            {sourceType === "database"
+                              ? tText("Тандалды", "Выбрано")
+                              : tText("Тандоо", "Выбрать")}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusMessage(null);
+                            setSourceType("folder");
+                          }}
+                          className={`p-2.5 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex flex-col justify-between gap-1 ${
+                            sourceType === "folder"
+                              ? "border-amber-500 bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md"
+                              : "border-slate-200 bg-white/90 text-slate-700 hover:border-amber-300"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <FolderOpen className="w-4 h-4 shrink-0" />
+                            {tText("Өзүнчө папка", "Папка")} ({validFolderList.length})
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold w-fit ${
+                              sourceType === "folder"
+                                ? "bg-black/15 text-slate-950"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {sourceType === "folder"
+                              ? tText("Тандалды", "Выбрано")
+                              : tText("Тандоо", "Выбрать")}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusMessage(null);
+                            setSourceType("subjects");
+                          }}
+                          className={`p-2.5 rounded-2xl border-2 text-left font-semibold transition cursor-pointer flex flex-col justify-between gap-1 ${
+                            sourceType === "subjects"
+                              ? "border-emerald-600 bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md"
+                              : "border-slate-200 bg-white/90 text-slate-700 hover:border-emerald-300"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <BookOpen className="w-4 h-4 shrink-0" />
+                            {tText("Сабактар", "Предметы")} ({totalLoadedSubjectQuestions})
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold w-fit ${
+                              sourceType === "subjects"
+                                ? "bg-white/20 text-white"
+                                : "bg-emerald-50 text-emerald-800"
+                            }`}
+                          >
+                            {sourceType === "subjects"
+                              ? tText("Тандалды", "Выбрано")
+                              : tText("Тандоо", "Выбрать")}
+                          </span>
+                        </button>
+                      </div>
+
+                      {sourceType === "subjects" && (
+                        <div className="bg-emerald-50/95 border border-emerald-200 rounded-2xl p-2.5 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-emerald-950">
+                              {tText("📚 Сабакты тандаңыз", "📚 Выберите предмет")}{" "}
+                              {loadingSubjects
+                                ? tText("(жүктөлүүдө...)", "(загрузка...)")
+                                : tText("(базадан):", "(из базы):")}
+                            </span>
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900">
+                              {getSubjectLabel(selectedSubject)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pr-1">
+                            {SUBJECT_NAMES.map((subj) => {
+                              const active = selectedSubject === subj;
+                              return (
+                                <button
+                                  key={subj}
+                                  type="button"
+                                  onClick={() => {
+                                    setStatusMessage(null);
+                                    setSelectedSubject(subj);
+                                  }}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                                    active
+                                      ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                                      : "bg-white text-slate-700 border-emerald-200 hover:bg-emerald-100/70"
+                                  }`}
+                                >
+                                  {getSubjectLabel(subj)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {sourceType === "folder" && (
+                        <div className="bg-amber-50/95 border border-amber-200 rounded-2xl p-2.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-amber-950">
+                              {openedFolder
+                                ? `📂 ${openedFolder.name} (${openedFolderQuestions.length}/${MAX_QUESTIONS_PER_FOLDER})`
+                                : `📂 ${tText("Папкалар", "Папки")} (${validFolders.length})`}
+                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {openedFolder && (
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenedFolderViewId(null)}
+                                  className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer"
+                                >
+                                  {tText("← Папкаларга", "← К папкам")}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNewFolderOnlyName("");
+                                  setShowCreateFolderModal(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <FolderPlus className="w-3.5 h-3.5" />
+                                {tText("+ Жаңы папка", "+ Новая папка")}
+                              </button>
+                              {openedFolder && (
+                                <button
+                                  type="button"
+                                  onClick={() => openAddModal(openedFolder.id, false)}
+                                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer"
+                                >
+                                  {tText("+ Суроо кошуу", "+ Вопрос")}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {openedFolder ? (
+                            openedFolderQuestions.length > 0 ? (
+                              <div className="space-y-1.5">
+                                <div className="max-h-24 overflow-y-auto space-y-1 pr-1">
+                                  {openedFolderQuestions.map((item, i) => (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-center justify-between gap-2 bg-white px-2.5 py-1 rounded-lg border border-amber-200 text-xs"
+                                    >
+                                      <span className="truncate font-semibold text-slate-800">
+                                        {i + 1}. {item.question}
+                                      </span>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditModal(item)}
+                                          className="text-blue-600 hover:text-blue-800 p-0.5 cursor-pointer"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteFolderQuestion(item.id)}
+                                          className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleStartFolderImmediately(openedFolder.id)}
+                                  className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                  <Play className="w-3.5 h-3.5 fill-current" />
+                                  {tText(
+                                    `«${openedFolder.name}» менен баштоо`,
+                                    `Начать с «${openedFolder.name}»`
+                                  )}
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-amber-800">
+                                {tText("Бул папкада азырынча суроо жок.", "В этой папке пока нет вопросов.")}
+                              </p>
+                            )
+                          ) : validFolders.length > 0 ? (
+                            <div className="grid grid-cols-2 gap-1.5 max-h-24 overflow-y-auto pr-1">
+                              {validFolders.map((folder) => {
+                                const count = getFolderQuestionsCount(folder.id);
+                                const isSelected = selectedFolderId === folder.id;
+                                return (
+                                  <div
+                                    key={folder.id}
+                                    className={`flex items-center justify-between gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border text-xs ${
+                                      isSelected
+                                        ? "border-amber-500 ring-1 ring-amber-300"
+                                        : "border-amber-200"
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedFolderId(folder.id);
+                                        setOpenedFolderViewId(folder.id);
+                                      }}
+                                      className="flex-1 text-left truncate font-bold text-slate-800 cursor-pointer"
+                                    >
+                                      📁 {folder.name} ({count}/{MAX_QUESTIONS_PER_FOLDER})
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteFolder(folder.id)}
+                                      className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-amber-800">
+                              {tText(
+                                "Жеке папкаңыз азырынча бош. «+ Жаңы папка» басып папка түзүңүз.",
+                                "Папка пуста. Нажмите «+ Новая папка»."
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <div className="bg-sky-50/85 border border-sky-200 rounded-2xl p-3 space-y-2">
+                    <p className="text-xs font-semibold text-slate-700">
+                      {tText(
+                        "📱 Окуучунун телефонунда кандай көрүнсүн?",
+                        "📱 Как отображать на телефоне ученика?"
+                      )}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => setShowAddModal(true)}
-                        className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer"
+                        onClick={() => setPlayerMode("phone-question")}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          playerMode === "phone-question"
+                            ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
+                        }`}
                       >
-                        + Жаңы кошуу
+                        <div className="flex items-center gap-2 font-semibold text-xs">
+                          <Smartphone className="w-4 h-4 shrink-0" />
+                          {tText(
+                            "1. Суроо өз телефонуна чыгып, ошол жактан белгилейт",
+                            "1. Вопрос на телефоне, ответ там же"
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPlayerMode("board-only")}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          playerMode === "board-only"
+                            ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-semibold text-xs">
+                          <Monitor className="w-4 h-4 shrink-0" />
+                          {tText(
+                            "2. Доскадан окуп, өз телефонунан гана белгилейт",
+                            "2. Читают с доски, отвечают с телефона"
+                          )}
+                        </div>
                       </button>
                     </div>
+                  </div>
 
-                    {validFolderList.length > 0 ? (
-                      <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1">
-                        {validFolderList.map((item, i) => (
-                          <div
-                            key={item.id}
-                            className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-xl border border-amber-200 text-xs"
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-700">
+                      {tText("Турду тандаңыз:", "Выберите тур:")}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {([1, 2, 3] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setTour(t);
+                            setPlannedToursCount(t);
+                            setPrepTourTab(t);
+                          }}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            plannedToursCount === t
+                              ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-md ring-2 ring-amber-200"
+                              : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200"
+                          }`}
+                        >
+                          {t}-{tText("тур", "тур")}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50/95 border border-slate-200 rounded-2xl p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-800">
+                        {tText(
+                          "📝 Ар турга суроо даярдоо (1-тур / 2-тур / 3-тур):",
+                          "📝 Подготовка вопросов по турам:"
+                        )}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {([1, 2, 3] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setPrepTourTab(t)}
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              prepTourTab === t
+                                ? "bg-blue-600 text-white border-blue-700"
+                                : "bg-white text-slate-700 border-slate-200"
+                            }`}
                           >
-                            <span className="truncate font-semibold text-slate-800">
-                              {i + 1}. [{item.tour}-тур] {item.question}
+                            {t}-{tText("тур", "тур")} ({(preparedTourQuestions[t] || []).length})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* ✅ Тандалган турга түз папка түзүү жана кошуу блогу */}
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex gap-1.5 flex-1 min-w-[200px]">
+                          <input
+                            type="text"
+                            value={newRoundFolderName}
+                            onChange={(e) => setNewRoundFolderName(e.target.value)}
+                            placeholder={tText(
+                              `${prepTourTab}-тур үчүн жаңы папка аты...`,
+                              `Новая папка для ${prepTourTab} тура...`
+                            )}
+                            className="flex-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleCreateRoundFolder}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            + {tText("Папка", "Папка")}
+                          </button>
+                        </div>
+
+                        {activeRoundFolder && (
+                          <button
+                            type="button"
+                            onClick={handleAddRoundFolderQuestionsToTour}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            {tText(
+                              `Папкадан ${prepTourTab}-турга кошуу (${activeRoundFolder.questionIds.length})`,
+                              `В ${prepTourTab} тур из папки (${activeRoundFolder.questionIds.length})`
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {(roundFolders[prepTourTab] || []).length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {(roundFolders[prepTourTab] || []).map((rf) => {
+                            const isSel = selectedRoundFolderId[prepTourTab] === rf.id;
+                            return (
+                              <button
+                                key={rf.id}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedRoundFolderId((prev) => ({
+                                    ...prev,
+                                    [prepTourTab]: rf.id,
+                                  }))
+                                }
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer ${
+                                  isSel
+                                    ? "bg-amber-500 text-slate-950 border-amber-600"
+                                    : "bg-white text-slate-700 border-amber-200"
+                                }`}
+                              >
+                                📁 {rf.name} ({rf.questionIds.length})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={prepSearch}
+                      onChange={(e) => setPrepSearch(e.target.value)}
+                      placeholder={tText(
+                        `${prepTourTab}-тур үчүн суроо издөө...`,
+                        `Поиск вопроса для ${prepTourTab} тура...`
+                      )}
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
+                    />
+
+                    {(preparedTourQuestions[prepTourTab] || []).length > 0 && (
+                      <div className="max-h-20 overflow-y-auto space-y-1 pr-1">
+                        {(preparedTourQuestions[prepTourTab] || []).map((q, idx) => (
+                          <div
+                            key={q.id}
+                            className="flex items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 text-xs"
+                          >
+                            <span className="truncate font-semibold text-blue-950">
+                              {idx + 1}. {q.question}
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleDeleteFolderQuestion(item.id)}
-                              title="Өчүрүү"
-                              className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer shrink-0"
+                              onClick={() => handleRemovePreparedQuestionFromTour(prepTourTab, q.id)}
+                              className="text-rose-600 hover:text-rose-800 font-bold shrink-0 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              ✕
                             </button>
                           </div>
                         ))}
                       </div>
-                    ) : (
-                      <p className="text-xs text-amber-800">
-                        Жеке папкаңыз азырынча бош. Түзгөн тестиңиз 12 саат ушул жерде гана сакталат.
-                      </p>
                     )}
-                  </div>
-                )}
 
-                <div className="bg-sky-50/80 border border-sky-200 rounded-2xl p-4 space-y-3">
-                  <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                    📱 Окуучунун телефонунда кандай көрүнсүн?
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPlayerMode("phone-question")}
-                      className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
-                        playerMode === "phone-question"
-                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
-                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-semibold text-xs sm:text-sm">
-                        <Smartphone className="w-4 h-4 shrink-0" />
-                        1. Суроо өз телефонуна чыгып, ошол жактан белгилейт
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPlayerMode("board-only")}
-                      className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
-                        playerMode === "board-only"
-                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-sm"
-                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50/70"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-semibold text-xs sm:text-sm">
-                        <Monitor className="w-4 h-4 shrink-0" />
-                        2. Доскадан окуп, өз телефонунан гана белгилейт
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <span className="text-sm font-semibold text-slate-700">Турду тандаңыз:</span>
-                  <div className="flex items-center gap-2">
-                    {([1, 2, 3] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setTour(t)}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
-                          tour === t
-                            ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-md ring-2 ring-amber-200"
-                            : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200"
-                        }`}
-                      >
-                        {t}-тур
-                      </button>
-                    ))}
+                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                      {candidateQuestionsForPrep.map((item) => {
+                        const alreadyAdded = (preparedTourQuestions[prepTourTab] || []).some(
+                          (x) => x.id === item.id
+                        );
+                        const inRoundFolder = activeRoundFolder
+                          ? activeRoundFolder.questionIds.includes(item.id)
+                          : false;
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs"
+                          >
+                            <span className="truncate text-slate-800">{item.question}</span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {activeRoundFolder && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleQuestionInRoundFolder(item.id)}
+                                  className={`px-2 py-0.5 rounded-md font-bold cursor-pointer border ${
+                                    inRoundFolder
+                                      ? "bg-amber-500 text-slate-950 border-amber-600"
+                                      : "bg-amber-50 text-amber-900 border-amber-300"
+                                  }`}
+                                >
+                                  {inRoundFolder ? "📁 ✓" : "+ 📁"}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={alreadyAdded}
+                                onClick={() => handleAddPreparedQuestionToTour(prepTourTab, item)}
+                                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                                  alreadyAdded
+                                    ? "bg-emerald-100 text-emerald-800 cursor-default"
+                                    : "bg-blue-600 hover:bg-blue-700 text-white"
+                                }`}
+                              >
+                                {alreadyAdded ? "✓" : `+ ${prepTourTab}-тур`}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                  <div className="sm:col-span-4">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      {tour}-турдагы суроо саны
+                <div className="grid grid-cols-3 gap-2.5 items-end pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {multiTourMode
+                        ? tText("Ар турдагы суроо саны", "Вопросов в туре")
+                        : `${tour}-${tText("турдагы суроо саны", "тур: кол-во вопросов")}`}
                     </label>
                     <input
                       type="number"
                       min={1}
-                      max={50}
+                      max={60}
                       value={questionCount}
                       onChange={(e) => setQuestionCount(Number(e.target.value) || 1)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-sm text-slate-800"
                     />
                   </div>
 
-                  <div className="sm:col-span-4">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      Ар бир суроого убакыт (сек)
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {tText("Ар бир суроого убакыт (сек)", "Время на вопрос (сек)")}
                     </label>
                     <input
                       type="number"
@@ -1809,31 +3784,30 @@ export default function BilimQuizPage() {
                       max={120}
                       value={timePerQuestion}
                       onChange={(e) => setTimePerQuestion(Number(e.target.value) || 10)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-sm text-slate-800"
                     />
                   </div>
 
-                  <div className="sm:col-span-4">
-                    <div className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs sm:text-sm text-center">
-                      ⚡ {availableCountForCurrentSource} суроо • {timePerQuestion} сек
-                    </div>
+                  <div className="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs text-center">
+                    ⚡ {availableCountForCurrentSource} {tText("суроо", "вопр.")} • {timePerQuestion}{" "}
+                    {tText("сек", "сек")}
                   </div>
                 </div>
               </section>
 
-              <section className="lg:col-span-5 bg-white/85 backdrop-blur-md rounded-3xl shadow-xl border border-white p-5 sm:p-6 flex flex-col justify-between space-y-4">
+              <section className="lg:col-span-5 bg-white/88 backdrop-blur-md rounded-3xl shadow-xl border border-white p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-0">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 space-y-2">
-                      <h2 className="text-sm sm:text-base font-bold text-slate-800">
-                        🌐 Катышуучулар кире турган дарек
+                    <div className="flex-1 space-y-1.5">
+                      <h2 className="text-sm font-bold text-slate-800">
+                        {tText("🌐 Катышуучулар кире турган дарек", "🌐 Адрес для участников")}
                       </h2>
                       <input
                         type="text"
                         value={hostAddress}
                         onChange={(e) => setHostAddress(e.target.value)}
                         placeholder="http://192.168.1.5:3000 же https://bilim-bulagy.kg"
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-medium text-slate-800"
                       />
                     </div>
 
@@ -1841,17 +3815,17 @@ export default function BilimQuizPage() {
                       type="button"
                       onClick={() => setShowQrModal(true)}
                       className="p-2 bg-white rounded-2xl border border-slate-200 shadow-sm hover:border-blue-400 transition cursor-pointer shrink-0 flex flex-col items-center"
-                      title="QR кодду чоңойтуу"
+                      title={tText("QR кодду чоңойтуу", "Увеличить QR")}
                     >
                       <img src={qrImageUrl} alt="QR код" className="w-20 h-20 object-contain" />
                       <span className="text-[10px] font-semibold text-blue-700 mt-0.5 flex items-center gap-0.5">
-                        <Maximize2 className="w-2.5 h-2.5" /> Чоңойтуу
+                        <Maximize2 className="w-2.5 h-2.5" /> {tText("Чоңойтуу", "Увеличить")}
                       </span>
                     </button>
                   </div>
 
                   <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-950 break-all">
-                    <span className="font-semibold">🔗 Шилтеме:</span>{" "}
+                    <span className="font-semibold">🔗 {tText("Шилтеме:", "Ссылка:")}</span>{" "}
                     <a
                       href={shareUrl}
                       target="_blank"
@@ -1862,21 +3836,21 @@ export default function BilimQuizPage() {
                     </a>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={handleCopyLink}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer"
                     >
                       {copied ? (
                         <>
                           <Check className="w-4 h-4 text-emerald-600" />
-                          Көчүрүлдү!
+                          {tText("Көчүрүлдү!", "Скопировано!")}
                         </>
                       ) : (
                         <>
                           <Copy className="w-4 h-4" />
-                          Шилтемени көчүрүү
+                          {tText("Шилтемени көчүрүү", "Копировать ссылку")}
                         </>
                       )}
                     </button>
@@ -1887,7 +3861,7 @@ export default function BilimQuizPage() {
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold transition"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold transition"
                     >
                       <Share2 className="w-4 h-4" />
                       WhatsApp группага
@@ -1902,7 +3876,7 @@ export default function BilimQuizPage() {
                     )}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition"
                   >
                     ✈️ Telegram группага
                   </a>
@@ -1911,14 +3885,14 @@ export default function BilimQuizPage() {
                 <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
                   <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md">
                     <p className="text-[10px] uppercase tracking-wider font-semibold text-blue-100">
-                      Оюн PIN коду
+                      {tText("Оюн PIN коду", "PIN-код игры")}
                     </p>
                     <div className="flex items-center gap-2">
                       <p className="text-2xl font-bold tracking-widest text-white">{roomCode}</p>
                       <button
                         type="button"
                         onClick={handleGenerateNewPin}
-                        title="Жаңы PIN түзүү"
+                        title={tText("Жаңы PIN түзүү", "Новый PIN")}
                         className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
@@ -1929,9 +3903,9 @@ export default function BilimQuizPage() {
                   <button
                     type="button"
                     onClick={handleOpenLobby}
-                    className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-bold text-sm sm:text-base shadow-lg transition transform active:scale-95 cursor-pointer"
+                    className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-bold text-sm sm:text-base shadow-lg transition transform active:scale-95 cursor-pointer"
                   >
-                    Оюнга кирүү
+                    {tText("Оюнга кирүү", "Войти в игру")}
                   </button>
                 </div>
               </section>
@@ -1946,21 +3920,30 @@ export default function BilimQuizPage() {
                     БИЛИМ АРЕНА
                   </div>
                   <span className="px-3 py-1 rounded-full bg-rose-500/90 text-white text-xs font-bold uppercase tracking-wider shadow-xs">
-                    • {tour}-тур ({sourceType === "folder" ? "Өзүнчө папка" : "База"})
+                    • {multiTourMode ? "1–3-тур" : `${plannedToursCount}-${tText("тур", "тур")}`} (
+                    {multiTourMode
+                      ? tText("Аралаш", "Смешанный")
+                      : sourceType === "folder"
+                      ? validFolders.find((f) => f.id === selectedFolderId)?.name ||
+                        tText("Өзүнчө папка", "Папка")
+                      : sourceType === "subjects"
+                      ? getSubjectLabel(selectedSubject)
+                      : tText("База", "База")}
+                    )
                   </span>
                 </div>
 
                 <div className="bg-white/95 backdrop-blur-md text-slate-900 rounded-2xl shadow-lg border border-blue-200 flex items-center divide-x divide-blue-100 overflow-hidden">
                   <div className="px-4 py-2 text-left">
                     <p className="text-[10px] font-semibold text-slate-500">
-                      Телефондон кирүү дареги:
+                      {tText("Телефондон кирүү дареги:", "Адрес для входа:")}
                     </p>
                     <p className="text-xs sm:text-sm font-bold text-blue-700 truncate max-w-[220px] sm:max-w-xs">
                       {cleanHostOrigin.replace(/^https?:\/\//, "")}/games/bilim-quiz/play
                     </p>
                   </div>
                   <div className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white text-center">
-                    <p className="text-[10px] uppercase font-semibold text-blue-100">PIN код:</p>
+                    <p className="text-[10px] uppercase font-semibold text-blue-100">PIN:</p>
                     <p className="text-xl sm:text-2xl font-bold tracking-widest text-white">
                       {roomCode.slice(0, 3)} {roomCode.slice(3)}
                     </p>
@@ -1974,16 +3957,16 @@ export default function BilimQuizPage() {
                     className="px-3.5 py-2.5 rounded-2xl bg-white/90 hover:bg-white text-slate-700 border border-white shadow-xs text-xs sm:text-sm font-semibold transition cursor-pointer flex items-center gap-1.5"
                   >
                     <QrCode className="w-4 h-4 text-blue-600" />
-                    {showLobbyQr ? "QR жабуу" : "QR ачуу"}
+                    {showLobbyQr ? tText("QR жабуу", "Скрыть QR") : tText("QR ачуу", "Показать QR")}
                   </button>
 
                   <button
                     type="button"
-                    onClick={handleStartGame}
+                    onClick={() => void handleStartGame()}
                     className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold text-sm sm:text-base shadow-lg transition transform active:scale-95 cursor-pointer flex items-center gap-2"
                   >
                     <Play className="w-4 h-4 fill-current" />
-                    Баштоо ({joinedPlayers.length})
+                    {tText("Баштоо", "Старт")} ({joinedPlayers.length})
                   </button>
                 </div>
               </div>
@@ -1993,10 +3976,10 @@ export default function BilimQuizPage() {
                   ref={lobbyScrollRef}
                   className="w-full h-[410px] overflow-y-auto no-scrollbar z-0 flex flex-wrap content-start items-start justify-start gap-2.5 pr-1"
                 >
-                  {joinedPlayers.map((player) => (
+                  {joinedPlayers.map((player, idx) => (
                     <div
-                      key={player.nickname}
-                      className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 shadow-md backdrop-blur-xs border border-white/60 transition ${player.colorClass}`}
+                      key={player.id || `${player.nickname}-${idx}`}
+                      className={`group inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 shadow-md backdrop-blur-xs border border-white/60 transition ${player.colorClass}`}
                     >
                       <span className="w-7 h-7 rounded-xl bg-white/30 flex items-center justify-center text-base shrink-0">
                         {player.avatar}
@@ -2004,6 +3987,14 @@ export default function BilimQuizPage() {
                       <span className="font-bold text-xs sm:text-sm whitespace-nowrap">
                         {player.nickname}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleKickPlayer(player)}
+                        title={tText("Лоббиден өчүрүү", "Удалить из лобби")}
+                        className="ml-0.5 w-5 h-5 rounded-full bg-black/15 hover:bg-rose-600 text-white flex items-center justify-center opacity-70 hover:opacity-100 transition cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -2014,7 +4005,7 @@ export default function BilimQuizPage() {
                       type="button"
                       onClick={() => setShowLobbyQr(false)}
                       className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-slate-700 shadow-md border border-slate-200 flex items-center justify-center hover:bg-rose-500 hover:text-white transition cursor-pointer"
-                      title="QR кодду жашыруу"
+                      title={tText("QR кодду жашыруу", "Скрыть QR")}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -2024,14 +4015,16 @@ export default function BilimQuizPage() {
                       className="w-56 h-56 sm:w-64 sm:h-64 object-contain"
                     />
                     <span className="text-xs font-semibold text-blue-800 mt-1.5">
-                      📱 Сканерлеп телефондон кириңиз
+                      {tText("📱 Сканерлеп телефондон кириңиз", "📱 Сканируйте для входа")}
                     </span>
                   </div>
                 )}
               </div>
 
               <div className="flex items-center justify-between text-xs text-slate-900 bg-white/80 backdrop-blur-xs rounded-xl px-3.5 py-2 font-semibold z-20 relative border border-white">
-                <span>👥 Кошулгандар: {joinedPlayers.length}</span>
+                <span>
+                  👥 {tText("Кошулгандар:", "Подключились:")} {joinedPlayers.length}
+                </span>
               </div>
             </div>
           )}
@@ -2041,18 +4034,41 @@ export default function BilimQuizPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-800 text-xs sm:text-sm font-bold">
-                    {tour}-тур • Суроо {currentIdx + 1} / {activeQuestions.length}
+                    {activeTourRound}-{tText("тур", "тур")} • {tText("Суроо", "Вопрос")}{" "}
+                    {currentIdx + 1} / {activeQuestions.length}
                   </span>
 
                   <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-bold">
                     <UserCheck className="w-4 h-4 text-emerald-700" />
-                    Белгилеген оюнчулар: {answeredCount} / {joinedPlayers.length || answeredCount}
+                    {tText("Белгилеген оюнчулар:", "Ответили:")} {answeredCount} /{" "}
+                    {joinedPlayers.length || answeredCount}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 font-bold text-xl">
-                  <Clock className="w-5 h-5" />
-                  {timeLeft} сек
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleFullscreen()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-sm transition cursor-pointer"
+                    title={tText("Толук экран", "Полный экран")}
+                  >
+                    {isFullscreen ? (
+                      <>
+                        <Minimize2 className="w-4 h-4" />
+                        {tText("Чыгуу", "Выйти")}
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-4 h-4" />
+                        {tText("Толук экран", "Полный экран")}
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 font-bold text-xl">
+                    <Clock className="w-5 h-5" />
+                    {timeLeft} {tText("сек", "сек")}
+                  </div>
                 </div>
               </div>
 
@@ -2079,154 +4095,329 @@ export default function BilimQuizPage() {
                 })}
               </div>
 
-              <div className="pt-3 border-t border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
-                  <span>✅ Белгилеген оюнчулар ({answeredPlayers.length}):</span>
+              <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex-1 space-y-2 min-w-0">
+                  <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+                    <span>
+                      ✅ {tText("Белгилеген оюнчулар", "Ответили")} ({answeredPlayers.length}):
+                    </span>
+                  </div>
+
+                  {answeredPlayers.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {answeredPlayers.map((name, i) => {
+                        const found = joinedPlayers.find((p) => p.nickname === name);
+                        const badgeColor =
+                          found?.colorClass || PLAYER_CARD_COLORS[i % PLAYER_CARD_COLORS.length];
+                        return (
+                          <span
+                            key={`${currentIdx}-${name}-${i}`}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs border border-white/60 ${badgeColor}`}
+                          >
+                            <span>{found?.avatar || "✔️"}</span>
+                            <span>{name}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">
+                      {tText(
+                        "Оюнчулар жооп белгилегенде аттары ушул жерге катар-катар тизилип чыгат...",
+                        "Имена ответивших игроков появятся здесь..."
+                      )}
+                    </p>
+                  )}
                 </div>
 
-                {answeredPlayers.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {answeredPlayers.map((name, i) => {
-                      const found = joinedPlayers.find((p) => p.nickname === name);
-                      const badgeColor =
-                        found?.colorClass || PLAYER_CARD_COLORS[i % PLAYER_CARD_COLORS.length];
-                      return (
-                        <span
-                          key={`${name}-${i}`}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs border border-white/60 ${badgeColor}`}
-                        >
-                          <span>{found?.avatar || "✔️"}</span>
-                          <span>{name}</span>
-                        </span>
-                      );
-                    })}
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(true)}
+                  className="shrink-0 bg-white border-2 border-blue-200 hover:border-blue-400 rounded-2xl p-2 shadow-md flex items-center gap-2.5 cursor-pointer transition"
+                  title={tText("QR кодду чоңойтуу", "Увеличить QR")}
+                >
+                  <img
+                    src={qrImageUrl}
+                    alt="QR код"
+                    className="w-16 h-16 object-contain rounded-lg"
+                  />
+                  <div className="text-left pr-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 block">
+                      {tText("Кошулуу QR", "QR вход")}
+                    </span>
+                    <span className="text-xs font-black text-slate-900 tracking-widest block">
+                      PIN: {roomCode}
+                    </span>
+                    <span className="text-[10px] text-slate-500 flex items-center gap-0.5 mt-0.5">
+                      <Maximize2 className="w-2.5 h-2.5" /> {tText("Чоңойтуу", "Увеличить")}
+                    </span>
                   </div>
-                ) : (
-                  <p className="text-xs text-slate-400 italic">
-                    Оюнчулар жооп белгилегенде аттары ушул жерге катар-катар тизилип чыгат...
-                  </p>
-                )}
+                </button>
               </div>
             </div>
           )}
 
           {screen === "question-summary" && currentQuestion && (
-            <div className="flex-1 min-h-0 bg-white/88 backdrop-blur-md rounded-3xl shadow-2xl border border-white px-4 sm:px-6 py-3 text-slate-900 flex flex-col justify-between gap-2.5 overflow-hidden">
+            <div className="flex-1 min-h-0 bg-white/40 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/80 px-3.5 sm:px-5 py-2.5 text-slate-900 flex flex-col gap-2.5 overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/95 border border-blue-200 text-blue-800 text-xs font-extrabold shadow-xs">
                     <BarChart3 className="w-3.5 h-3.5 text-blue-700" />
-                    Жооптордун статистикасы
+                    {tText("Жооптордун статистикасы", "Статистика ответов")}
                   </span>
-                  <span className="px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-slate-700 text-xs font-semibold">
-                    {tour}-тур • Суроо {currentIdx + 1} / {activeQuestions.length}
+                  <span className="px-3 py-1 rounded-xl bg-white/90 border border-sky-200 text-slate-800 text-xs font-semibold shadow-xs">
+                    {activeTourRound}-{tText("тур", "тур")} • {tText("Суроо", "Вопрос")}{" "}
+                    {currentIdx + 1} / {activeQuestions.length}
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  onClick={handleProceedFromSummary}
+                  onClick={() => void handleProceedFromSummary()}
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition transform active:scale-95 cursor-pointer"
                 >
                   {currentIdx + 1 < activeQuestions.length ? (
                     <>
-                      Кийинки суроо
+                      {tText("Кийинки суроо", "Следующий вопрос")}
                       <ArrowRight className="w-4 h-4" />
                     </>
                   ) : (
                     <>
-                      Жыйынтыкты көрүү
+                      {tText("Жыйынтыкты көрүү", "Итоги")}
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="bg-gradient-to-r from-blue-800 via-indigo-800 to-sky-900 border border-white/50 rounded-2xl px-4 py-2 text-center shrink-0 text-white shadow-md">
-                <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold block">
-                  Суроо
+              <div className="bg-gradient-to-r from-blue-900/95 via-indigo-900/95 to-sky-950/95 border border-white/40 rounded-2xl px-4 py-2.5 text-center text-white shadow-lg shrink-0">
+                <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold block leading-none mb-0.5">
+                  {tText("Суроо", "Вопрос")}
                 </span>
-                <h2 className="text-base sm:text-xl font-bold text-white leading-tight truncate">
+                <h2 className="text-sm sm:text-xl font-bold text-white leading-snug line-clamp-2">
                   {currentQuestion.question}
                 </h2>
               </div>
 
-              <div className="flex-1 min-h-0 bg-sky-50/85 border border-sky-200 rounded-2xl pt-5 pb-2 px-4 sm:px-8 flex flex-col justify-end">
-                <div className="grid grid-cols-4 gap-3 sm:gap-8 items-end h-full min-h-0">
-                  {currentQuestion.options.map((_, idx) => {
-                    const style = OPTION_STYLES[idx];
-                    const votes = optionVoteCounts[idx] ?? 0;
-                    const isCorrect = idx === currentQuestion.correctIndex;
-                    const heightPercent =
-                      votes > 0 ? Math.max(20, Math.round((votes / maxOptionVotes) * 100)) : 12;
-
-                    return (
-                      <div key={idx} className="flex flex-col items-center justify-end h-full min-h-0">
-                        <div
-                          className={`mb-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold shadow-sm shrink-0 ${
-                            isCorrect
-                              ? "bg-emerald-500 text-white ring-2 ring-emerald-200"
-                              : "bg-white text-slate-800 border border-slate-200"
-                          }`}
-                        >
-                          {style.label} • {votes}
-                        </div>
-
-                        <div
-                          style={{ height: `${heightPercent}%` }}
-                          className={`w-11 sm:w-14 rounded-t-xl transition-all duration-500 shadow-md border-t-2 min-h-[14px] ${
-                            style.barBg
-                          } ${isCorrect ? "border-emerald-300 ring-2 ring-emerald-400/70" : "border-white/70"}`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
-                {currentQuestion.options.map((opt, idx) => {
-                  const style = OPTION_STYLES[idx];
-                  const votes = optionVoteCounts[idx] ?? 0;
-                  const isCorrect = idx === currentQuestion.correctIndex;
-
-                  return (
-                    <div
-                      key={idx}
-                      className={`rounded-xl px-3.5 py-2 flex items-center justify-between gap-2.5 transition border ${
-                        isCorrect
-                          ? "bg-emerald-50 border-emerald-400 shadow-sm"
-                          : "bg-white/90 border-slate-200 opacity-75"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 ${style.pillBg}`}
-                        >
-                          {style.label}
-                        </span>
-                        <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
-                          {opt}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-800">
-                          {votes} адам
-                        </span>
-                        <span
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${
-                            isCorrect
-                              ? "bg-emerald-500 text-white"
-                              : "bg-rose-100 text-rose-600"
-                          }`}
-                        >
-                          {isCorrect ? "✓" : "✕"}
-                        </span>
-                      </div>
+              <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+                <div className="lg:col-span-7 min-h-0 flex flex-col gap-2.5">
+                  <div className="flex-1 min-h-0 bg-gradient-to-b from-white/75 to-white/45 backdrop-blur-md border border-white/90 rounded-3xl pt-6 pb-4 px-4 sm:px-8 flex flex-col justify-end shadow-lg relative overflow-hidden">
+                    <div className="pointer-events-none absolute inset-x-4 bottom-4 top-6 flex flex-col justify-between opacity-30">
+                      <div className="border-t border-dashed border-slate-400" />
+                      <div className="border-t border-dashed border-slate-400" />
+                      <div className="border-t border-dashed border-slate-400" />
+                      <div className="border-t border-dashed border-slate-400" />
                     </div>
-                  );
-                })}
+
+                    <div className="relative z-10 grid grid-cols-4 gap-3 sm:gap-6 items-end h-full">
+                      {currentQuestion.options.map((_, idx) => {
+                        const style = OPTION_STYLES[idx];
+                        const votes = optionVoteCounts[idx] ?? 0;
+                        const totalVotes = optionVoteCounts.reduce((a, b) => a + b, 0);
+                        const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+                        const isCorrect = idx === currentQuestion.correctIndex;
+                        const heightPercent =
+                          votes > 0 ? Math.max(22, Math.round((votes / maxOptionVotes) * 100)) : 12;
+
+                        return (
+                          <div key={idx} className="flex flex-col items-center justify-end h-full">
+                            <div
+                              className={`mb-2 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold shadow-md flex items-center gap-1.5 ${
+                                isCorrect
+                                  ? "bg-emerald-500 text-white ring-2 ring-emerald-200"
+                                  : "bg-white text-slate-800 border border-slate-200"
+                              }`}
+                            >
+                              <span>{style.label}</span>
+                              <span>•</span>
+                              <span>{votes}</span>
+                              <span className="text-[10px] opacity-85">({pct}%)</span>
+                            </div>
+
+                            <div
+                              style={{ height: `${heightPercent}%` }}
+                              className={`w-16 sm:w-24 rounded-t-2xl transition-all duration-700 shadow-xl border-t-4 min-h-[18px] relative ${
+                                style.barBg
+                              } ${
+                                isCorrect
+                                  ? "border-emerald-200 ring-4 ring-emerald-400/50"
+                                  : "border-white/80"
+                              }`}
+                            >
+                              {isCorrect && (
+                                <span className="absolute -top-3.5 right-1/2 translate-x-1/2 w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-black flex items-center justify-center shadow-lg ring-2 ring-white">
+                                  ✓
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 min-h-0 flex flex-col gap-2 overflow-hidden">
+                  <div className="bg-white/92 backdrop-blur-md border border-white rounded-2xl p-2.5 shadow-md shrink-0">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {currentQuestion.options.map((opt, idx) => {
+                        const style = OPTION_STYLES[idx];
+                        const votes = optionVoteCounts[idx] ?? 0;
+                        const isCorrect = idx === currentQuestion.correctIndex;
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 border ${
+                              isCorrect
+                                ? "bg-emerald-50 border-emerald-400 shadow-xs"
+                                : "bg-white border-slate-200/90"
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-md font-extrabold text-[10px] flex items-center justify-center shrink-0 ${style.pillBg}`}
+                              >
+                                {style.label}
+                              </span>
+                              <span className="font-semibold text-[11px] text-slate-900 truncate">
+                                {opt}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-bold text-slate-700 shrink-0">
+                              {votes}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-h-0 flex flex-col bg-white/90 backdrop-blur-md border border-white rounded-2xl p-3 shadow-lg overflow-hidden">
+                    <div className="flex items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-slate-200/80 shrink-0">
+                      <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5 min-w-0">
+                        <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                        <span className="truncate">
+                          {tText("Рейтинг жана варианттар", "Рейтинг и ответы")} ({rankedPlayers.length})
+                        </span>
+                      </h3>
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
+                        {tText("Туура:", "Верно:")} {OPTION_STYLES[currentQuestion.correctIndex]?.label}
+                      </span>
+                    </div>
+
+                    {rankedPlayers.length > 0 ? (
+                      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto pr-0.5">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead className="sticky top-0 bg-white/95 backdrop-blur-xs z-10">
+                            <tr className="border-b border-slate-200 text-slate-500 text-[9px] uppercase tracking-wider">
+                              <th className="py-1.5 px-1 w-7">#</th>
+                              <th className="py-1.5 px-1">{tText("Оюнчу", "Игрок")}</th>
+                              <th className="py-1.5 px-1">{tText("Вариант", "Вариант")}</th>
+                              <th className="py-1.5 px-1 text-center">{tText("Статус", "Статус")}</th>
+                              <th className="py-1.5 px-1 text-right">{tText("Упай", "Очки")}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {rankedPlayers.map((player, rankIdx) => {
+                              const hasChoice =
+                                player.answeredInCurrentRound &&
+                                typeof player.selectedOption === "number" &&
+                                player.selectedOption >= 0 &&
+                                player.selectedOption <= 3;
+                              const choiceStyle = hasChoice
+                                ? OPTION_STYLES[player.selectedOption!]
+                                : null;
+                              const isCorrect =
+                                hasChoice && player.selectedOption === currentQuestion.correctIndex;
+
+                              return (
+                                <tr
+                                  key={player.id || `${player.nickname}-${rankIdx}`}
+                                  className={
+                                    rankIdx === 0
+                                      ? "bg-amber-50/90 font-bold"
+                                      : "hover:bg-slate-50/80"
+                                  }
+                                >
+                                  <td className="py-1.5 px-1">
+                                    <span
+                                      className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-extrabold ${
+                                        rankIdx === 0
+                                          ? "bg-amber-400 text-slate-950"
+                                          : rankIdx === 1
+                                          ? "bg-slate-300 text-slate-900"
+                                          : rankIdx === 2
+                                          ? "bg-amber-600 text-white"
+                                          : "bg-slate-100 text-slate-700"
+                                      }`}
+                                    >
+                                      {rankIdx + 1}
+                                    </span>
+                                  </td>
+                                  <td className="py-1.5 px-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="text-sm shrink-0">{player.avatar}</span>
+                                      <span className="text-slate-900 font-semibold truncate max-w-[95px]">
+                                        {player.nickname}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-1.5 px-1">
+                                    {choiceStyle ? (
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold max-w-[115px] truncate ${choiceStyle.pillBg}`}
+                                        title={`${choiceStyle.label} • ${
+                                          currentQuestion.options[player.selectedOption!]
+                                        }`}
+                                      >
+                                        {choiceStyle.label} •{" "}
+                                        {currentQuestion.options[player.selectedOption!]}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400 italic text-[10px]">
+                                        {tText("Кирди / жок", "Нет ответа")}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-1.5 px-1 text-center">
+                                    {hasChoice ? (
+                                      isCorrect ? (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                                          ✓
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 whitespace-nowrap">
+                                          ✕
+                                        </span>
+                                      )
+                                    ) : (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">
+                                        —
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-1.5 px-1 text-right font-extrabold text-indigo-700">
+                                    {player.points}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center text-center p-3">
+                        <p className="text-xs text-slate-500 italic">
+                          {tText(
+                            "Жооп берген оюнчулардын рейтинги ушул жерде көрсөтүлөт.",
+                            "Рейтинг игроков появится здесь."
+                          )}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -2270,14 +4461,15 @@ export default function BilimQuizPage() {
                   className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-300 text-xs font-bold uppercase tracking-wider"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {tour}-тур аяктады • Сыйлык тапшыруу
+                  {activeTourRound}-{tText("тур", "тур")}{" "}
+                  {tText("аяктады • Сыйлык тапшыруу", "завершён • Награждение")}
                 </div>
 
                 <h2
                   style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                   className="text-xl sm:text-3xl font-extrabold tracking-tight text-white drop-shadow"
                 >
-                  Жеңүүчүлөрдү куттуктайбыз!
+                  {tText("Жеңүүчүлөрдү куттуктайбыз!", "Поздравляем победителей!")}
                 </h2>
 
                 {firstPlace && (
@@ -2285,7 +4477,8 @@ export default function BilimQuizPage() {
                     style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                     className="text-xs sm:text-sm text-amber-200 font-bold"
                   >
-                    Башкы кубок ээси: {firstPlace.avatar} {firstPlace.nickname} ({firstPlace.points} упай)
+                    {tText("Башкы кубок ээси:", "Обладатель кубка:")} {firstPlace.avatar}{" "}
+                    {firstPlace.nickname} ({firstPlace.points} {tText("упай", "очков")})
                   </p>
                 )}
               </div>
@@ -2296,12 +4489,16 @@ export default function BilimQuizPage() {
                     style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                     className="mb-1.5 px-2.5 sm:px-4 py-1.5 rounded-2xl bg-white/95 text-slate-900 shadow-lg border border-slate-200 text-center w-full max-w-[180px]"
                   >
-                    <div className="text-lg sm:text-xl leading-none">{secondPlace?.avatar || "🥈"}</div>
+                    <div className="text-lg sm:text-xl leading-none">
+                      {secondPlace?.avatar || "🥈"}
+                    </div>
                     <p className="font-bold text-xs sm:text-sm truncate mt-0.5">
-                      {secondPlace?.nickname || "2-орун"}
+                      {secondPlace?.nickname || tText("2-орун", "2 место")}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-600">
-                      {secondPlace ? `${secondPlace.points} упай` : "Күтүлүүдө"}
+                      {secondPlace
+                        ? `${secondPlace.points} ${tText("упай", "очков")}`
+                        : tText("Күтүлүүдө", "Ожидание")}
                     </p>
                   </div>
                   <div
@@ -2310,7 +4507,7 @@ export default function BilimQuizPage() {
                   >
                     <span className="text-2xl sm:text-3xl font-extrabold">2</span>
                     <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                      2-орун
+                      {tText("2-орун", "2 место")}
                     </span>
                   </div>
                 </div>
@@ -2325,12 +4522,16 @@ export default function BilimQuizPage() {
                       style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                       className="px-3 sm:px-5 py-1.5 sm:py-2 rounded-2xl bg-white text-slate-900 shadow-2xl border-2 border-amber-300 text-center w-full"
                     >
-                      <div className="text-lg sm:text-xl leading-none">{firstPlace?.avatar || "👑"}</div>
+                      <div className="text-lg sm:text-xl leading-none">
+                        {firstPlace?.avatar || "👑"}
+                      </div>
                       <p className="font-extrabold text-xs sm:text-base text-slate-950 truncate mt-0.5">
-                        {firstPlace?.nickname || "Чемпион"}
+                        {firstPlace?.nickname || tText("Чемпион", "Чемпион")}
                       </p>
                       <p className="text-[11px] font-bold text-amber-600">
-                        {firstPlace ? `${firstPlace.points} упай • 1-ОРУН` : "1-орун"}
+                        {firstPlace
+                          ? `${firstPlace.points} ${tText("упай • 1-ОРУН", "очков • 1 МЕСТО")}`
+                          : tText("1-орун", "1 место")}
                       </p>
                     </div>
                   </div>
@@ -2341,7 +4542,7 @@ export default function BilimQuizPage() {
                   >
                     <span className="text-3xl sm:text-4xl font-extrabold">1</span>
                     <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                      1-орун • Чемпион
+                      {tText("1-орун • Чемпион", "1 место • Чемпион")}
                     </span>
                   </div>
                 </div>
@@ -2351,12 +4552,16 @@ export default function BilimQuizPage() {
                     style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                     className="mb-1.5 px-2.5 sm:px-4 py-1.5 rounded-2xl bg-white/95 text-slate-900 shadow-lg border border-amber-200 text-center w-full max-w-[180px]"
                   >
-                    <div className="text-lg sm:text-xl leading-none">{thirdPlace?.avatar || "🥉"}</div>
+                    <div className="text-lg sm:text-xl leading-none">
+                      {thirdPlace?.avatar || "🥉"}
+                    </div>
                     <p className="font-bold text-xs sm:text-sm truncate mt-0.5">
-                      {thirdPlace?.nickname || "3-орун"}
+                      {thirdPlace?.nickname || tText("3-орун", "3 место")}
                     </p>
                     <p className="text-[11px] font-semibold text-amber-700">
-                      {thirdPlace ? `${thirdPlace.points} упай` : "Күтүлүүдө"}
+                      {thirdPlace
+                        ? `${thirdPlace.points} ${tText("упай", "очков")}`
+                        : tText("Күтүлүүдө", "Ожидание")}
                     </p>
                   </div>
                   <div
@@ -2365,29 +4570,44 @@ export default function BilimQuizPage() {
                   >
                     <span className="text-2xl sm:text-3xl font-extrabold">3</span>
                     <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                      3-орун
+                      {tText("3-орун", "3 место")}
                     </span>
                   </div>
                 </div>
               </div>
 
               <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 pt-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleStartGame}
-                  style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-slate-950 font-bold text-xs sm:text-sm shadow-xl transition cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Кайра ойноо
-                </button>
+                {isIntermediateTourFinish && nextTourInQueue ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleContinueNextTour()}
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl transition cursor-pointer"
+                  >
+                    {tText(
+                      `Уланталы (${nextTourInQueue}-тур)`,
+                      `Продолжить (${nextTourInQueue} тур)`
+                    )}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleStartGame()}
+                    style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-slate-950 font-bold text-xs sm:text-sm shadow-xl transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    {tText("Кайра ойноо", "Играть снова")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleReturnToSetup()}
                   style={{ fontFamily: KYRGYZ_CLEAN_FONT }}
                   className="px-5 py-2.5 rounded-2xl bg-white/95 hover:bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-lg transition cursor-pointer"
                 >
-                  Орнотууларга кайтуу
+                  {tText("Орнотууларга кайтуу", "К настройкам")}
                 </button>
               </div>
             </div>
@@ -2411,7 +4631,9 @@ export default function BilimQuizPage() {
             >
               <X className="w-4 h-4" />
             </button>
-            <h3 className="text-lg font-bold text-slate-800">📱 Оюнга кошулуу QR-коду</h3>
+            <h3 className="text-lg font-bold text-slate-800">
+              {tText("📱 Оюнга кошулуу QR-коду", "📱 QR-код для входа")}
+            </h3>
             <img
               src={qrImageUrl}
               alt="Чоң QR код"
@@ -2423,31 +4645,109 @@ export default function BilimQuizPage() {
         </div>
       )}
 
-      {showAddModal && (
+      {showCreateFolderModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <form
-            onSubmit={handleAddQuestion}
-            className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4"
+            onSubmit={handleCreateNewFolderOnly}
+            className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-800">
-                ➕ Өзүнчө папкага суроо кошуу ({tour}-тур)
+                {tText("📁 Жаңы папка түзүү", "📁 Создать новую папку")}
               </h3>
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
-                ⏳ 12 саат сакталат
+                {tText("⏳ 48 саат", "⏳ 48 часов")}
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Суроонун тексти
+                {tText("Папканын аты", "Название папки")}
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={newFolderOnlyName}
+                onChange={(e) => setNewFolderOnlyName(e.target.value)}
+                placeholder={tText("Папканын аты", "Название папки")}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-semibold text-slate-800"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateFolderModal(false);
+                  setNewFolderOnlyName("");
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+              >
+                {tText("Жабуу", "Закрыть")}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-bold cursor-pointer"
+              >
+                {tText("Папка түзүү", "Создать папку")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveQuestion}
+            className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-800">
+                {editingQuestionId
+                  ? tText("✏️ Суроону түзөтүү (редактор)", "✏️ Редактировать вопрос")
+                  : tText("➕ Суроо кошуу / редактор", "➕ Добавить вопрос")}{" "}
+                ({tour}-{tText("тур", "тур")})
+              </h3>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                {tText("⏳ 48 саат сакталат", "⏳ 48 часов")}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                {tText(
+                  `Папканын аты (${MAX_QUESTIONS_PER_FOLDER} суроого чейин ушул папкага сактайсыз)`,
+                  `Название папки (до ${MAX_QUESTIONS_PER_FOLDER} вопросов)`
+                )}
+              </label>
+              <input
+                type="text"
+                required
+                value={modalFolderName}
+                onChange={(e) => {
+                  setModalFolderName(e.target.value);
+                  if (!editingQuestionId) setModalFolderId("");
+                }}
+                placeholder={tText("Папканын аты", "Название папки")}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-semibold text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                {tText("Суроонун тексти", "Текст вопроса")}
               </label>
               <input
                 type="text"
                 required
                 value={newQText}
                 onChange={(e) => setNewQText(e.target.value)}
-                placeholder="Мисалы: Бишкек шаары кайсы өрөөндө жайгашкан?"
+                placeholder={tText(
+                  "Мисалы: Бишкек шаары кайсы өрөөндө жайгашкан?",
+                  "Например: В какой долине расположен Бишкек?"
+                )}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -2456,7 +4756,7 @@ export default function BilimQuizPage() {
               {newOptions.map((opt, idx) => (
                 <div key={idx}>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Вариант {OPTION_STYLES[idx].label}
+                    {tText("Вариант", "Вариант")} {OPTION_STYLES[idx].label}
                   </label>
                   <input
                     type="text"
@@ -2467,7 +4767,7 @@ export default function BilimQuizPage() {
                       copy[idx] = e.target.value;
                       setNewOptions(copy);
                     }}
-                    placeholder={`Жооп ${OPTION_STYLES[idx].label}`}
+                    placeholder={`${tText("Жооп", "Ответ")} ${OPTION_STYLES[idx].label}`}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
@@ -2476,7 +4776,7 @@ export default function BilimQuizPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Туура жоопту тандаңыз
+                {tText("Туура жоопту тандаңыз", "Выберите правильный ответ")}
               </label>
               <select
                 value={newCorrect}
@@ -2485,7 +4785,7 @@ export default function BilimQuizPage() {
               >
                 {OPTION_STYLES.map((st, idx) => (
                   <option key={st.label} value={idx}>
-                    Вариант {st.label}
+                    {tText("Вариант", "Вариант")} {st.label}
                   </option>
                 ))}
               </select>
@@ -2494,16 +4794,21 @@ export default function BilimQuizPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingQuestionId(null);
+                }}
                 className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
               >
-                Жабуу
+                {tText("Жабуу", "Закрыть")}
               </button>
               <button
                 type="submit"
                 className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
               >
-                Папкага сактоо
+                {editingQuestionId
+                  ? tText("Өзгөртүүнү сактоо", "Сохранить изменения")
+                  : tText("Папкага сактоо", "Сохранить в папку")}
               </button>
             </div>
           </form>

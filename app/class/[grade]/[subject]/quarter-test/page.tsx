@@ -16,9 +16,12 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
 );
 
-const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const STUDENT_DEVICE_ID_KEY = "quarter_test_browser_device_id";
+const KYRGYZ_FONT_STYLE: React.CSSProperties = {
+  fontFamily: '"Noto Sans", "Inter", "Segoe UI", Arial, sans-serif',
+};
 
 interface QuarterQuestionItem {
   id: string;
@@ -148,6 +151,7 @@ const UI_TEXT = {
     selectQuarterLabel: "Чейректи тандаңыз:",
     quarterUnit: "-чейрек",
     langLabel: "Тили:",
+    qLimitLabel: "Суроо саны",
     enrolledLabel: "Класстагы окуучу саны",
     kyBtn: "Кыргызча",
     ruBtn: "Орусча",
@@ -155,9 +159,10 @@ const UI_TEXT = {
     teacherTabBtn: "👩‍🏫 Мугалимдин өзүнчө тести",
     addQuestionBtn: "➕ Суроо кошуу",
     hideAddFormBtn: "Форманы жабуу",
-    addPanelTitle: "Мугалимдин өзүнчө тестине суроо кошуу (12 саат сакталат)",
+    addPanelTitle: "Мугалимдин өзүнчө тестине суроо кошуу (48 саат сакталат)",
+    editPanelTitle: "Мугалимдин суроосун оңдоо (редактор)",
     addPanelNote:
-      "Бул суроолор базадагы суроолорго аралашпайт, башка түзмөктөрдөн да ачылат жана 12 сааттан кийин өчөт.",
+      "Бул суроолор базадагы суроолорго аралашпайт, башка түзмөктөрдөн да ачылат жана 48 сааттан кийин өчөт.",
     topicLabel: "Тема / Бөлүм",
     topicPlaceholder: "Мисалы: Өткөн чак жана этиш",
     qTextLabel: "Суроонун тексти",
@@ -165,15 +170,19 @@ const UI_TEXT = {
     optLabel: "Вариант",
     correctOptLabel: "Туура жооп",
     saveCustomQBtn: "Суроону өзүнчө тестке сактоо",
+    updateCustomQBtn: "Өзгөртүүнү сактоо",
+    cancelEditBtn: "Оңдоону жокко чыгаруу",
     customQAdded:
-      "Суроо кошулду! Ал базага аралашкан жок, өзүнчө тестке берилди жана 12 саат сакталат.",
+      "Суроо кошулду! Ал базага аралашкан жок, өзүнчө тестке берилди жана 48 саат сакталат.",
+    customQUpdated: "Суроо ийгиликтүү оңдолду!",
     fillQuestionErr: "Суроонун текстин жана жооп варианттарын толтуруңуз.",
     customListTitle: "Мугалим кошкон суроолордун тизмеси (өзүнчө тест)",
     noCustomQuestions:
       "Бул чейрекке мугалимдин өзүнчө суроолору азырынча кошула элек.",
+    editQBtn: "Оңдоо",
     deleteQBtn: "Өчүрүү",
-    left12h: "12 сааттан калды",
-    expired12h: "12 саат өттү",
+    left48h: "48 сааттан калды",
+    expired48h: "48 саат өттү",
     copyLinkBtn: "🔗 Шилтемени көчүрүү",
     linkCopied: "Окуучуга арналган шилтеме көчүрүлдү!",
     studentNameLabel: "Окуучунун аты-жөнү",
@@ -204,7 +213,7 @@ const UI_TEXT = {
     colNo: "№",
     colName: "Окуучунун аты-жөнү",
     colMax: "Макс. упай",
-    colScore: "Алган упайы",
+    colScore: "Алган упай",
     colPercent: "Пайызы (%)",
     colMark: "Чейректик баасы",
     emptySubmissions: "Бул тест боюнча азырынча тапшырган окуучулар жок.",
@@ -227,6 +236,7 @@ const UI_TEXT = {
     selectQuarterLabel: "Выберите четверть:",
     quarterUnit: "-я четверть",
     langLabel: "Язык:",
+    qLimitLabel: "Кол-во вопросов",
     enrolledLabel: "Учеников в классе",
     kyBtn: "Кыргызский",
     ruBtn: "Русский",
@@ -235,9 +245,10 @@ const UI_TEXT = {
     addQuestionBtn: "➕ Добавить вопрос",
     hideAddFormBtn: "Скрыть форму",
     addPanelTitle:
-      "Добавление вопроса в отдельный тест учителя (хранится 12 часов)",
+      "Добавление вопроса в отдельный тест учителя (хранится 48 часов)",
+    editPanelTitle: "Редактирование вопроса учителя (редактор)",
     addPanelNote:
-      "Эти вопросы не смешиваются с базой, открываются на других устройствах и удаляются через 12 часов.",
+      "Эти вопросы не смешиваются с базой, открываются на других устройствах и удаляются через 48 часов.",
     topicLabel: "Тема / Раздел",
     topicPlaceholder: "Например: Прошедшее время и глагол",
     qTextLabel: "Текст вопроса",
@@ -245,15 +256,19 @@ const UI_TEXT = {
     optLabel: "Вариант",
     correctOptLabel: "Правильный ответ",
     saveCustomQBtn: "Сохранить вопрос в отдельный тест",
+    updateCustomQBtn: "Сохранить изменения",
+    cancelEditBtn: "Отменить редактирование",
     customQAdded:
-      "Вопрос добавлен! Он не смешан с базой, вынесен в отдельный тест и хранится 12 часов.",
+      "Вопрос добавлен! Он не смешан с базой, вынесен в отдельный тест и хранится 48 часов.",
+    customQUpdated: "Вопрос успешно обновлён!",
     fillQuestionErr: "Заполните текст вопроса и варианты ответа.",
     customListTitle: "Список вопросов учителя (отдельный тест)",
     noCustomQuestions:
       "В этой четверти пока нет отдельных вопросов, добавленных учителем.",
+    editQBtn: "Изменить",
     deleteQBtn: "Удалить",
-    left12h: "осталось из 12 ч.",
-    expired12h: "12 часов истекли",
+    left48h: "осталось из 48 ч.",
+    expired48h: "48 часов истекли",
     copyLinkBtn: "🔗 Копировать ссылку",
     linkCopied: "Ссылка для ученика скопирована!",
     studentNameLabel: "Имя и фамилия ученика",
@@ -386,19 +401,19 @@ function shuffleWithSeed<T>(items: T[], seedString: string): T[] {
   return copy;
 }
 
-function formatRemaining12h(
+function formatRemaining48h(
   expiresAtIso: string | undefined,
   lang: "ky" | "ru"
 ): string {
   if (!expiresAtIso) return "";
   const diff = new Date(expiresAtIso).getTime() - Date.now();
-  if (diff <= 0) return UI_TEXT[lang].expired12h;
+  if (diff <= 0) return UI_TEXT[lang].expired48h;
   const totalMins = Math.floor(diff / 60000);
   const hrs = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
   return lang === "ru"
-    ? `${hrs} ч. ${mins} мин. (${UI_TEXT.ru.left12h})`
-    : `${hrs} саат ${mins} мүн. (${UI_TEXT.ky.left12h})`;
+    ? `${hrs} ч. ${mins} мин. (${UI_TEXT.ru.left48h})`
+    : `${hrs} саат ${mins} мүн. (${UI_TEXT.ky.left48h})`;
 }
 
 function formatRemainingMinutesSec(deleteAtIso: string): string {
@@ -569,6 +584,7 @@ function QuarterTestContent() {
   const [sessionId, setSessionId] = useState<string>("default");
   const [quarter, setQuarter] = useState<number>(1);
   const [lang, setLang] = useState<"ky" | "ru">("ky");
+  const [questionLimit, setQuestionLimit] = useState<number>(15);
   const [totalEnrolled, setTotalEnrolled] = useState<number>(30);
   const [testSource, setTestSource] = useState<"base" | "teacher">("base");
   const [isStudentLink, setIsStudentLink] = useState<boolean>(false);
@@ -580,6 +596,10 @@ function QuarterTestContent() {
   const [, setLoadingQuestions] = useState<boolean>(true);
 
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [showTeacherList, setShowTeacherList] = useState<boolean>(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(
+    null
+  );
   const [customTopic, setCustomTopic] = useState<string>("");
   const [customQuestionText, setCustomQuestionText] = useState<string>("");
   const [customOptions, setCustomOptions] = useState<string[]>([
@@ -629,6 +649,11 @@ function QuarterTestContent() {
     const modeParam = sp.get("mode");
     if (modeParam === "teacher" || modeParam === "base") {
       setTestSource(modeParam);
+      setShowTeacherList(false);
+    }
+    const limitParam = Number(sp.get("limit"));
+    if ([10, 15, 20, 25, 30, 35, 40].includes(limitParam)) {
+      setQuestionLimit(limitParam);
     }
     const teacherParam = sp.get("teacher");
     const sessionParam = sp.get("session");
@@ -651,6 +676,12 @@ function QuarterTestContent() {
   const effectiveSessionId = sessionId || effectiveTeacherKey;
 
   const customQuestionsKey = useMemo(
+    () =>
+      `bilim_quarter_teacher_qs_48h:${effectiveTeacherKey}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`,
+    [effectiveTeacherKey, gradeLabel, subjectInfo.slug, quarter, lang]
+  );
+
+  const legacyCustomQuestionsKey = useMemo(
     () =>
       `bilim_quarter_teacher_qs_12h:${effectiveTeacherKey}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`,
     [effectiveTeacherKey, gradeLabel, subjectInfo.slug, quarter, lang]
@@ -681,32 +712,40 @@ function QuarterTestContent() {
     []
   );
 
-  const loadCustomQuestions12h = useCallback(async (): Promise<
+  const loadCustomQuestions48h = useCallback(async (): Promise<
     QuarterQuestionItem[]
   > => {
     if (!teacherKey) return [];
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    let list: QuarterQuestionItem[] = [];
+    const mergedMap = new Map<string, QuarterQuestionItem>();
 
     if (typeof window !== "undefined") {
-      try {
-        const raw = window.localStorage.getItem(customQuestionsKey);
-        if (raw) {
-          const parsed = JSON.parse(raw) as QuarterQuestionItem[];
-          list = parsed.filter((item) => {
-            if (item?.teacherId && item.teacherId !== teacherKey) return false;
-            if (!item?.expiresAt) return true;
-            return new Date(item.expiresAt).getTime() > nowMs;
-          });
+      for (const storageKey of [customQuestionsKey, legacyCustomQuestionsKey]) {
+        try {
+          const raw = window.localStorage.getItem(storageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as QuarterQuestionItem[];
+            for (const item of parsed) {
+              if (!item?.id) continue;
+              if (item?.teacherId && item.teacherId !== teacherKey) continue;
+              if (
+                item?.expiresAt &&
+                new Date(item.expiresAt).getTime() <= nowMs
+              ) {
+                continue;
+              }
+              mergedMap.set(item.id, item);
+            }
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
     }
 
     try {
-      const { data: dbTeacherRows } = await supabase
+      const { data: dbTeacherRows, error } = await supabase
         .from("quarter_teacher_questions")
         .select("*")
         .eq("teacher_id", teacherKey)
@@ -714,21 +753,22 @@ function QuarterTestContent() {
         .eq("subject", subjectInfo.slug)
         .eq("quarter", quarter)
         .eq("lang", lang)
-        .gt("expires_at", nowIso)
         .order("created_at", { ascending: true });
 
-      if (Array.isArray(dbTeacherRows) && dbTeacherRows.length > 0) {
-        const mergedMap = new Map<string, QuarterQuestionItem>();
-        for (const q of list) {
-          mergedMap.set(q.id, q);
-        }
+      if (!error && Array.isArray(dbTeacherRows)) {
         for (const r of dbTeacherRows) {
+          const expiresAtStr = r.expires_at ? String(r.expires_at) : undefined;
+          if (expiresAtStr && new Date(expiresAtStr).getTime() <= nowMs) {
+            continue;
+          }
           const opts = Array.isArray(r.options) ? r.options : [];
-          mergedMap.set(String(r.id), {
-            id: String(r.id),
+          const idStr = String(r.id);
+          const existing = mergedMap.get(idStr);
+          mergedMap.set(idStr, {
+            id: idStr,
             teacherId: String(r.teacher_id ?? teacherKey),
             quarter: Number(r.quarter ?? quarter),
-            sectionTitle: "",
+            sectionTitle: String(r.section_title ?? existing?.sectionTitle ?? ""),
             questionNumber: 0,
             questionText: cleanQuestionDisplayText(
               String(r.question_text ?? "")
@@ -736,25 +776,25 @@ function QuarterTestContent() {
             options: opts,
             correctIndex: Number(r.correct_index ?? 0),
             isTeacherCustom: true,
-            createdAt: String(r.created_at ?? nowIso),
-            expiresAt: String(r.expires_at ?? nowIso),
+            createdAt: String(r.created_at ?? existing?.createdAt ?? nowIso),
+            expiresAt:
+              expiresAtStr ||
+              existing?.expiresAt ||
+              new Date(nowMs + FORTY_EIGHT_HOURS_MS).toISOString(),
           });
         }
-        list = Array.from(mergedMap.values()).filter((item) => {
-          if (!item?.expiresAt) return true;
-          return new Date(item.expiresAt).getTime() > nowMs;
-        });
       }
     } catch {
       // ignore if table not created yet
     }
 
-    const normalized = list.map((q, idx) => ({
+    const normalized = Array.from(mergedMap.values()).map((q, idx) => ({
       ...q,
       teacherId: teacherKey,
-      sectionTitle: "",
       questionText: cleanQuestionDisplayText(q.questionText),
       isTeacherCustom: true,
+      expiresAt:
+        q.expiresAt || new Date(nowMs + FORTY_EIGHT_HOURS_MS).toISOString(),
       questionNumber: idx + 1,
     }));
 
@@ -770,7 +810,15 @@ function QuarterTestContent() {
     }
 
     return normalized;
-  }, [teacherKey, customQuestionsKey, gradeLabel, subjectInfo.slug, quarter, lang]);
+  }, [
+    teacherKey,
+    customQuestionsKey,
+    legacyCustomQuestionsKey,
+    gradeLabel,
+    subjectInfo.slug,
+    quarter,
+    lang,
+  ]);
 
   const loadQuarterData = useCallback(async () => {
     setLoadingQuestions(true);
@@ -799,7 +847,7 @@ function QuarterTestContent() {
         dbRows
       )
     );
-    const loadedTeacher = await loadCustomQuestions12h();
+    const loadedTeacher = await loadCustomQuestions48h();
     setTeacherQuestions(loadedTeacher);
     setLoadingQuestions(false);
 
@@ -877,7 +925,7 @@ function QuarterTestContent() {
     quarter,
     lang,
     testSource,
-    loadCustomQuestions12h,
+    loadCustomQuestions48h,
     submissionsStorageKey,
     pruneExpiredSubmissions,
   ]);
@@ -885,7 +933,7 @@ function QuarterTestContent() {
   useEffect(() => {
     void loadQuarterData();
     const timer = setInterval(() => {
-      void loadCustomQuestions12h().then((fresh) => setTeacherQuestions(fresh));
+      void loadCustomQuestions48h().then((fresh) => setTeacherQuestions(fresh));
       setSubmissions((prev) => {
         const next = pruneExpiredSubmissions(prev);
         if (next.length !== prev.length && typeof window !== "undefined") {
@@ -926,7 +974,7 @@ function QuarterTestContent() {
     };
   }, [
     loadQuarterData,
-    loadCustomQuestions12h,
+    loadCustomQuestions48h,
     pruneExpiredSubmissions,
     submissionsStorageKey,
     effectiveTeacherKey,
@@ -946,6 +994,7 @@ function QuarterTestContent() {
 
   const handleSelectQuarter = (nextQuarter: number) => {
     setQuarter(nextQuarter);
+    setEditingQuestionId(null);
     setStudentStarted(false);
     setStudentSummary(null);
     if (!isStudentLink) {
@@ -961,6 +1010,16 @@ function QuarterTestContent() {
   };
 
   const handleSwitchTestSource = (nextSource: "base" | "teacher") => {
+    if (nextSource === "teacher") {
+      if (testSource === "teacher" && !isStudentLink) {
+        setShowTeacherList((prev) => !prev);
+      } else if (!isStudentLink) {
+        setShowTeacherList(true);
+      }
+    } else {
+      setShowTeacherList(false);
+    }
+
     setTestSource(nextSource);
     setStudentStarted(false);
     setStudentSummary(null);
@@ -971,6 +1030,29 @@ function QuarterTestContent() {
       url.searchParams.set("mode", nextSource);
       window.history.replaceState({}, "", url.toString());
     }
+  };
+
+  const handleStartEditQuestion = (tq: QuarterQuestionItem) => {
+    setEditingQuestionId(tq.id);
+    setShowAddForm(true);
+    setCustomTopic(tq.sectionTitle || "");
+    setCustomQuestionText(tq.questionText || "");
+    setCustomOptions([
+      tq.options?.[0] ?? "",
+      tq.options?.[1] ?? "",
+      tq.options?.[2] ?? "",
+      tq.options?.[3] ?? "",
+    ]);
+    setCustomCorrectIndex(Number(tq.correctIndex ?? 0));
+    setStatusMsg(null);
+  };
+
+  const handleCancelEditQuestion = () => {
+    setEditingQuestionId(null);
+    setCustomTopic("");
+    setCustomQuestionText("");
+    setCustomOptions(["", "", "", ""]);
+    setCustomCorrectIndex(0);
   };
 
   const handleAddTeacherQuestion = async (e: React.FormEvent) => {
@@ -989,8 +1071,68 @@ function QuarterTestContent() {
     if (!teacherKey) setTeacherKey(ownerKey);
 
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + TWELVE_HOURS_MS);
+    const expiresAt = new Date(now.getTime() + FORTY_EIGHT_HOURS_MS);
     const topicLabel = customTopic.trim();
+
+    if (editingQuestionId) {
+      const targetExisting = teacherQuestions.find(
+        (item) => item.id === editingQuestionId
+      );
+      const updatedItem: QuarterQuestionItem = {
+        id: editingQuestionId,
+        teacherId: ownerKey,
+        quarter,
+        sectionTitle: topicLabel,
+        questionNumber: targetExisting?.questionNumber ?? 1,
+        questionText: qText,
+        options: cleanOpts,
+        correctIndex: customCorrectIndex,
+        isTeacherCustom: true,
+        createdAt: targetExisting?.createdAt ?? now.toISOString(),
+        expiresAt: targetExisting?.expiresAt ?? expiresAt.toISOString(),
+      };
+
+      const nextList = teacherQuestions
+        .map((item) => (item.id === editingQuestionId ? updatedItem : item))
+        .map((item, i) => ({ ...item, questionNumber: i + 1 }));
+
+      setTeacherQuestions(nextList);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(
+            customQuestionsKey,
+            JSON.stringify(nextList)
+          );
+        } catch {
+          // ignore
+        }
+      }
+
+      try {
+        await supabase
+          .from("quarter_teacher_questions")
+          .update({
+            section_title: topicLabel,
+            question_text: updatedItem.questionText,
+            options: updatedItem.options,
+            correct_index: updatedItem.correctIndex,
+          })
+          .eq("id", editingQuestionId)
+          .eq("teacher_id", ownerKey);
+      } catch {
+        // ignore if table not created yet
+      }
+
+      setEditingQuestionId(null);
+      setCustomTopic("");
+      setCustomQuestionText("");
+      setCustomOptions(["", "", "", ""]);
+      setCustomCorrectIndex(0);
+      setTestSource("teacher");
+      setShowTeacherList(true);
+      setStatusMsg(t.customQUpdated);
+      return;
+    }
 
     const newItem: QuarterQuestionItem = {
       id: `tq-${Date.now().toString(36)}-${Math.random()
@@ -998,7 +1140,7 @@ function QuarterTestContent() {
         .slice(2, 6)}`,
       teacherId: ownerKey,
       quarter,
-      sectionTitle: "",
+      sectionTitle: topicLabel,
       questionNumber: teacherQuestions.length + 1,
       questionText: qText,
       options: cleanOpts,
@@ -1041,14 +1183,19 @@ function QuarterTestContent() {
       // ignore if table not created yet
     }
 
+    setCustomTopic("");
     setCustomQuestionText("");
     setCustomOptions(["", "", "", ""]);
     setCustomCorrectIndex(0);
     setTestSource("teacher");
+    setShowTeacherList(true);
     setStatusMsg(t.customQAdded);
   };
 
   const handleDeleteTeacherQuestion = async (id: string) => {
+    if (editingQuestionId === id) {
+      handleCancelEditQuestion();
+    }
     const filtered = teacherQuestions
       .filter((q) => q.id !== id)
       .map((q, idx) => ({ ...q, questionNumber: idx + 1 }));
@@ -1079,6 +1226,7 @@ function QuarterTestContent() {
     const url = new URL(window.location.href);
     url.searchParams.set("quarter", String(quarter));
     url.searchParams.set("lang", lang);
+    url.searchParams.set("limit", String(questionLimit));
     url.searchParams.set("mode", testSource);
     url.searchParams.set("teacher", ownerKey);
     url.searchParams.set("session", activeSess);
@@ -1091,8 +1239,11 @@ function QuarterTestContent() {
     }
   };
 
-  const currentPool =
-    testSource === "teacher" ? teacherQuestions : baseQuestions;
+  const rawPool = testSource === "teacher" ? teacherQuestions : baseQuestions;
+  const currentPool = useMemo(
+    () => rawPool.slice(0, questionLimit),
+    [rawPool, questionLimit]
+  );
 
   const hasAlreadySubmitted = useCallback(
     (accountKey: string, cleanName: string, deviceId: string) => {
@@ -1469,9 +1620,9 @@ function QuarterTestContent() {
   const handleSavePng = () => {
     setExportingImg(true);
     try {
-      const width = 1100;
+      const width = 1140;
       const rowH = 38;
-      const height = 220 + Math.max(1, submissions.length) * rowH;
+      const height = 230 + Math.max(1, submissions.length) * rowH;
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -1482,7 +1633,7 @@ function QuarterTestContent() {
       ctx.fillRect(0, 0, width, height);
 
       ctx.fillStyle = "#0f766e";
-      ctx.font = "bold 22px Arial, sans-serif";
+      ctx.font = 'bold 22px "Noto Sans", "Segoe UI", Arial, sans-serif';
       ctx.fillText(
         `${t.tableTitle} — ${gradeLabel}, ${subjectInfo.label} (${quarter}${t.quarterUnit})`,
         30,
@@ -1490,7 +1641,7 @@ function QuarterTestContent() {
       );
 
       ctx.fillStyle = "#334155";
-      ctx.font = "bold 14px Arial, sans-serif";
+      ctx.font = 'bold 14px "Noto Sans", "Segoe UI", Arial, sans-serif';
       ctx.fillText(
         `${t.dateLabel}: ${formatDotDate(new Date())} | ${t.qualityLabel}: ${
           stats.qualityRate
@@ -1499,36 +1650,60 @@ function QuarterTestContent() {
         74
       );
 
+      const cols = [
+        { x: 30, w: 60, label: t.colNo, align: "center" as const },
+        { x: 90, w: 390, label: t.colName, align: "left" as const },
+        { x: 480, w: 130, label: t.colMax, align: "center" as const },
+        { x: 610, w: 130, label: t.colScore, align: "center" as const },
+        { x: 740, w: 130, label: t.colPercent, align: "center" as const },
+        { x: 870, w: 240, label: t.colMark, align: "left" as const },
+      ];
+
       let y = 110;
-      ctx.fillStyle = "#0f766e";
-      ctx.fillRect(30, y, width - 60, rowH);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 13px Arial, sans-serif";
-      ctx.fillText(
-        `${t.colNo}     ${t.colName}                              ${t.colMax}     ${t.colScore}      ${t.colPercent}      ${t.colMark}`,
-        42,
-        y + 24
-      );
+      cols.forEach((col) => {
+        ctx.fillStyle = "#0f766e";
+        ctx.fillRect(col.x, y, col.w, rowH);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeRect(col.x, y, col.w, rowH);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = 'bold 13px "Noto Sans", "Segoe UI", Arial, sans-serif';
+        const textX = col.align === "center" ? col.x + col.w / 2 : col.x + 10;
+        ctx.textAlign = col.align;
+        ctx.fillText(col.label, textX, y + 24);
+      });
 
       y += rowH;
       submissions.forEach((s, idx) => {
-        ctx.fillStyle = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
-        ctx.fillRect(30, y, width - 60, rowH);
-        ctx.strokeStyle = "#cbd5e1";
-        ctx.strokeRect(30, y, width - 60, rowH);
+        const bg = idx % 2 === 1 ? "#f8fafc" : "#ffffff";
+        const rowValues = [
+          String(idx + 1),
+          s.autoClosed ? `${s.studentName} (${t.autoClosedBadge})` : s.studentName,
+          String(s.maxScore),
+          String(s.score),
+          `${s.percent}%`,
+          getQuarterGrade(s.percent, lang).label,
+        ];
 
-        ctx.fillStyle = "#0f172a";
-        ctx.font = "13px Arial, sans-serif";
-        ctx.fillText(
-          `${idx + 1}.     ${s.studentName}     |     ${s.maxScore}     |     ${s.score}     |     ${
-            s.percent
-          }%     |     ${s.levelLabel}`,
-          42,
-          y + 24
-        );
+        cols.forEach((col, cIdx) => {
+          ctx.fillStyle = bg;
+          ctx.fillRect(col.x, y, col.w, rowH);
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.strokeRect(col.x, y, col.w, rowH);
+
+          ctx.fillStyle = cIdx === 3 ? "#0f766e" : "#0f172a";
+          ctx.font =
+            cIdx === 1 || cIdx === 3
+              ? 'bold 13px "Noto Sans", "Segoe UI", Arial, sans-serif'
+              : '13px "Noto Sans", "Segoe UI", Arial, sans-serif';
+          const textX = col.align === "center" ? col.x + col.w / 2 : col.x + 10;
+          ctx.textAlign = col.align;
+          ctx.fillText(rowValues[cIdx], textX, y + 24);
+        });
         y += rowH;
       });
 
+      ctx.textAlign = "left";
       const link = document.createElement("a");
       link.download = `cheirektik-test-${gradeLabel}-${subjectInfo.slug}-q${quarter}-${testSource}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -1543,7 +1718,10 @@ function QuarterTestContent() {
   const answeredCount = Object.keys(studentAnswers).length;
 
   return (
-    <div className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8">
+    <div
+      style={KYRGYZ_FONT_STYLE}
+      className="min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-6 lg:px-8"
+    >
       <div className="mx-auto max-w-6xl space-y-5">
         {!isStudentLink && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1702,7 +1880,10 @@ function QuarterTestContent() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowAddForm((prev) => !prev)}
+                    onClick={() => {
+                      if (showAddForm) handleCancelEditQuestion();
+                      setShowAddForm((prev) => !prev);
+                    }}
                     className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
                   >
                     {showAddForm ? t.hideAddFormBtn : t.addQuestionBtn}
@@ -1717,28 +1898,103 @@ function QuarterTestContent() {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-slate-600">
-                    {t.enrolledLabel}:
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={totalEnrolled}
-                    onChange={(e) =>
-                      setTotalEnrolled(Math.max(1, Number(e.target.value) || 30))
-                    }
-                    className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
-                  />
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-600">
+                      {t.qLimitLabel}:
+                    </label>
+                    <select
+                      value={questionLimit}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setQuestionLimit(val);
+                        if (typeof window !== "undefined") {
+                          const url = new URL(window.location.href);
+                          url.searchParams.set("limit", String(val));
+                          window.history.replaceState({}, "", url.toString());
+                        }
+                      }}
+                      className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+                    >
+                      {[10, 15, 20, 25, 30, 35, 40].map((num) => (
+                        <option key={num} value={num}>
+                          {num} {t.questionsUnit}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-600">
+                      {t.enrolledLabel}:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={totalEnrolled}
+                      onChange={(e) =>
+                        setTotalEnrolled(Math.max(1, Number(e.target.value) || 30))
+                      }
+                      className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
+                    />
+                  </div>
                 </div>
               </div>
             </>
           )}
 
+          {!isStudentLink && testSource === "teacher" && showTeacherList && !showAddForm && (
+            <div className="mt-5 rounded-2xl border-2 border-amber-200 bg-amber-50/40 p-4 sm:p-5">
+              <div className="text-xs font-extrabold text-slate-900">
+                {t.customListTitle} ({teacherQuestions.length})
+              </div>
+
+              {teacherQuestions.length === 0 ? (
+                <p className="mt-2 text-xs font-medium text-slate-600">
+                  {t.noCustomQuestions}
+                </p>
+              ) : (
+                <div className="mt-2.5 space-y-2">
+                  {teacherQuestions.map((tq, idx) => (
+                    <div
+                      key={tq.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-slate-900">
+                          {idx + 1}. {tq.questionText}
+                        </div>
+                        <div className="text-[11px] font-semibold text-amber-800">
+                          {formatRemaining48h(tq.expiresAt, lang)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditQuestion(tq)}
+                          className="rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                        >
+                          {t.editQBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteTeacherQuestion(tq.id)}
+                          className="rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          {t.deleteQBtn}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {!isStudentLink && showAddForm && (
             <div className="mt-5 rounded-2xl border-2 border-amber-200 bg-amber-50/40 p-4 sm:p-5">
               <h2 className="text-sm font-extrabold text-amber-950">
-                {t.addPanelTitle}
+                {editingQuestionId ? t.editPanelTitle : t.addPanelTitle}
               </h2>
               <p className="mt-1 text-xs font-medium text-amber-900">
                 {t.addPanelNote}
@@ -1816,12 +2072,23 @@ function QuarterTestContent() {
                     </select>
                   </div>
 
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
-                  >
-                    {t.saveCustomQBtn}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editingQuestionId && (
+                      <button
+                        type="button"
+                        onClick={handleCancelEditQuestion}
+                        className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {t.cancelEditBtn}
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+                    >
+                      {editingQuestionId ? t.updateCustomQBtn : t.saveCustomQBtn}
+                    </button>
+                  </div>
                 </div>
               </form>
 
@@ -1846,18 +2113,27 @@ function QuarterTestContent() {
                             {idx + 1}. {tq.questionText}
                           </div>
                           <div className="text-[11px] font-semibold text-amber-800">
-                            {formatRemaining12h(tq.expiresAt, lang)}
+                            {formatRemaining48h(tq.expiresAt, lang)}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleDeleteTeacherQuestion(tq.id)
-                          }
-                          className="rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                        >
-                          {t.deleteQBtn}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditQuestion(tq)}
+                            className="rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                          >
+                            {t.editQBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleDeleteTeacherQuestion(tq.id)
+                            }
+                            className="rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            {t.deleteQBtn}
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2133,7 +2409,10 @@ export default function QuarterTestPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4 text-sm font-bold text-slate-900">
+        <div
+          style={KYRGYZ_FONT_STYLE}
+          className="flex min-h-screen items-center justify-center bg-slate-100 p-4 text-sm font-bold text-slate-900"
+        >
           {UI_TEXT.ky.loading}
         </div>
       }
