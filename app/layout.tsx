@@ -21,15 +21,17 @@ export const metadata: Metadata = {
     "1–11-класстар үчүн сабактын иштемелери, презентациялар, тесттер жана интерактивдүү билим берүүчү оюндар.",
   icons: {
     icon: [
-      { url: "/logo-96.png", sizes: "96x96", type: "image/png" },
-      { url: "/favicon.ico" },
+      { url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" },
+      { url: "/favicon.ico?v=2" },
     ],
-    shortcut: [{ url: "/logo-96.png", sizes: "96x96", type: "image/png" }],
-    apple: [{ url: "/logo-96.png", sizes: "96x96", type: "image/png" }],
+    shortcut: [{ url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" }],
+    apple: [{ url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" }],
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="ky"
