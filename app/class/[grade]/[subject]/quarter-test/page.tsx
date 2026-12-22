@@ -37,6 +37,13 @@ interface QuarterQuestionItem {
   expiresAt?: string;
 }
 
+interface ParsedBulkQuestionDraft {
+  sectionTitle: string;
+  questionText: string;
+  options: string[];
+  correctIndex: number;
+}
+
 interface QuarterSubmissionRow {
   id: string;
   teacherId?: string;
@@ -171,6 +178,21 @@ const UI_TEXT = {
     teacherTabBtn: "👩‍🏫 Мугалимдин өзүнчө тести",
     addQuestionBtn: "➕ Суроо кошуу",
     hideAddFormBtn: "Форманы жабуу",
+    singleAddTabBtn: "Бирден кошуу",
+    bulkAddTabBtn: "Көп суроону чогуу кошуу",
+    bulkTopicLabel: "Жалпы тема / бөлүм (милдеттүү эмес)",
+    bulkTextLabel: "Суроолорду чаптаңыз (Word / WhatsApp / AI'дан)",
+    bulkPlaceholder:
+      "1. Суунун формуласы кайсы?\nA) CO2\nB) H2O\nC) NaCl\nD) O2\nЖооп: B\n\n2. Экинчи суроо...\nА) ...\nБ) ...\nВ) ...\nГ) ...\nЖооп: А",
+    bulkParseBtn: "Текшерүү / Алдын ала көрүү",
+    bulkSaveBtn: "Баарын өзүнчө тестке сактоо",
+    bulkSavingBtn: "Сакталууда...",
+    bulkClearBtn: "Тазалоо",
+    bulkPreviewTitle: "Таанылган суроолор",
+    bulkEmptyErr: "Суроолордун текстин чаптаңыз.",
+    bulkNoneParsedErr:
+      "Бир да суроо таанылган жок. Суроонун текстин жана A/B/C/D (же А/Б/В/Г) варианттарын текшериңиз.",
+    bulkAddedPrefix: "Кошулду:",
     addPanelTitle: "Мугалимдин өзүнчө тестине суроо кошуу (48 саат сакталат)",
     editPanelTitle: "Мугалимдин суроосун оңдоо (редактор)",
     addPanelNote:
@@ -272,6 +294,21 @@ const UI_TEXT = {
     teacherTabBtn: "👩‍🏫 Отдельный тест учителя",
     addQuestionBtn: "➕ Добавить вопрос",
     hideAddFormBtn: "Скрыть форму",
+    singleAddTabBtn: "По одному",
+    bulkAddTabBtn: "Добавить много сразу",
+    bulkTopicLabel: "Общая тема / раздел (необязательно)",
+    bulkTextLabel: "Вставьте вопросы (из Word / WhatsApp / ИИ)",
+    bulkPlaceholder:
+      "1. Формула воды?\nA) CO2\nB) H2O\nC) NaCl\nD) O2\nОтвет: B\n\n2. Второй вопрос...\nА) ...\nБ) ...\nВ) ...\nГ) ...\nОтвет: А",
+    bulkParseBtn: "Проверить / Предпросмотр",
+    bulkSaveBtn: "Сохранить все в отдельный тест",
+    bulkSavingBtn: "Сохранение...",
+    bulkClearBtn: "Очистить",
+    bulkPreviewTitle: "Распознанные вопросы",
+    bulkEmptyErr: "Вставьте текст вопросов.",
+    bulkNoneParsedErr:
+      "Не удалось распознать вопросы. Проверьте текст и варианты A/B/C/D (или А/Б/В/Г).",
+    bulkAddedPrefix: "Добавлено:",
     addPanelTitle:
       "Добавление вопроса в отдельный тест учителя (хранится 48 часов)",
     editPanelTitle: "Редактирование вопроса учителя (редактор)",
@@ -392,6 +429,83 @@ function cleanQuestionDisplayText(rawText: string): string {
     .replace(/^\s*[:\-–—•]+\s*/, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+function parseAnswerLetterToIndex(rawLetter: string): number {
+  const ch = rawLetter.trim().toUpperCase();
+  if (ch === "A" || ch === "А" || ch === "1") return 0;
+  if (ch === "B" || ch === "Б" || ch === "2") return 1;
+  if (ch === "C" || ch === "В" || ch === "3") return 2;
+  if (ch === "D" || ch === "Г" || ch === "4") return 3;
+  return 0;
+}
+
+function parseBulkQuestionsText(
+  rawText: string,
+  defaultTopic: string,
+  lang: "ky" | "ru"
+): ParsedBulkQuestionDraft[] {
+  const normalized = rawText.replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+
+  const blocks = normalized
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const results: ParsedBulkQuestionDraft[] = [];
+
+  for (const block of blocks) {
+    const lines = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) continue;
+
+    let correctIndex = 0;
+    const optionBuckets: Record<number, string> = {};
+    const questionLines: string[] = [];
+
+    for (const line of lines) {
+      const ansMatch = line.match(
+        /^(?:жооп|туура\s*жооп|ответ|правильный\s*ответ|answer|ans)\s*[:=\-]?\s*([A-Da-dА-Га-г1-4])\b/i
+      );
+      if (ansMatch) {
+        correctIndex = parseAnswerLetterToIndex(ansMatch[1]);
+        continue;
+      }
+
+      const optMatch = line.match(
+        /^([A-Da-dА-Га-г1-4])\s*[\)\.\:\-]\s*(.+)$/
+      );
+      if (optMatch) {
+        const optIdx = parseAnswerLetterToIndex(optMatch[1]);
+        optionBuckets[optIdx] = optMatch[2].trim();
+        continue;
+      }
+
+      questionLines.push(line.replace(/^\d+\s*[\)\.\-]\s*/, "").trim());
+    }
+
+    const qText = cleanQuestionDisplayText(questionLines.join(" "));
+    if (!qText) continue;
+
+    const options = [0, 1, 2, 3].map((idx) => {
+      const found = optionBuckets[idx];
+      if (found && found.trim()) return found.trim();
+      const label = lang === "ru" ? "Вариант" : "Вариант";
+      return `${label} ${String.fromCharCode(65 + idx)}`;
+    });
+
+    results.push({
+      sectionTitle: defaultTopic.trim(),
+      questionText: qText,
+      options,
+      correctIndex,
+    });
+  }
+
+  return results;
 }
 
 function getOrCreateDeviceId(): string {
@@ -651,6 +765,12 @@ function QuarterTestContent() {
   const [, setLoadingQuestions] = useState<boolean>(true);
 
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [addModeTab, setAddModeTab] = useState<"single" | "bulk">("single");
+  const [bulkTopic, setBulkTopic] = useState<string>("");
+  const [bulkRawText, setBulkRawText] = useState<string>("");
+  const [bulkPreview, setBulkPreview] = useState<ParsedBulkQuestionDraft[]>([]);
+  const [bulkSaving, setBulkSaving] = useState<boolean>(false);
+
   const [showTeacherList, setShowTeacherList] = useState<boolean>(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(
     null
@@ -1217,6 +1337,7 @@ function QuarterTestContent() {
 
   const handleStartEditQuestion = (tq: QuarterQuestionItem) => {
     setEditingQuestionId(tq.id);
+    setAddModeTab("single");
     setShowAddForm(true);
     setCustomTopic(tq.sectionTitle || "");
     setCustomQuestionText(tq.questionText || "");
@@ -1236,6 +1357,109 @@ function QuarterTestContent() {
     setCustomQuestionText("");
     setCustomOptions(["", "", "", ""]);
     setCustomCorrectIndex(0);
+  };
+
+  const handleParseBulkQuestions = () => {
+    if (!bulkRawText.trim()) {
+      setStatusMsg(t.bulkEmptyErr);
+      return;
+    }
+    const parsed = parseBulkQuestionsText(bulkRawText, bulkTopic, lang);
+    setBulkPreview(parsed);
+    if (parsed.length === 0) {
+      setStatusMsg(t.bulkNoneParsedErr);
+    } else {
+      setStatusMsg(null);
+    }
+  };
+
+  const handleSaveBulkQuestions = async () => {
+    const drafts =
+      bulkPreview.length > 0
+        ? bulkPreview
+        : parseBulkQuestionsText(bulkRawText, bulkTopic, lang);
+
+    if (drafts.length === 0) {
+      setStatusMsg(
+        bulkRawText.trim() ? t.bulkNoneParsedErr : t.bulkEmptyErr
+      );
+      return;
+    }
+
+    setBulkSaving(true);
+    try {
+      const ownerKey = teacherKey || (await resolveTeacherAccountKey());
+      if (!teacherKey) setTeacherKey(ownerKey);
+
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + FORTY_EIGHT_HOURS_MS);
+      const baseTime = Date.now();
+
+      const newItems: QuarterQuestionItem[] = drafts.map((d, idx) => ({
+        id: `tq-${(baseTime + idx).toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+        teacherId: ownerKey,
+        quarter,
+        sectionTitle: d.sectionTitle,
+        questionNumber: teacherQuestions.length + idx + 1,
+        questionText: d.questionText,
+        options: d.options,
+        correctIndex: d.correctIndex,
+        isTeacherCustom: true,
+        createdAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      }));
+
+      const nextList = [...teacherQuestions, ...newItems].map((item, i) => ({
+        ...item,
+        questionNumber: i + 1,
+      }));
+
+      setTeacherQuestions(nextList);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(
+            customQuestionsKey,
+            JSON.stringify(nextList)
+          );
+        } catch {
+          // ignore
+        }
+      }
+
+      try {
+        await supabase.from("quarter_teacher_questions").insert(
+          newItems.map((item) => ({
+            id: item.id,
+            teacher_id: ownerKey,
+            class_grade: gradeLabel,
+            subject: subjectInfo.slug,
+            quarter: item.quarter,
+            lang,
+            section_title: item.sectionTitle,
+            question_text: item.questionText,
+            options: item.options,
+            correct_index: item.correctIndex,
+            created_at: item.createdAt,
+            expires_at: item.expiresAt,
+          }))
+        );
+      } catch {
+        // ignore if table not created yet
+      }
+
+      setBulkRawText("");
+      setBulkTopic("");
+      setBulkPreview([]);
+      setTestSource("teacher");
+      setShowTeacherList(true);
+      setStatusMsg(
+        `${t.bulkAddedPrefix} ${newItems.length} ${t.questionsUnit}. ${t.customQAdded}`
+      );
+    } finally {
+      setBulkSaving(false);
+    }
   };
 
   const handleAddTeacherQuestion = async (e: React.FormEvent) => {
@@ -2321,104 +2545,231 @@ function QuarterTestContent() {
 
           {!isStudentLink && showAddForm && (
             <div className="mt-5 rounded-2xl border-2 border-amber-200 bg-amber-50/40 p-4 sm:p-5">
-              <h2 className="text-sm font-extrabold text-amber-950">
-                {editingQuestionId ? t.editPanelTitle : t.addPanelTitle}
-              </h2>
-              <p className="mt-1 text-xs font-medium text-amber-900">
-                {t.addPanelNote}
-              </p>
-
-              <form
-                onSubmit={(e) => void handleAddTeacherQuestion(e)}
-                className="mt-4 space-y-3"
-              >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-800">
-                    {t.topicLabel}
-                  </label>
-                  <input
-                    type="text"
-                    value={customTopic}
-                    onChange={(e) => setCustomTopic(e.target.value)}
-                    placeholder={t.topicPlaceholder}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
-                  />
+                  <h2 className="text-sm font-extrabold text-amber-950">
+                    {editingQuestionId ? t.editPanelTitle : t.addPanelTitle}
+                  </h2>
+                  <p className="mt-1 text-xs font-medium text-amber-900">
+                    {t.addPanelNote}
+                  </p>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-800">
-                    {t.qTextLabel}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={customQuestionText}
-                    onChange={(e) => setCustomQuestionText(e.target.value)}
-                    placeholder={t.qTextPlaceholder}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {customOptions.map((optVal, idx) => (
-                    <div key={idx}>
-                      <label className="mb-1 block text-xs font-bold text-slate-700">
-                        {t.optLabel} {String.fromCharCode(65 + idx)}
-                      </label>
-                      <input
-                        type="text"
-                        value={optVal}
-                        onChange={(e) => {
-                          const next = [...customOptions];
-                          next[idx] = e.target.value;
-                          setCustomOptions(next);
-                        }}
-                        placeholder={`${t.optLabel} ${String.fromCharCode(
-                          65 + idx
-                        )}`}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-800">
-                      {t.correctOptLabel}:
-                    </label>
-                    <select
-                      value={customCorrectIndex}
-                      onChange={(e) =>
-                        setCustomCorrectIndex(Number(e.target.value))
-                      }
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                {!editingQuestionId && (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => setAddModeTab("single")}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                        addModeTab === "single"
+                          ? "bg-amber-600 text-white"
+                          : "text-slate-700 hover:bg-amber-50"
+                      }`}
                     >
-                      <option value={0}>A</option>
-                      <option value={1}>Б / B</option>
-                      <option value={2}>В / C</option>
-                      <option value={3}>Г / D</option>
-                    </select>
+                      {t.singleAddTabBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddModeTab("bulk")}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                        addModeTab === "bulk"
+                          ? "bg-teal-700 text-white"
+                          : "text-slate-700 hover:bg-teal-50"
+                      }`}
+                    >
+                      {t.bulkAddTabBtn}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {addModeTab === "bulk" && !editingQuestionId ? (
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      {t.bulkTopicLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={bulkTopic}
+                      onChange={(e) => setBulkTopic(e.target.value)}
+                      placeholder={t.topicPlaceholder}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      {t.bulkTextLabel}
+                    </label>
+                    <textarea
+                      rows={9}
+                      value={bulkRawText}
+                      onChange={(e) => {
+                        setBulkRawText(e.target.value);
+                        if (bulkPreview.length > 0) setBulkPreview([]);
+                      }}
+                      placeholder={t.bulkPlaceholder}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold"
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {editingQuestionId && (
-                      <button
-                        type="button"
-                        onClick={handleCancelEditQuestion}
-                        className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        {t.cancelEditBtn}
-                      </button>
-                    )}
                     <button
-                      type="submit"
-                      className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+                      type="button"
+                      onClick={handleParseBulkQuestions}
+                      className="rounded-xl border border-teal-700 bg-teal-50 px-4 py-2.5 text-xs font-extrabold text-teal-900 hover:bg-teal-100 cursor-pointer"
                     >
-                      {editingQuestionId ? t.updateCustomQBtn : t.saveCustomQBtn}
+                      {t.bulkParseBtn}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkSaving}
+                      onClick={() => void handleSaveBulkQuestions()}
+                      className="rounded-xl bg-teal-700 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      {bulkSaving ? t.bulkSavingBtn : t.bulkSaveBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkRawText("");
+                        setBulkTopic("");
+                        setBulkPreview([]);
+                        setStatusMsg(null);
+                      }}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {t.bulkClearBtn}
                     </button>
                   </div>
+
+                  {bulkPreview.length > 0 && (
+                    <div className="rounded-xl border border-teal-200 bg-white p-3.5">
+                      <div className="text-xs font-extrabold text-teal-900">
+                        {t.bulkPreviewTitle} ({bulkPreview.length})
+                      </div>
+                      <div className="mt-2 space-y-2">
+                        {bulkPreview.map((item, i) => (
+                          <div
+                            key={i}
+                            className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
+                          >
+                            <div className="font-bold text-slate-900">
+                              {i + 1}. {item.questionText}{" "}
+                              <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                                {t.correctOptLabel}:{" "}
+                                {String.fromCharCode(65 + item.correctIndex)}
+                              </span>
+                            </div>
+                            <div className="mt-1 grid grid-cols-1 gap-1 text-[11px] text-slate-700 sm:grid-cols-2">
+                              {item.options.map((opt, oIdx) => (
+                                <div key={oIdx}>
+                                  {String.fromCharCode(65 + oIdx)}) {opt}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </form>
+              ) : (
+                <form
+                  onSubmit={(e) => void handleAddTeacherQuestion(e)}
+                  className="mt-4 space-y-3"
+                >
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      {t.topicLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={customTopic}
+                      onChange={(e) => setCustomTopic(e.target.value)}
+                      placeholder={t.topicPlaceholder}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      {t.qTextLabel}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={customQuestionText}
+                      onChange={(e) => setCustomQuestionText(e.target.value)}
+                      placeholder={t.qTextPlaceholder}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {customOptions.map((optVal, idx) => (
+                      <div key={idx}>
+                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                          {t.optLabel} {String.fromCharCode(65 + idx)}
+                        </label>
+                        <input
+                          type="text"
+                          value={optVal}
+                          onChange={(e) => {
+                            const next = [...customOptions];
+                            next[idx] = e.target.value;
+                            setCustomOptions(next);
+                          }}
+                          placeholder={`${t.optLabel} ${String.fromCharCode(
+                            65 + idx
+                          )}`}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-slate-800">
+                        {t.correctOptLabel}:
+                      </label>
+                      <select
+                        value={customCorrectIndex}
+                        onChange={(e) =>
+                          setCustomCorrectIndex(Number(e.target.value))
+                        }
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                      >
+                        <option value={0}>A</option>
+                        <option value={1}>Б / B</option>
+                        <option value={2}>В / C</option>
+                        <option value={3}>Г / D</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {editingQuestionId && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEditQuestion}
+                          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          {t.cancelEditBtn}
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-amber-700 cursor-pointer"
+                      >
+                        {editingQuestionId
+                          ? t.updateCustomQBtn
+                          : t.saveCustomQBtn}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
 
               <div className="mt-5 border-t border-amber-200 pt-4">
                 <div className="text-xs font-extrabold text-slate-900">

@@ -19,7 +19,7 @@ const CONTACT_CONFIG = {
   smsHref: "sms:+996771060691",
   whatsappUrl: "https://wa.me/996771060691",
   telegramUrl: "https://t.me/996771060691",
-  instagramUrl: "https://instagram.com/bilim_bulagy",
+  instagramUrl: "https://instagram.com/bilim-bulagy.kg",
 };
 
 const MOUNTAIN_RIGHT_IMAGE =
@@ -139,6 +139,13 @@ const PAGE_KNOWLEDGE_BASE: KnowledgeItem[] = [
       "«Мамлекеттин желегин тап» — интерактивная игра по определению флагов государств (/games/flag-find).",
   },
   {
+    keys: ["окуу спринти", "бат окуу", "reading sprint", "ылдамдык"],
+    bodyKy:
+      "«Окуу спринти» — окуу ылдамдыгын жана тактыгын өлчөөчү машыктыргыч оюн (/games/reading-sprint).",
+    bodyRu:
+      "«Спринт чтения» — тренажёр скорости и точности чтения (/games/reading-sprint).",
+  },
+  {
     keys: ["класс", "7-класс", "11", "12", "ресурс", "программа"],
     bodyKy:
       "1–11-класстардын (анын ичинде 7-класс(11) жана 7-класс(12)) бөлүмдөрү «Издөө» сабынан кийин эле жайгашкан. Каалаган классты басып, ошол баскычка кире аласыз.",
@@ -160,8 +167,8 @@ function getRichPageBotReply(query: string, lang: "ky" | "ru"): string {
     q.includes("обзор")
   ) {
     return lang === "ky"
-      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
-      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Химический Блок-Брейкер и Bilim Quiz) и разделы материалов, тестов и AI.";
+      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
+      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Химический Блок-Брейкер, Спринт чтения и Bilim Quiz) и разделы материалов, тестов и AI.";
   }
 
   for (const item of PAGE_KNOWLEDGE_BASE) {
@@ -254,6 +261,8 @@ export default function Home() {
   const [regLoading, setRegLoading] = useState(false);
   const [registeredUser, setRegisteredUser] = useState<RegisteredUser | null>(null);
 
+  const [gamesMenuOpen, setGamesMenuOpen] = useState(false);
+
   const [botOpen, setBotOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [botInput, setBotInput] = useState("");
@@ -266,7 +275,34 @@ export default function Home() {
     },
   ]);
 
-  const { lang, toggleLang } = useLanguage();
+  const { lang: contextLang, setLang: contextSetLang, toggleLang } = useLanguage();
+  const [lang, setLocalLang] = useState<"ky" | "ru">(contextLang);
+
+  useEffect(() => {
+    setLocalLang(contextLang);
+  }, [contextLang]);
+
+  useEffect(() => {
+    const onLangChange = (e: Event) => {
+      const next = (e as CustomEvent<"ky" | "ru">).detail;
+      if (next === "ky" || next === "ru") {
+        setLocalLang(next);
+      }
+    };
+    window.addEventListener("bilim-lang-change", onLangChange);
+    return () => window.removeEventListener("bilim-lang-change", onLangChange);
+  }, []);
+
+  const handleSelectLang = (next: "ky" | "ru") => {
+    setLocalLang(next);
+    contextSetLang(next);
+    try {
+      window.localStorage.setItem("bilim_lang", next);
+      window.dispatchEvent(new CustomEvent("bilim-lang-change", { detail: next }));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const savedScroll = sessionStorage.getItem("homeScrollY");
@@ -468,7 +504,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Bilim Quiz).\nСуроо: ${trimmed}`,
+          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Bilim Quiz).\nСуроо: ${trimmed}`,
           lang,
           detailed: true,
         }),
@@ -621,6 +657,15 @@ export default function Home() {
             href: "/games/chemistry-brick",
             image: CHEMISTRY_BRICK_IMAGE,
           },
+          {
+            slug: "reading-sprint",
+            tag: "ОКУУ • ОЮН",
+            title: "Окуу спринти",
+            desc: "Окуу ылдамдыгын жана тактыгын өлчөөчү машыктыргыч.",
+            badge: "📖",
+            href: "/games/reading-sprint",
+            image: "",
+          },
         ]
       : [
           {
@@ -694,6 +739,15 @@ export default function Home() {
             badge: "🧪",
             href: "/games/chemistry-brick",
             image: CHEMISTRY_BRICK_IMAGE,
+          },
+          {
+            slug: "reading-sprint",
+            tag: "ЧТЕНИЕ • ИГРА",
+            title: "Спринт чтения",
+            desc: "Тренажёр скорости и точности чтения.",
+            badge: "📖",
+            href: "/games/reading-sprint",
+            image: "",
           },
         ];
 
@@ -1059,6 +1113,49 @@ export default function Home() {
     })),
   ];
 
+  const dropdownGames = [
+    ...interactiveGames,
+    {
+      slug: "bilim-quiz",
+      tag: lang === "ky" ? "ВИКТОРИНА" : "ВИКТОРИНА",
+      title: "Bilim Quiz",
+      desc: "",
+      badge: "🧠",
+      href: "/games/bilim-quiz",
+      image: BILIM_QUIZ_IMAGE,
+    },
+  ];
+
+  const dropdownCategories =
+    lang === "ky"
+      ? [
+          { title: "3D оюндар", count: "3", href: "/games/boz-uy", icon: "🧊" },
+          { title: "Викториналар", count: "2", href: "/games/bilim-quiz", icon: "🧠" },
+          { title: "Математика", count: "2", href: "/math-race", icon: "🏎️" },
+          { title: "География", count: "2", href: "/games/relief-3d", icon: "🏔️" },
+          { title: "Окуу жана тил", count: "1", href: "/games/reading-sprint", icon: "📖" },
+        ]
+      : [
+          { title: "3D игры", count: "3", href: "/games/boz-uy", icon: "🧊" },
+          { title: "Викторины", count: "2", href: "/games/bilim-quiz", icon: "🧠" },
+          { title: "Математика", count: "2", href: "/math-race", icon: "🏎️" },
+          { title: "География", count: "2", href: "/games/relief-3d", icon: "🏔️" },
+          { title: "Чтение и язык", count: "1", href: "/games/reading-sprint", icon: "📖" },
+        ];
+
+  const dropdownMore =
+    lang === "ky"
+      ? [
+          { title: "Бардык оюндар", href: "/games", badge: "БАары", icon: "🎮" },
+          { title: "AI жардамчы", href: "/ai", badge: "AI", icon: "🤖" },
+          { title: "Сабак пландары", href: "/class/9", badge: "9-кл", icon: "📄" },
+        ]
+      : [
+          { title: "Все игры", href: "/games", badge: "ВСЕ", icon: "🎮" },
+          { title: "AI помощник", href: "/ai", badge: "AI", icon: "🤖" },
+          { title: "Планы уроков", href: "/class/9", badge: "9-кл", icon: "📄" },
+        ];
+
   return (
     <main
       id="top"
@@ -1393,13 +1490,119 @@ export default function Home() {
             >
               {lang === "ky" ? "Ресурстар" : "Ресурсы"}
             </a>
-            <Link
-              href="/games"
-              onClick={() => saveScrollPosition("nav-games")}
-              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 hover:text-[#15459c] transition shrink-0"
-            >
-              {lang === "ky" ? "Оюндар" : "Игры"}
-            </Link>
+
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setGamesMenuOpen((prev) => !prev)}
+                className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 hover:text-[#15459c] transition shrink-0 flex items-center gap-1 cursor-pointer"
+              >
+                <span>{lang === "ky" ? "Оюндар" : "Игры"}</span>
+                <span className="text-[10px]">{gamesMenuOpen ? "▴" : "▾"}</span>
+              </button>
+
+              {gamesMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setGamesMenuOpen(false)}
+                  />
+                  <div className="fixed left-1/2 -translate-x-1/2 top-16 z-40 w-[min(94vw,980px)] rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 sm:p-5">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 text-left">
+                      <div className="md:col-span-6">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
+                          {lang === "ky" ? "ОЮНДАР" : "ИГРЫ"}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[340px] overflow-y-auto pr-1">
+                          {dropdownGames.map((g) => (
+                            <Link
+                              key={g.slug}
+                              href={g.href}
+                              onClick={() => {
+                                setGamesMenuOpen(false);
+                                saveScrollPosition(`menu-${g.slug}`);
+                              }}
+                              className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-blue-50 transition group"
+                            >
+                              <span className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-sm shrink-0">
+                                {g.badge}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-extrabold text-slate-900 group-hover:text-blue-700 truncate">
+                                    {g.title}
+                                  </span>
+                                  {g.slug === "reading-sprint" && (
+                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white shrink-0">
+                                      {lang === "ky" ? "ЖАҢЫ" : "НОВЫЙ"}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-3 border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-4">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
+                          {lang === "ky" ? "КАТЕГОРИЯЛАР" : "КАТЕГОРИИ"}
+                        </div>
+                        <div className="space-y-1">
+                          {dropdownCategories.map((cat) => (
+                            <Link
+                              key={cat.title}
+                              href={cat.href}
+                              onClick={() => {
+                                setGamesMenuOpen(false);
+                                saveScrollPosition(`cat-${cat.title}`);
+                              }}
+                              className="flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span>{cat.icon}</span>
+                                <span className="truncate">{cat.title}</span>
+                              </span>
+                              <span className="text-[11px] text-slate-400 font-semibold">
+                                {cat.count}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-3 border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-4">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
+                          {lang === "ky" ? "ДАГЫ" : "ЕЩЁ"}
+                        </div>
+                        <div className="space-y-1.5">
+                          {dropdownMore.map((item) => (
+                            <Link
+                              key={item.title}
+                              href={item.href}
+                              onClick={() => {
+                                setGamesMenuOpen(false);
+                                saveScrollPosition(`more-${item.title}`);
+                              }}
+                              className="flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span>{item.icon}</span>
+                                <span className="truncate">{item.title}</span>
+                              </span>
+                              <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white shrink-0">
+                                {item.badge}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
             <a
               href="#interactive-games"
               className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 hover:text-[#15459c] transition shrink-0"
@@ -1425,13 +1628,33 @@ export default function Home() {
                 : "Регистрация"}
             </button>
 
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border border-blue-200 bg-blue-50 text-[#123272] text-[10px] sm:text-xs font-extrabold hover:bg-blue-100 active:scale-95 transition cursor-pointer whitespace-nowrap"
+            <div
+              className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[10px] sm:text-xs font-extrabold shadow-2xs shrink-0"
+              title={lang === "ky" ? "Русский язык" : "Кыргыз тили"}
             >
-              {lang === "ky" ? "КЫР → РУС" : "РУС → КЫР"}
-            </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLang("ky")}
+                className={`px-2 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                  lang === "ky"
+                    ? "bg-[#123272] text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                КЫР
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLang("ru")}
+                className={`px-2 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                  lang === "ru"
+                    ? "bg-[#123272] text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                РУС
+              </button>
+            </div>
 
             <Link
               href="/ai"
@@ -1807,41 +2030,35 @@ export default function Home() {
                 <div
                   className={`${
                     showSideGuide ? "lg:col-span-9" : "lg:col-span-12"
-                  } grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3`}
+                  } grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5`}
                 >
                   {filteredGames.map((game) => (
                     <Link
                       key={game.slug}
                       href={game.href}
                       onClick={() => saveScrollPosition(game.slug)}
-                      className="group rounded-xl border border-slate-200/90 hover:border-blue-400 bg-[#f8faff] hover:bg-white p-2.5 sm:p-3 transition shadow-sm hover:shadow flex flex-col justify-between gap-2 min-w-0"
+                      className="group rounded-xl border border-slate-200/90 hover:border-blue-400 bg-[#f8faff] hover:bg-white px-2.5 py-2 transition shadow-sm hover:shadow flex items-center gap-2 min-w-0"
                     >
-                      <div className="flex items-start gap-2 min-w-0">
-                        {game.image ? (
-                          <img
-                            src={game.image}
-                            alt={game.title}
-                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-lg shrink-0">
-                            {game.badge}
-                          </div>
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-[#1d4ed8] truncate">
-                            {game.tag}
-                          </div>
-                          <h3 className="text-xs sm:text-sm font-extrabold text-[#12264e] group-hover:text-blue-700 leading-snug line-clamp-1 mt-0.5">
-                            {game.title}
-                          </h3>
+                      {game.image ? (
+                        <img
+                          src={game.image}
+                          alt={game.title}
+                          className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-sm shrink-0">
+                          {game.badge}
                         </div>
-                      </div>
+                      )}
 
-                      <p className="text-[10px] sm:text-[11px] text-slate-600 leading-snug line-clamp-2">
-                        {game.desc}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[8px] font-extrabold uppercase tracking-wider text-[#1d4ed8] truncate">
+                          {game.tag}
+                        </div>
+                        <h3 className="text-xs font-extrabold text-[#12264e] group-hover:text-blue-700 leading-tight truncate">
+                          {game.title}
+                        </h3>
+                      </div>
                     </Link>
                   ))}
                 </div>

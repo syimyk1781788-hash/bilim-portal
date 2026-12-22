@@ -80,6 +80,12 @@ type Question = {
   expires_at?: string | null;
 };
 
+type ParsedBulkQuestion = {
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+};
+
 type CustomFolder = {
   id: string;
   name: string;
@@ -125,6 +131,90 @@ const UI_LANG_STORAGE_KEY = "bilim_quiz_ui_lang_v1";
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 const MAX_QUESTIONS_PER_FOLDER = 60;
 const ROOM_CLEANUP_DELAY_MS = 8000;
+
+function parseBulkQuestionsText(rawText: string): ParsedBulkQuestion[] {
+  const normalized = rawText.replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+
+  const blocks = normalized
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const parsed: ParsedBulkQuestion[] = [];
+
+  for (const block of blocks) {
+    const lines = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) continue;
+
+    let questionText = "";
+    const optionMap: Record<number, string> = {};
+    let correctIndex = 0;
+    let hasExplicitAnswer = false;
+
+    for (const line of lines) {
+      const answerMatch = line.match(
+        /^(?:жооп|туура\s*жооп|ответ|answer|ans)\s*[:\-–—]?\s*([A-Da-dА-Га-г1-4])/i
+      );
+      if (answerMatch) {
+        const token = answerMatch[1].toUpperCase();
+        if (token === "A" || token === "А" || token === "1") correctIndex = 0;
+        else if (token === "B" || token === "Б" || token === "2") correctIndex = 1;
+        else if (token === "C" || token === "В" || token === "3") correctIndex = 2;
+        else if (token === "D" || token === "Г" || token === "4") correctIndex = 3;
+        hasExplicitAnswer = true;
+        continue;
+      }
+
+      const optMatch = line.match(/^([A-Da-dА-Га-г1-4])[\)\.\:\-–—]\s*(.+)$/);
+      if (optMatch) {
+        const token = optMatch[1].toUpperCase();
+        let idx = -1;
+        if (token === "A" || token === "А" || token === "1") idx = 0;
+        else if (token === "B" || token === "Б" || token === "2") idx = 1;
+        else if (token === "C" || token === "В" || token === "3") idx = 2;
+        else if (token === "D" || token === "Г" || token === "4") idx = 3;
+
+        if (idx >= 0) {
+          let val = optMatch[2].trim();
+          if (val.endsWith("*") || val.endsWith("✓") || val.endsWith("✅")) {
+            val = val.replace(/[\*✓✅]+$/g, "").trim();
+            if (!hasExplicitAnswer) {
+              correctIndex = idx;
+              hasExplicitAnswer = true;
+            }
+          }
+          optionMap[idx] = val;
+          continue;
+        }
+      }
+
+      const cleanedQ = line.replace(/^\d+[\)\.\:\-–—]\s*/, "").trim();
+      questionText = questionText ? `${questionText} ${cleanedQ}` : cleanedQ;
+    }
+
+    if (!questionText) continue;
+
+    const options: [string, string, string, string] = [
+      optionMap[0] || "Вариант А",
+      optionMap[1] || "Вариант Б",
+      optionMap[2] || "Вариант В",
+      optionMap[3] || "Вариант Г",
+    ];
+
+    parsed.push({
+      question: questionText,
+      options,
+      correctIndex,
+    });
+  }
+
+  return parsed;
+}
 
 const SUBJECT_RU_MAP: Record<string, string> = {
   "Кыргыз тили": "Кыргызский язык",
@@ -831,7 +921,6 @@ export default function BilimQuizPage() {
   const [prepTourTab, setPrepTourTab] = useState<1 | 2 | 3>(1);
   const [prepSearch, setPrepSearch] = useState<string>("");
 
-  // ✅ 1-, 2-, 3-турдун ичинде түз түзүлүүчү папкалар
   const [roundFolders, setRoundFolders] = useState<Record<1 | 2 | 3, TourRoundFolder[]>>({
     1: [],
     2: [],
@@ -876,6 +965,9 @@ export default function BilimQuizPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [addModalTab, setAddModalTab] = useState<"single" | "bulk">("single");
+  const [bulkText, setBulkText] = useState("");
+  const [bulkPreviewOpen, setBulkPreviewOpen] = useState(true);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [modalFolderId, setModalFolderId] = useState<string>("");
   const [modalFolderName, setModalFolderName] = useState<string>("");
@@ -1511,6 +1603,11 @@ export default function BilimQuizPage() {
   const getFolderQuestionsCount = useCallback(
     (folderId: string) => validFolderList.filter((q) => q.folderId === folderId).length,
     [validFolderList]
+  );
+
+  const parsedBulkQuestions = useMemo(
+    () => parseBulkQuestionsText(bulkText),
+    [bulkText]
   );
 
   const candidateQuestionsForPrep = useMemo(() => {
@@ -2760,6 +2857,9 @@ export default function BilimQuizPage() {
       : validFolders.find((f) => f.id === targetFolderId) || null;
 
     setEditingQuestionId(null);
+    setAddModalTab("single");
+    setBulkText("");
+    setBulkPreviewOpen(true);
     setModalFolderId(activeFolder ? activeFolder.id : "");
     setModalFolderName(activeFolder ? activeFolder.name : "");
     setNewQText("");
@@ -2771,6 +2871,8 @@ export default function BilimQuizPage() {
   const openEditModal = (item: Question) => {
     const parentFolder = validFolders.find((f) => f.id === item.folderId);
     setEditingQuestionId(item.id);
+    setAddModalTab("single");
+    setBulkText("");
     setModalFolderId(item.folderId || "");
     setModalFolderName(item.folderName || parentFolder?.name || "Менин папкаң");
     setNewQText(item.question);
@@ -2779,23 +2881,13 @@ export default function BilimQuizPage() {
     setShowAddModal(true);
   };
 
-  const handleSaveQuestion = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newQText.trim() || newOptions.some((opt) => !opt.trim())) return;
-
-    const cleanFolderName = modalFolderName.trim() || "Жаңы папка";
-    const now = Date.now();
-    setNowMs(now);
-    const expiresAtIso = new Date(now + FORTY_EIGHT_HOURS_MS).toISOString();
-
-    const cleanedOptions: [string, string, string, string] = [
-      newOptions[0].trim(),
-      newOptions[1].trim(),
-      newOptions[2].trim(),
-      newOptions[3].trim(),
-    ];
-
-    let resolvedFolderId = modalFolderId;
+  const resolveOrCreateFolderForModal = (
+    now: number,
+    expiresAtIso: string,
+    cleanFolderName: string,
+    currentFolderId: string
+  ) => {
+    let resolvedFolderId = currentFolderId;
     let nextFolders = filterActiveFoldersMeta(folders, now);
 
     const existingById = nextFolders.find((f) => f.id === resolvedFolderId);
@@ -2825,6 +2917,120 @@ export default function BilimQuizPage() {
         ...nextFolders,
       ];
     }
+
+    return { resolvedFolderId, nextFolders };
+  };
+
+  const handleSaveBulkQuestionsToFolder = () => {
+    if (parsedBulkQuestions.length === 0) return;
+
+    const cleanFolderName = modalFolderName.trim() || "Жаңы папка";
+    const now = Date.now();
+    setNowMs(now);
+    const expiresAtIso = new Date(now + FORTY_EIGHT_HOURS_MS).toISOString();
+
+    const { resolvedFolderId, nextFolders } = resolveOrCreateFolderForModal(
+      now,
+      expiresAtIso,
+      cleanFolderName,
+      modalFolderId
+    );
+
+    const activeQuestionsNow = filterActiveFolderQuestions(folderQuestions, now);
+    const folderCurrentCount = activeQuestionsNow.filter(
+      (q) => q.folderId === resolvedFolderId
+    ).length;
+    const remainingCapacity = Math.max(0, MAX_QUESTIONS_PER_FOLDER - folderCurrentCount);
+
+    if (remainingCapacity === 0) {
+      setStatusMessage(
+        tText(
+          `«${cleanFolderName}» папкасында максималдуу ${MAX_QUESTIONS_PER_FOLDER} суроо бар. Башка папка түзүңүз.`,
+          `В папке «${cleanFolderName}» максимум ${MAX_QUESTIONS_PER_FOLDER} вопросов. Создайте новую папку.`
+        )
+      );
+      return;
+    }
+
+    const toInsert = parsedBulkQuestions.slice(0, remainingCapacity);
+    const skippedCount = parsedBulkQuestions.length - toInsert.length;
+
+    const createdItems: Question[] = toInsert.map((pq, i) => ({
+      id: `personal-${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+      tour,
+      folderId: resolvedFolderId,
+      folderName: cleanFolderName,
+      question: pq.question,
+      options: pq.options,
+      correctIndex: pq.correctIndex,
+      expires_at: expiresAtIso,
+    }));
+
+    setFolders(nextFolders);
+    setSelectedFolderId(resolvedFolderId);
+    setTourConfigs((prev) => ({
+      ...prev,
+      [tour]: { ...prev[tour], sourceType: "folder", folderId: resolvedFolderId },
+    }));
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(foldersMetaKey, JSON.stringify(nextFolders));
+    }
+
+    setFolderQuestions((prev) => {
+      const updated = [...createdItems, ...filterActiveFolderQuestions(prev, now)];
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(folderStorageKey, JSON.stringify(updated));
+      }
+      return updated;
+    });
+
+    const newTotal = folderCurrentCount + createdItems.length;
+    setStatusMessage(
+      skippedCount > 0
+        ? tText(
+            `${createdItems.length} суроо «${cleanFolderName}» папкасына сакталды (${skippedCount} суроо ${MAX_QUESTIONS_PER_FOLDER} чегинен улам өткөрүлдү • 48 саат).`,
+            `Сохранено ${createdItems.length} вопросов в «${cleanFolderName}» (пропущено ${skippedCount} из-за лимита ${MAX_QUESTIONS_PER_FOLDER}).`
+          )
+        : tText(
+            `${createdItems.length} суроо «${cleanFolderName}» папкасына сакталды (${newTotal}/${MAX_QUESTIONS_PER_FOLDER} • 48 саат).`,
+            `Сохранено ${createdItems.length} вопросов в «${cleanFolderName}» (${newTotal}/${MAX_QUESTIONS_PER_FOLDER} • 48 ч).`
+          )
+    );
+
+    setSourceType("folder");
+    setBulkText("");
+    setAddModalTab("single");
+    setShowAddModal(false);
+  };
+
+  const handleSaveQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingQuestionId && addModalTab === "bulk") {
+      handleSaveBulkQuestionsToFolder();
+      return;
+    }
+
+    if (!newQText.trim() || newOptions.some((opt) => !opt.trim())) return;
+
+    const cleanFolderName = modalFolderName.trim() || "Жаңы папка";
+    const now = Date.now();
+    setNowMs(now);
+    const expiresAtIso = new Date(now + FORTY_EIGHT_HOURS_MS).toISOString();
+
+    const cleanedOptions: [string, string, string, string] = [
+      newOptions[0].trim(),
+      newOptions[1].trim(),
+      newOptions[2].trim(),
+      newOptions[3].trim(),
+    ];
+
+    const { resolvedFolderId, nextFolders } = resolveOrCreateFolderForModal(
+      now,
+      expiresAtIso,
+      cleanFolderName,
+      modalFolderId
+    );
 
     const activeQuestionsNow = filterActiveFolderQuestions(folderQuestions, now);
     const folderCurrentCount = activeQuestionsNow.filter(
@@ -2960,9 +3166,8 @@ export default function BilimQuizPage() {
         isSingleViewportScreen ? "h-screen overflow-hidden" : "min-h-screen"
       }`}
     >
-      <div
-        className="fixed inset-0 bg-cover bg-center bg-no-repeat -z-10"
-        style={{ backgroundImage: `url('/imagesbilim-valley-bg.png')` }}
+      <div className="fixed inset-0 bg-cover bg-center bg-no-repeat -z-10"
+  style={{ backgroundImage: `url('/imagesbilim-valley-bg.png')` }}
       />
 
       <style jsx global>{`
@@ -3611,7 +3816,6 @@ export default function BilimQuizPage() {
                       </div>
                     </div>
 
-                    {/* ✅ Тандалган турга түз папка түзүү жана кошуу блогу */}
                     <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex gap-1.5 flex-1 min-w-[200px]">
@@ -4701,19 +4905,46 @@ export default function BilimQuizPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveQuestion}
-            className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4"
+            className="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-slate-800">
                 {editingQuestionId
                   ? tText("✏️ Суроону түзөтүү (редактор)", "✏️ Редактировать вопрос")
                   : tText("➕ Суроо кошуу / редактор", "➕ Добавить вопрос")}{" "}
                 ({tour}-{tText("тур", "тур")})
               </h3>
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 shrink-0">
                 {tText("⏳ 48 саат сакталат", "⏳ 48 часов")}
               </span>
             </div>
+
+            {!editingQuestionId && (
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setAddModalTab("single")}
+                  className={`py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    addModalTab === "single"
+                      ? "bg-white text-blue-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tText("Бирден кошуу", "По одному")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddModalTab("bulk")}
+                  className={`py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    addModalTab === "bulk"
+                      ? "bg-amber-400 text-slate-950 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tText("Көп суроону чогуу кошуу", "Добавить списком")}
+                </button>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -4735,82 +4966,182 @@ export default function BilimQuizPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {tText("Суроонун тексти", "Текст вопроса")}
-              </label>
-              <input
-                type="text"
-                required
-                value={newQText}
-                onChange={(e) => setNewQText(e.target.value)}
-                placeholder={tText(
-                  "Мисалы: Бишкек шаары кайсы өрөөндө жайгашкан?",
-                  "Например: В какой долине расположен Бишкек?"
-                )}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
+            {!editingQuestionId && addModalTab === "bulk" ? (
+              <div className="space-y-3">
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-[11px] text-amber-950 space-y-1">
+                  <p className="font-bold">
+                    {tText(
+                      "Формат (ар бир суроону бош сап менен бөлүңүз):",
+                      "Формат (разделяйте вопросы пустой строкой):"
+                    )}
+                  </p>
+                  <pre className="whitespace-pre-wrap font-mono text-[10px] bg-white/80 p-2 rounded-xl border border-amber-200">
+{`1. Кыргызстандын борбору кайсы?
+А) Бишкек*
+Б) Ош
+В) Талас
+Г) Нарын
+Жооп: А`}
+                  </pre>
+                </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {newOptions.map((opt, idx) => (
-                <div key={idx}>
+                <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    {tText("Вариант", "Вариант")} {OPTION_STYLES[idx].label}
+                    {tText("Суроолордун тексти", "Текст вопросов")}
+                  </label>
+                  <textarea
+                    rows={7}
+                    value={bulkText}
+                    onChange={(e) => setBulkText(e.target.value)}
+                    placeholder={tText(
+                      "Ушул жерге көп суроону чаптаңыз...",
+                      "Вставьте сюда список вопросов..."
+                    )}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs leading-relaxed"
+                  />
+                </div>
+
+                {parsedBulkQuestions.length > 0 && (
+                  <div className="border border-emerald-200 bg-emerald-50/70 rounded-2xl p-3 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setBulkPreviewOpen((v) => !v)}
+                      className="w-full flex items-center justify-between text-xs font-extrabold text-emerald-950 cursor-pointer"
+                    >
+                      <span>
+                        ✓ {tText("Таанылган суроолор:", "Распознано вопросов:")}{" "}
+                        {parsedBulkQuestions.length}
+                      </span>
+                      <span>{bulkPreviewOpen ? "▲" : "▼"}</span>
+                    </button>
+
+                    {bulkPreviewOpen && (
+                      <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                        {parsedBulkQuestions.map((pq, i) => (
+                          <div
+                            key={i}
+                            className="bg-white rounded-xl border border-emerald-200 px-3 py-1.5 text-xs"
+                          >
+                            <p className="font-bold text-slate-900">
+                              {i + 1}. {pq.question}
+                            </p>
+                            <p className="text-[11px] text-emerald-800 font-semibold mt-0.5">
+                              {tText("Туура жооп:", "Верно:")}{" "}
+                              {OPTION_STYLES[pq.correctIndex]?.label} •{" "}
+                              {pq.options[pq.correctIndex]}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddModal(false);
+                      setEditingQuestionId(null);
+                      setBulkText("");
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+                  >
+                    {tText("Жабуу", "Закрыть")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={parsedBulkQuestions.length === 0}
+                    onClick={handleSaveBulkQuestionsToFolder}
+                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-sm font-bold cursor-pointer"
+                  >
+                    {tText(
+                      `Папкага сактоо (${parsedBulkQuestions.length})`,
+                      `Сохранить в папку (${parsedBulkQuestions.length})`
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    {tText("Суроонун тексти", "Текст вопроса")}
                   </label>
                   <input
                     type="text"
                     required
-                    value={opt}
-                    onChange={(e) => {
-                      const copy = [...newOptions] as [string, string, string, string];
-                      copy[idx] = e.target.value;
-                      setNewOptions(copy);
-                    }}
-                    placeholder={`${tText("Жооп", "Ответ")} ${OPTION_STYLES[idx].label}`}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    value={newQText}
+                    onChange={(e) => setNewQText(e.target.value)}
+                    placeholder={tText(
+                      "Мисалы: Бишкек шаары кайсы өрөөндө жайгашкан?",
+                      "Например: В какой долине расположен Бишкек?"
+                    )}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
-              ))}
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                {tText("Туура жоопту тандаңыз", "Выберите правильный ответ")}
-              </label>
-              <select
-                value={newCorrect}
-                onChange={(e) => setNewCorrect(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
-              >
-                {OPTION_STYLES.map((st, idx) => (
-                  <option key={st.label} value={idx}>
-                    {tText("Вариант", "Вариант")} {st.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {newOptions.map((opt, idx) => (
+                    <div key={idx}>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {tText("Вариант", "Вариант")} {OPTION_STYLES[idx].label}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={opt}
+                        onChange={(e) => {
+                          const copy = [...newOptions] as [string, string, string, string];
+                          copy[idx] = e.target.value;
+                          setNewOptions(copy);
+                        }}
+                        placeholder={`${tText("Жооп", "Ответ")} ${OPTION_STYLES[idx].label}`}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddModal(false);
-                  setEditingQuestionId(null);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
-              >
-                {tText("Жабуу", "Закрыть")}
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
-              >
-                {editingQuestionId
-                  ? tText("Өзгөртүүнү сактоо", "Сохранить изменения")
-                  : tText("Папкага сактоо", "Сохранить в папку")}
-              </button>
-            </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    {tText("Туура жоопту тандаңыз", "Выберите правильный ответ")}
+                  </label>
+                  <select
+                    value={newCorrect}
+                    onChange={(e) => setNewCorrect(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                  >
+                    {OPTION_STYLES.map((st, idx) => (
+                      <option key={st.label} value={idx}>
+                        {tText("Вариант", "Вариант")} {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddModal(false);
+                      setEditingQuestionId(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+                  >
+                    {tText("Жабуу", "Закрыть")}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    {editingQuestionId
+                      ? tText("Өзгөртүүнү сактоо", "Сохранить изменения")
+                      : tText("Папкага сактоо", "Сохранить в папку")}
+                  </button>
+                </div>
+              </>
+            )}
           </form>
         </div>
       )}

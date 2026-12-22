@@ -56,6 +56,9 @@ interface BulkQuestionInput {
   question: string;
   options: [string, string, string, string];
   correctIndex: number;
+  correct_index?: number;
+  section_title?: string;
+  sectionTitle?: string;
 }
 
 interface LessonMaterialRow {
@@ -103,6 +106,100 @@ function getStorageSubjectFolder(rawSubject: string): string {
   if (rawSubject === "informatika") return "informatics";
   if (rawSubject === "matematika") return "math";
   return rawSubject;
+}
+
+function parseBulkTextQuestions(
+  rawText: string,
+  defaultSection?: string
+): {
+  items: Array<{
+    question: string;
+    options: [string, string, string, string];
+    correctIndex: number;
+    sectionTitle?: string;
+  }>;
+  error?: string;
+} {
+  const blocks = rawText
+    .replace(/\r\n/g, "\n")
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  if (blocks.length === 0) {
+    return { items: [], error: "Текст бош." };
+  }
+
+  const items: Array<{
+    question: string;
+    options: [string, string, string, string];
+    correctIndex: number;
+    sectionTitle?: string;
+  }> = [];
+
+  const optionRegex = /^(?:[АаAaБбBbВвCcГгDd1-4])[.)\]:-]\s*(.+)$/;
+  const answerRegex = /^(?:жооп|ответ|туура|correct)\s*[:=-]?\s*([АаAaБбBbВвCcГгDd1-4])/i;
+
+  for (let i = 0; i < blocks.length; i++) {
+    const lines = blocks[i]
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length < 5) {
+      return {
+        items: [],
+        error: `${i + 1}-блок толук эмес: суроо жана 4 вариант (А, Б, В, Г) керек.`,
+      };
+    }
+
+    let question = lines[0].replace(/^\d+[.)]\s*/, "").trim();
+    const options: string[] = [];
+    let correctIndex = 0;
+    let sectionTitle = defaultSection;
+
+    for (let j = 1; j < lines.length; j++) {
+      const line = lines[j];
+      const ansMatch = line.match(answerRegex);
+      if (ansMatch) {
+        const token = ansMatch[1].toUpperCase();
+        if (token === "А" || token === "A" || token === "1") correctIndex = 0;
+        else if (token === "Б" || token === "B" || token === "2") correctIndex = 1;
+        else if (token === "В" || token === "C" || token === "3") correctIndex = 2;
+        else if (token === "Г" || token === "D" || token === "4") correctIndex = 3;
+        continue;
+      }
+
+      const secMatch = line.match(/^(?:бөлүм|раздел)\s*[:=-]\s*(.+)$/i);
+      if (secMatch) {
+        sectionTitle = secMatch[1].trim();
+        continue;
+      }
+
+      const optMatch = line.match(optionRegex);
+      if (optMatch) {
+        options.push(optMatch[1].trim());
+      } else if (options.length === 0) {
+        question = `${question} ${line}`.trim();
+      }
+    }
+
+    if (!question || options.length !== 4 || options.some((o) => !o)) {
+      return {
+        items: [],
+        error: `${i + 1}-суроонун форматы туура эмес (суроо + 4 вариант болушу керек).`,
+      };
+    }
+
+    items.push({
+      question,
+      options: [options[0], options[1], options[2], options[3]],
+      correctIndex,
+      sectionTitle,
+    });
+  }
+
+  return { items };
 }
 
 async function translateQuestionBlock(params: {
@@ -187,8 +284,10 @@ export default function AdminQuestionsPage() {
   const [optionD, setOptionD] = useState("");
   const [correctIndex, setCorrectIndex] = useState(0);
 
-  // Көп суроону JSON менен бир басууда жүктөө
+  // Көп суроону бир басууда жүктөө (Чейректик тест)
+  const [bulkMode, setBulkMode] = useState<"json" | "text">("json");
   const [bulkJson, setBulkJson] = useState("");
+  const [bulkText, setBulkText] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
 
   // 1-бөлүк: Иштелме план / Презентация (12 саатта өчпөй туруктуу сакталат)
@@ -219,6 +318,11 @@ export default function AdminQuestionsPage() {
 
   const [diagRuQuestion, setDiagRuQuestion] = useState("");
   const [diagRuOptions, setDiagRuOptions] = useState(["", "", "", ""]);
+
+  // Диагностикалык тестке көп суроону бир жүктөө
+  const [diagBulkMode, setDiagBulkMode] = useState<"json" | "text">("json");
+  const [diagBulkInput, setDiagBulkInput] = useState("");
+  const [diagBulkSaving, setDiagBulkSaving] = useState(false);
 
   const [diagSaving, setDiagSaving] = useState(false);
   const [diagTranslating, setDiagTranslating] = useState(false);
@@ -387,61 +491,85 @@ export default function AdminQuestionsPage() {
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (!bulkJson.trim()) {
-      setErrorMsg("JSON массивин жазыңыз же чаптаңыз.");
-      return;
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(bulkJson);
-    } catch {
-      setErrorMsg(
-        "JSON форматы туура эмес. Кашааларды жана үтүрлөрдү текшериңиз."
-      );
-      return;
-    }
-
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      setErrorMsg(
-        "JSON маалыматы бош эмес массив [...] түрүндө болушу керек."
-      );
-      return;
-    }
-
     const rowsToInsert: Record<string, unknown>[] = [];
-    for (let i = 0; i < parsed.length; i++) {
-      const item = parsed[i] as BulkQuestionInput;
-      const q = typeof item?.question === "string" ? item.question.trim() : "";
-      const opts = Array.isArray(item?.options)
-        ? item.options.map((o) => String(o ?? "").trim())
-        : [];
-      const cIdx = Number(item?.correctIndex);
 
-      if (
-        !q ||
-        opts.length !== 4 ||
-        opts.some((o) => !o) ||
-        ![0, 1, 2, 3].includes(cIdx)
-      ) {
+    if (bulkMode === "json") {
+      if (!bulkJson.trim()) {
+        setErrorMsg("JSON массивин жазыңыз же чаптаңыз.");
+        return;
+      }
+
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(bulkJson);
+      } catch {
         setErrorMsg(
-          `${
-            i + 1
-          }-суроонун форматы туура эмес. Ар бир суроодо question, 4 варианттуу options жана 0..3 аралыгындагы correctIndex болушу керек.`
+          "JSON форматы туура эмес. Кашааларды жана үтүрлөрдү текшериңиз."
         );
         return;
       }
 
-      rowsToInsert.push({
-        grade: selectedGrade,
-        subject: selectedSubject,
-        quarter: selectedQuarter,
-        question: q,
-        options: opts,
-        correct_index: cIdx,
-        author_role: "admin",
-        teacher_id: null,
-      });
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        setErrorMsg(
+          "JSON маалыматы бош эмес массив [...] түрүндө болушу керек."
+        );
+        return;
+      }
+
+      for (let i = 0; i < parsed.length; i++) {
+        const item = parsed[i] as BulkQuestionInput;
+        const q = typeof item?.question === "string" ? item.question.trim() : "";
+        const opts = Array.isArray(item?.options)
+          ? item.options.map((o) => String(o ?? "").trim())
+          : [];
+        const rawIdx =
+          item?.correctIndex !== undefined ? item.correctIndex : item?.correct_index;
+        const cIdx = Number(rawIdx);
+
+        if (
+          !q ||
+          opts.length !== 4 ||
+          opts.some((o) => !o) ||
+          ![0, 1, 2, 3].includes(cIdx)
+        ) {
+          setErrorMsg(
+            `${
+              i + 1
+            }-суроонун форматы туура эмес. Ар бир суроодо question, 4 варианттуу options жана 0..3 аралыгындагы correctIndex болушу керек.`
+          );
+          return;
+        }
+
+        rowsToInsert.push({
+          grade: selectedGrade,
+          subject: selectedSubject,
+          quarter: selectedQuarter,
+          question: q,
+          options: opts,
+          correct_index: cIdx,
+          author_role: "admin",
+          teacher_id: null,
+        });
+      }
+    } else {
+      const parsedText = parseBulkTextQuestions(bulkText);
+      if (parsedText.error || parsedText.items.length === 0) {
+        setErrorMsg(parsedText.error || "Тексттен суроолор табылган жок.");
+        return;
+      }
+
+      for (const item of parsedText.items) {
+        rowsToInsert.push({
+          grade: selectedGrade,
+          subject: selectedSubject,
+          quarter: selectedQuarter,
+          question: item.question,
+          options: item.options,
+          correct_index: item.correctIndex,
+          author_role: "admin",
+          teacher_id: null,
+        });
+      }
     }
 
     setBulkSaving(true);
@@ -470,12 +598,120 @@ export default function AdminQuestionsPage() {
       setErrorMsg("Көп суроону сактоодо ката кетти: " + error.message);
     } else if (data) {
       setQuestions((prev) => [...prev, ...(data as DbQuestionRow[])]);
-      setBulkJson("");
+      if (bulkMode === "json") setBulkJson("");
+      else setBulkText("");
       setSuccessMsg(
         `✓ ${data.length} админ суроосу тандалган бөлүмгө туруктуу кошулду.`
       );
     }
     setBulkSaving(false);
+  }
+
+  async function handleBulkDiagnosticImport() {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (!diagBulkInput.trim()) {
+      setErrorMsg("Диагностикалык суроолордун тизмесин (JSON же текст) жазыңыз.");
+      return;
+    }
+
+    const gradeKey = formatGradeTitle(selectedGrade);
+    const defaultSection =
+      diagLang === "ru"
+        ? diagSectionRu.trim() || "Раздел 1"
+        : diagSectionKy.trim() || "1-бөлүм";
+
+    const rowsToInsert: Record<string, unknown>[] = [];
+
+    if (diagBulkMode === "json") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(diagBulkInput);
+      } catch {
+        setErrorMsg("JSON форматы туура эмес.");
+        return;
+      }
+
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        setErrorMsg("JSON массив [...] түрүндө болушу керек.");
+        return;
+      }
+
+      for (let i = 0; i < parsed.length; i++) {
+        const item = parsed[i] as BulkQuestionInput;
+        const q = typeof item?.question === "string" ? item.question.trim() : "";
+        const opts = Array.isArray(item?.options)
+          ? item.options.map((o) => String(o ?? "").trim())
+          : [];
+        const rawIdx =
+          item?.correctIndex !== undefined ? item.correctIndex : item?.correct_index;
+        const cIdx = Number(rawIdx);
+        const sec = String(
+          item?.section_title ?? item?.sectionTitle ?? defaultSection
+        ).trim();
+
+        if (
+          !q ||
+          opts.length !== 4 ||
+          opts.some((o) => !o) ||
+          ![0, 1, 2, 3].includes(cIdx)
+        ) {
+          setErrorMsg(
+            `${i + 1}-диагностикалык суроонун форматы туура эмес.`
+          );
+          return;
+        }
+
+        rowsToInsert.push({
+          class_grade: gradeKey,
+          subject: selectedSubject,
+          section_title: sec || defaultSection,
+          lang: diagLang,
+          question_text: q,
+          options: opts,
+          correct_index: cIdx,
+        });
+      }
+    } else {
+      const parsedText = parseBulkTextQuestions(diagBulkInput, defaultSection);
+      if (parsedText.error || parsedText.items.length === 0) {
+        setErrorMsg(parsedText.error || "Тексттен суроолор табылган жок.");
+        return;
+      }
+
+      for (const item of parsedText.items) {
+        rowsToInsert.push({
+          class_grade: gradeKey,
+          subject: selectedSubject,
+          section_title: item.sectionTitle || defaultSection,
+          lang: diagLang,
+          question_text: item.question,
+          options: item.options,
+          correct_index: item.correctIndex,
+        });
+      }
+    }
+
+    setDiagBulkSaving(true);
+    const { data, error } = await supabase
+      .from("diagnostic_questions")
+      .insert(rowsToInsert)
+      .select();
+
+    if (error) {
+      setErrorMsg(
+        `Көп диагностикалык суроону сактоодо ката кетти: ${error.message}`
+      );
+    } else if (data) {
+      const inserted = data as DiagnosticQuestionRow[];
+      setDiagQuestions((prev) => [...prev, ...inserted]);
+      setDiagBulkInput("");
+      setSuccessMsg(
+        `✓ ${inserted.length} диагностикалык суроо (${diagLang}) базага сакталды.`
+      );
+    }
+    setDiagBulkSaving(false);
   }
 
   async function handleDelete(id: string) {
@@ -815,7 +1051,6 @@ export default function AdminQuestionsPage() {
       </header>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Класс, предмет жана чейрек тандоо */}
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
           <h1 className="text-xl sm:text-2xl font-extrabold mb-1">
             Тест суроолорун жана иштелме пландарды борборлоштуруп башкаруу
@@ -892,7 +1127,7 @@ export default function AdminQuestionsPage() {
           </div>
         )}
 
-        {/* 1. Сабактын иштелмеси / Презентация кошуу (12 саатта өчпөйт) */}
+        {/* 1. Сабактын иштелмеси / Презентация кошуу */}
         <form
           onSubmit={handleAddLessonMaterial}
           className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4"
@@ -992,7 +1227,7 @@ export default function AdminQuestionsPage() {
           </div>
         </form>
 
-        {/* Тандалган бөлүмдөгү сабактын иштелмелери жана презентациялары */}
+        {/* Базадагы иштелме пландар жана презентациялар */}
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
           <h2 className="text-lg font-extrabold">
             🗂️ Базадагы иштелме пландар жана презентациялар ({gradeLabel} •{" "}
@@ -1151,25 +1386,71 @@ export default function AdminQuestionsPage() {
           </div>
         </form>
 
-        {/* Чейректик тестке бир нече суроону JSON менен жүктөө */}
+        {/* Чейректик тестке бир нече суроону тез жүктөө (JSON / Текст) */}
         <form
           onSubmit={handleBulkImport}
           className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3"
         >
-          <h2 className="text-lg font-extrabold">
-            ⚡ Бир нече суроону тез жүктөө (JSON)
-          </h2>
-          <p className="text-xs text-slate-500">
-            <code>correctIndex</code> мааниси: <code>0</code> = А,{" "}
-            <code>1</code> = Б, <code>2</code> = В, <code>3</code> = Г.
-          </p>
-          <textarea
-            rows={5}
-            value={bulkJson}
-            onChange={(e) => setBulkJson(e.target.value)}
-            placeholder={`[\n  {\n    "question": "Суроонун тексти?",\n    "options": ["А жооп", "Б жооп", "В жооп", "Г жооп"],\n    "correctIndex": 0\n  }\n]`}
-            className="w-full rounded-xl border border-slate-300 p-3.5 text-xs font-mono"
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold">
+              ⚡ Бир нече суроону тез жүктөө
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkMode("json")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  bulkMode === "json"
+                    ? "bg-indigo-600 text-white"
+                    : "border border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkMode("text")}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  bulkMode === "text"
+                    ? "bg-indigo-600 text-white"
+                    : "border border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                Текст (1, 2, 3...)
+              </button>
+            </div>
+          </div>
+
+          {bulkMode === "json" ? (
+            <>
+              <p className="text-xs text-slate-500">
+                <code>correctIndex</code> мааниси: <code>0</code> = А,{" "}
+                <code>1</code> = Б, <code>2</code> = В, <code>3</code> = Г.
+              </p>
+              <textarea
+                rows={5}
+                value={bulkJson}
+                onChange={(e) => setBulkJson(e.target.value)}
+                placeholder={`[\n  {\n    "question": "Суроонун тексти?",\n    "options": ["А жооп", "Б жооп", "В жооп", "Г жооп"],\n    "correctIndex": 0\n  }\n]`}
+                className="w-full rounded-xl border border-slate-300 p-3.5 text-xs font-mono"
+              />
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-slate-500">
+                Ар бир суроону бош сап менен бөлүңүз. Акырына{" "}
+                <code>Жооп: А</code> деп жазсаңыз болот.
+              </p>
+              <textarea
+                rows={6}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={`1. Суроонун тексти?\nА) 1-вариант\nБ) 2-вариант\nВ) 3-вариант\nГ) 4-вариант\nЖооп: А\n\n2. Экинчи суроо?\nА) Вариант 1\nБ) Вариант 2\nВ) Вариант 3\nГ) Вариант 4\nЖооп: В`}
+                className="w-full rounded-xl border border-slate-300 p-3.5 text-xs"
+              />
+            </>
+          )}
+
           <button
             type="submit"
             disabled={bulkSaving}
@@ -1414,6 +1695,64 @@ export default function AdminQuestionsPage() {
                 ? "Сакталууда..."
                 : "Диагностикалык суроону сактоо"}
             </button>
+          </div>
+
+          {/* Диагностикалык тестке көп суроону бир жүктөө */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800">
+                ⚡ Көп диагностикалык суроону бир жүктөө ({diagLang})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDiagBulkMode("json")}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    diagBulkMode === "json"
+                      ? "bg-indigo-600 text-white"
+                      : "border border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiagBulkMode("text")}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    diagBulkMode === "text"
+                      ? "bg-indigo-600 text-white"
+                      : "border border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  Текст
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              rows={4}
+              value={diagBulkInput}
+              onChange={(e) => setDiagBulkInput(e.target.value)}
+              placeholder={
+                diagBulkMode === "json"
+                  ? `[\n  {\n    "section_title": "1-бөлүм",\n    "question": "Суроо?",\n    "options": ["А", "Б", "В", "Г"],\n    "correctIndex": 0\n  }\n]`
+                  : `1. Суроо?\nА) Вариант 1\nБ) Вариант 2\nВ) Вариант 3\nГ) Вариант 4\nЖооп: А`
+              }
+              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs font-mono"
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={diagBulkSaving}
+                onClick={handleBulkDiagnosticImport}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-xl cursor-pointer disabled:opacity-60"
+              >
+                {diagBulkSaving
+                  ? "Жүктөлүүдө..."
+                  : "Диагностикалык тизмени жүктөө"}
+              </button>
+            </div>
           </div>
 
           {/* Тандалган тилдеги диагностикалык суроолордун тизмеси */}

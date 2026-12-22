@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Snowfall } from "./components/Snowfall";
+import { LanguageProvider } from "./language-context";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,14 +20,14 @@ export const metadata: Metadata = {
     template: "%s | Bilimbulagy-Мугалимдерге жардамчы",
   },
   description:
-    "1–11-класстар үчүн сабактын иштемелери, презентациялар, тесттер жана интерактивдүү билим берүүчү оюндар.",
+    "1–11-класстар үчүн сабактын иштелмелери, презентациялар, чейректик жана диагностикалык тесттер, ИИ куралдары, 3D моделдер жана интерактивдүү оюндар.",
   icons: {
     icon: [
-      { url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" },
-      { url: "/favicon.ico?v=2" },
+      { url: "/iog.png?v=3", sizes: "96x96", type: "image/png" },
+      { url: "/favicon.ico?v=3" },
     ],
-    shortcut: [{ url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" }],
-    apple: [{ url: "/logo-96.png?v=2", sizes: "96x96", type: "image/png" }],
+    shortcut: [{ url: "/log.png?v=3", sizes: "96x96", type: "image/png" }],
+    apple: [{ url: "/log.png?v=3", sizes: "96x96", type: "image/png" }],
   },
 };
 
@@ -38,7 +40,12 @@ export default function RootLayout({
       translate="no"
       className={`${geistSans.variable} ${geistMono.variable} notranslate h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <LanguageProvider>
+          <Snowfall count={40} />
+          {children}
+        </LanguageProvider>
+      </body>
     </html>
   );
 }
