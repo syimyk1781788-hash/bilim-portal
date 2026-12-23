@@ -650,7 +650,7 @@ function buildBaseQuarterQuestions(
         sectionTitle: "",
         questionNumber: idx + 1,
         questionText: cleanQuestionDisplayText(
-          String(row.question_text ?? row.questionText ?? "")
+          String(row.question ?? row.question_text ?? row.questionText ?? "")
         ),
         options:
           opts.length > 0
@@ -842,15 +842,20 @@ function QuarterTestContent() {
     const sessionParam = sp.get("session");
     const isStudent = sp.get("student") === "1" || sp.get("role") === "student";
 
+    if (teacherParam) {
+      setTeacherKey(teacherParam);
+    }
+    if (sessionParam) {
+      setSessionId(sessionParam);
+    }
+
     if (isStudent) {
       setIsStudentLink(true);
       setShowTestForm(true);
-      if (teacherParam) setTeacherKey(teacherParam);
-      if (sessionParam) setSessionId(sessionParam);
-    } else {
+    } else if (!teacherParam) {
       resolveTeacherAccountKey().then((k) => {
-        setTeacherKey(teacherParam || k);
-        setSessionId(sessionParam || k);
+        setTeacherKey(k);
+        setSessionId((prev) => (prev === "default" ? k : prev));
       });
     }
   }, []);
@@ -1041,19 +1046,26 @@ function QuarterTestContent() {
   const loadQuarterData = useCallback(async () => {
     setLoadingQuestions(true);
 
+    // 1) Базадагы чейректик суроолорду жаңы схема (`grade`, `quarter`, `created_at`) менен окуу
     let dbRows: any[] = [];
     try {
-      const { data } = await supabase
+      const gradeQueryValue = rawGrade.replace(/-класс$/i, "").trim();
+      const { data, error } = await supabase
         .from("quarter_test_questions")
         .select("*")
-        .eq("class_grade", gradeLabel)
+        .in("grade", [gradeQueryValue, gradeLabel])
         .eq("subject", subjectInfo.slug)
-        .eq("lang", lang);
-      if (Array.isArray(data)) {
+        .eq("quarter", quarter)
+        .eq("lang", lang)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        console.error("quarter_test_questions query error:", error.message);
+      } else if (Array.isArray(data)) {
         dbRows = data;
       }
-    } catch {
-      // fallback below
+    } catch (err) {
+      console.error("quarter_test_questions fallback error:", err);
     }
 
     setBaseQuestions(
@@ -1143,6 +1155,7 @@ function QuarterTestContent() {
 
     setSubmissions(localSubs);
   }, [
+    rawGrade,
     teacherKey,
     effectiveSessionId,
     gradeLabel,
@@ -1388,8 +1401,11 @@ function QuarterTestContent() {
 
     setBulkSaving(true);
     try {
-      const ownerKey = teacherKey || (await resolveTeacherAccountKey());
-      if (!teacherKey) setTeacherKey(ownerKey);
+      const ownerKey =
+        teacherKey && teacherKey !== "pending-teacher"
+          ? teacherKey
+          : await resolveTeacherAccountKey();
+      setTeacherKey(ownerKey);
 
       const now = new Date();
       const expiresAt = new Date(now.getTime() + FORTY_EIGHT_HOURS_MS);
@@ -1419,8 +1435,9 @@ function QuarterTestContent() {
       setTeacherQuestions(nextList);
       if (typeof window !== "undefined") {
         try {
+          const mobileStorageKey = `bilim_quarter_teacher_qs_48h:${ownerKey}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`;
           window.localStorage.setItem(
-            customQuestionsKey,
+            mobileStorageKey,
             JSON.stringify(nextList)
           );
         } catch {
@@ -1428,25 +1445,30 @@ function QuarterTestContent() {
         }
       }
 
+      let dbErrText: string | null = null;
       try {
-        await supabase.from("quarter_teacher_questions").insert(
-          newItems.map((item) => ({
-            id: item.id,
-            teacher_id: ownerKey,
-            class_grade: gradeLabel,
-            subject: subjectInfo.slug,
-            quarter: item.quarter,
-            lang,
-            section_title: item.sectionTitle,
-            question_text: item.questionText,
-            options: item.options,
-            correct_index: item.correctIndex,
-            created_at: item.createdAt,
-            expires_at: item.expiresAt,
-          }))
-        );
-      } catch {
-        // ignore if table not created yet
+        const { error: insertErr } = await supabase
+          .from("quarter_teacher_questions")
+          .upsert(
+            newItems.map((item) => ({
+              id: item.id,
+              teacher_id: ownerKey,
+              class_grade: gradeLabel,
+              subject: subjectInfo.slug,
+              quarter: item.quarter,
+              lang,
+              section_title: item.sectionTitle,
+              question_text: item.questionText,
+              options: item.options,
+              correct_index: item.correctIndex,
+              created_at: item.createdAt,
+              expires_at: item.expiresAt,
+            })),
+            { onConflict: "id" }
+          );
+        if (insertErr) dbErrText = insertErr.message;
+      } catch (err: any) {
+        dbErrText = err?.message || "белгисиз ката";
       }
 
       setBulkRawText("");
@@ -1455,7 +1477,9 @@ function QuarterTestContent() {
       setTestSource("teacher");
       setShowTeacherList(true);
       setStatusMsg(
-        `${t.bulkAddedPrefix} ${newItems.length} ${t.questionsUnit}. ${t.customQAdded}`
+        dbErrText
+          ? `${t.bulkAddedPrefix} ${newItems.length} ${t.questionsUnit} (түзмөктө сакталды; база катасы: ${dbErrText})`
+          : `${t.bulkAddedPrefix} ${newItems.length} ${t.questionsUnit}. ${t.customQAdded}`
       );
     } finally {
       setBulkSaving(false);
@@ -1474,12 +1498,16 @@ function QuarterTestContent() {
       return;
     }
 
-    const ownerKey = teacherKey || (await resolveTeacherAccountKey());
-    if (!teacherKey) setTeacherKey(ownerKey);
+    const ownerKey =
+      teacherKey && teacherKey !== "pending-teacher"
+        ? teacherKey
+        : await resolveTeacherAccountKey();
+    setTeacherKey(ownerKey);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + FORTY_EIGHT_HOURS_MS);
     const topicLabel = customTopic.trim();
+    const mobileStorageKey = `bilim_quarter_teacher_qs_48h:${ownerKey}:${gradeLabel}:${subjectInfo.slug}:q${quarter}:${lang}`;
 
     if (editingQuestionId) {
       const targetExisting = teacherQuestions.find(
@@ -1507,7 +1535,7 @@ function QuarterTestContent() {
       if (typeof window !== "undefined") {
         try {
           window.localStorage.setItem(
-            customQuestionsKey,
+            mobileStorageKey,
             JSON.stringify(nextList)
           );
         } catch {
@@ -1515,8 +1543,9 @@ function QuarterTestContent() {
         }
       }
 
+      let dbErrText: string | null = null;
       try {
-        await supabase
+        const { error: updErr } = await supabase
           .from("quarter_teacher_questions")
           .update({
             section_title: topicLabel,
@@ -1526,8 +1555,9 @@ function QuarterTestContent() {
           })
           .eq("id", editingQuestionId)
           .eq("teacher_id", ownerKey);
-      } catch {
-        // ignore if table not created yet
+        if (updErr) dbErrText = updErr.message;
+      } catch (err: any) {
+        dbErrText = err?.message || "белгисиз ката";
       }
 
       setEditingQuestionId(null);
@@ -1537,7 +1567,11 @@ function QuarterTestContent() {
       setCustomCorrectIndex(0);
       setTestSource("teacher");
       setShowTeacherList(true);
-      setStatusMsg(t.customQUpdated);
+      setStatusMsg(
+        dbErrText
+          ? `Түзмөктө жаңыланды; база катасы: ${dbErrText}`
+          : t.customQUpdated
+      );
       return;
     }
 
@@ -1565,29 +1599,36 @@ function QuarterTestContent() {
     setTeacherQuestions(nextList);
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.setItem(customQuestionsKey, JSON.stringify(nextList));
+        window.localStorage.setItem(mobileStorageKey, JSON.stringify(nextList));
       } catch {
         // ignore
       }
     }
 
+    let dbErrText: string | null = null;
     try {
-      await supabase.from("quarter_teacher_questions").insert({
-        id: newItem.id,
-        teacher_id: ownerKey,
-        class_grade: gradeLabel,
-        subject: subjectInfo.slug,
-        quarter: newItem.quarter,
-        lang,
-        section_title: topicLabel,
-        question_text: newItem.questionText,
-        options: newItem.options,
-        correct_index: newItem.correctIndex,
-        created_at: newItem.createdAt,
-        expires_at: newItem.expiresAt,
-      });
-    } catch {
-      // ignore if table not created yet
+      const { error: insErr } = await supabase
+        .from("quarter_teacher_questions")
+        .upsert(
+          {
+            id: newItem.id,
+            teacher_id: ownerKey,
+            class_grade: gradeLabel,
+            subject: subjectInfo.slug,
+            quarter: newItem.quarter,
+            lang,
+            section_title: topicLabel,
+            question_text: newItem.questionText,
+            options: newItem.options,
+            correct_index: newItem.correctIndex,
+            created_at: newItem.createdAt,
+            expires_at: newItem.expiresAt,
+          },
+          { onConflict: "id" }
+        );
+      if (insErr) dbErrText = insErr.message;
+    } catch (err: any) {
+      dbErrText = err?.message || "белгисиз ката";
     }
 
     setCustomTopic("");
@@ -1596,7 +1637,11 @@ function QuarterTestContent() {
     setCustomCorrectIndex(0);
     setTestSource("teacher");
     setShowTeacherList(true);
-    setStatusMsg(t.customQAdded);
+    setStatusMsg(
+      dbErrText
+        ? `Суроо түзмөктө сакталды; база катасы: ${dbErrText}`
+        : t.customQAdded
+    );
   };
 
   const handleDeleteTeacherQuestion = async (id: string) => {
@@ -2594,6 +2639,7 @@ function QuarterTestContent() {
                       value={bulkTopic}
                       onChange={(e) => setBulkTopic(e.target.value)}
                       placeholder={t.topicPlaceholder}
+                      autoCapitalize="sentences"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
                     />
                   </div>
@@ -2610,6 +2656,7 @@ function QuarterTestContent() {
                         if (bulkPreview.length > 0) setBulkPreview([]);
                       }}
                       placeholder={t.bulkPlaceholder}
+                      autoCapitalize="sentences"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold"
                     />
                   </div>
@@ -2689,6 +2736,7 @@ function QuarterTestContent() {
                       value={customTopic}
                       onChange={(e) => setCustomTopic(e.target.value)}
                       placeholder={t.topicPlaceholder}
+                      autoCapitalize="sentences"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
                     />
                   </div>
@@ -2702,6 +2750,7 @@ function QuarterTestContent() {
                       value={customQuestionText}
                       onChange={(e) => setCustomQuestionText(e.target.value)}
                       placeholder={t.qTextPlaceholder}
+                      autoCapitalize="sentences"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
                     />
                   </div>
@@ -2723,6 +2772,7 @@ function QuarterTestContent() {
                           placeholder={`${t.optLabel} ${String.fromCharCode(
                             65 + idx
                           )}`}
+                          autoCapitalize="sentences"
                           className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
                         />
                       </div>
