@@ -23,11 +23,11 @@ export const metadata: Metadata = {
     "1–11-класстар үчүн сабактын иштелмелери, презентациялар, чейректик жана диагностикалык тесттер, ИИ куралдары, 3D моделдер жана интерактивдүү оюндар.",
   icons: {
     icon: [
-      { url: "/iog.png?v=3", sizes: "96x96", type: "image/png" },
-      { url: "/favicon.ico?v=3" },
+      { url: "/logoooo.png?v=4", type: "image/png" },
+      { url: "/favicon.ico?v=4" },
     ],
-    shortcut: [{ url: "/log.png?v=3", sizes: "96x96", type: "image/png" }],
-    apple: [{ url: "/log.png?v=3", sizes: "96x96", type: "image/png" }],
+    shortcut: [{ url: "/logoooo.png?v=4", type: "image/png" }],
+    apple: [{ url: "/logoooo.png?v=4", type: "image/png" }],
   },
 };
 

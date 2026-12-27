@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -103,7 +103,7 @@ const BG_MUSIC_URL =
 
 const UI_TEXT = {
   ky: {
-    backGames: "← Оюндарга",
+    backGames: "← Артка",
     backSubjects: "← Сабактар",
     brand: "Билим Булагы · Бокс-Викторина 360°",
     soundOn: "🔊 Үн күйүк",
@@ -152,7 +152,7 @@ const UI_TEXT = {
     dbCountSuffix: "суроо",
   },
   ru: {
-    backGames: "← К играм",
+    backGames: "← Назад",
     backSubjects: "← Предметы",
     brand: "Билим Булагы · Бокс-Викторина 360°",
     soundOn: "🔊 Звук вкл",
@@ -966,7 +966,7 @@ function TeamOverlayPanel({
   return (
     <div
       style={{ borderColor: `${hexCss}88` }}
-      className="pointer-events-auto flex w-full sm:w-[270px] lg:w-[244px] shrink-0 flex-col rounded-2xl border backdrop-blur-md shadow-2xl overflow-hidden bg-slate-950/88 touch-manipulation"
+      className="pointer-events-auto flex w-full max-w-[360px] sm:w-[270px] lg:w-[244px] xl:w-[268px] shrink-0 flex-col rounded-2xl border backdrop-blur-md shadow-2xl overflow-hidden bg-slate-950/88 touch-manipulation"
     >
       <div style={{ backgroundColor: `${hexCss}e6` }} className="px-3 py-2 text-white">
         <div className="flex items-center justify-between gap-2 text-xs md:text-sm font-black">
@@ -992,6 +992,7 @@ function TeamOverlayPanel({
             {question.options[lang].map((opt, idx) => (
               <button
                 key={idx}
+                type="button"
                 disabled={disabled}
                 onClick={() => onSelectChoice(idx)}
                 style={{ borderColor: `${hexCss}66` }}
@@ -1016,6 +1017,7 @@ function TeamOverlayPanel({
               {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
                 <button
                   key={d}
+                  type="button"
                   disabled={disabled}
                   onClick={() => onDigit(d)}
                   className="rounded-lg bg-slate-800/95 py-2.5 lg:py-1.5 text-sm font-black text-white hover:bg-slate-700 active:scale-95 cursor-pointer disabled:opacity-50 touch-manipulation"
@@ -1024,6 +1026,7 @@ function TeamOverlayPanel({
                 </button>
               ))}
               <button
+                type="button"
                 disabled={disabled}
                 onClick={onClear}
                 className="rounded-lg bg-rose-900/85 py-2.5 lg:py-1.5 text-sm font-black text-rose-200 active:scale-95 cursor-pointer disabled:opacity-50 touch-manipulation"
@@ -1031,6 +1034,7 @@ function TeamOverlayPanel({
                 C
               </button>
               <button
+                type="button"
                 disabled={disabled}
                 onClick={() => onDigit("0")}
                 className="rounded-lg bg-slate-800/95 py-2.5 lg:py-1.5 text-sm font-black text-white hover:bg-slate-700 active:scale-95 cursor-pointer disabled:opacity-50 touch-manipulation"
@@ -1038,6 +1042,7 @@ function TeamOverlayPanel({
                 0
               </button>
               <button
+                type="button"
                 disabled={disabled}
                 onClick={onSubmitNumeric}
                 style={{ backgroundColor: hexCss }}
@@ -1054,6 +1059,7 @@ function TeamOverlayPanel({
 }
 
 export default function BoxingQuizPage() {
+  const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const mutedRef = useRef(false);
@@ -1139,6 +1145,18 @@ export default function BoxingQuizPage() {
   const displayTeam1Name = team1Name.trim() || t.team1;
   const displayTeam2Name = team2Name.trim() || t.team2;
 
+  const handleBackOneStep = useCallback(() => {
+    if (typeof window !== "undefined") {
+      const sameOriginRef =
+        document.referrer && document.referrer.startsWith(window.location.origin);
+      if (window.history.length > 1 || sameOriginRef) {
+        router.back();
+        return;
+      }
+    }
+    router.replace("/");
+  }, [router]);
+
   useEffect(() => {
     hpSpritesRef.current.blueUpdate?.(blueHp);
   }, [blueHp]);
@@ -1150,18 +1168,26 @@ export default function BoxingQuizPage() {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    supabase
-      .from("boxing_questions")
-      .select("subject")
-      .eq("is_active", true)
-      .then(({ data, error }) => {
-        if (!active || error || !data) return;
-        const counts: Partial<Record<SubjectId, number>> = {};
-        for (const row of data as { subject: SubjectId }[]) {
-          counts[row.subject] = (counts[row.subject] ?? 0) + 1;
-        }
-        setDbCounts(counts);
-      });
+
+    Promise.all(
+      SUBJECTS.map(async (subj) => {
+        const { count, error } = await supabase
+          .from("boxing_questions")
+          .select("id", { count: "exact", head: true })
+          .eq("subject", subj.id)
+          .eq("is_active", true);
+
+        return { id: subj.id, count: error ? 0 : count ?? 0 };
+      })
+    ).then((results) => {
+      if (!active) return;
+      const counts: Partial<Record<SubjectId, number>> = {};
+      for (const row of results) {
+        counts[row.id] = row.count;
+      }
+      setDbCounts(counts);
+    });
+
     return () => {
       active = false;
     };
@@ -1645,11 +1671,16 @@ export default function BoxingQuizPage() {
 
     const onResize = () => {
       if (!container) return;
-      camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
+      const w = container.clientWidth;
+      const h = Math.max(1, container.clientHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(w, h);
     };
     window.addEventListener("resize", onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(container);
 
     let rafId = 0;
     let prev = performance.now();
@@ -1772,13 +1803,13 @@ export default function BoxingQuizPage() {
       const blueHitCurve = Math.sin(st.blueHit * Math.PI);
       const redHitCurve = Math.sin(st.redHit * Math.PI);
 
-      const blueForward = st.blueAttack > 0 ? blueCurve * 0.68 : 0;
+      const blueForward = st.blueAttack > 0 ? blueCurve * 0.95 : 0;
       const blueRecoil = st.blueHit > 0 ? -blueHitCurve * 0.48 : 0;
       blueGroup.position.x = -BASE_X + blueForward + blueRecoil + blueRetreatX;
       blueGroup.position.y = Math.abs(Math.sin(elapsed * 3.8)) * 0.04;
       blueGroup.rotation.z = blueHitCurve * 0.19 - blueCurve * 0.06;
 
-      const redForward = st.redAttack > 0 ? -redCurve * 0.68 : 0;
+      const redForward = st.redAttack > 0 ? -redCurve * 0.95 : 0;
       const redRecoil = st.redHit > 0 ? redHitCurve * 0.48 : 0;
       redGroup.position.x = BASE_X + redForward + redRecoil + redRetreatX;
       redGroup.position.y = Math.abs(Math.sin(elapsed * 3.8 + 1.2)) * 0.04;
@@ -1807,6 +1838,7 @@ export default function BoxingQuizPage() {
       cancelAnimationFrame(rafId);
       if (blueReturnTimer !== null) window.clearTimeout(blueReturnTimer);
       if (redReturnTimer !== null) window.clearTimeout(redReturnTimer);
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", onResize);
       controls.dispose();
       hitFlashGeo.dispose();
@@ -1916,12 +1948,13 @@ export default function BoxingQuizPage() {
   return (
     <div
       ref={rootRef}
-      className="min-h-screen w-full bg-slate-950 text-white flex flex-col select-none"
+      className="min-h-[100dvh] w-full bg-slate-950 text-white flex flex-col select-none touch-manipulation"
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-3 md:px-4 py-2.5">
         <div className="flex items-center gap-2 md:gap-3">
           {screen === "arena" ? (
             <button
+              type="button"
               onClick={() => {
                 clearAllTimers();
                 winnerRef.current = null;
@@ -1934,17 +1967,18 @@ export default function BoxingQuizPage() {
                 setScreen("lobby");
                 syncBgMusic(false);
               }}
-              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
             >
               {t.backSubjects}
             </button>
           ) : (
-            <Link
-              href="/games"
-              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700"
+            <button
+              type="button"
+              onClick={handleBackOneStep}
+              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
             >
               {t.backGames}
-            </Link>
+            </button>
           )}
           <span className="text-xs md:text-sm font-black tracking-wide text-amber-300">
             {t.brand}
@@ -1961,16 +1995,18 @@ export default function BoxingQuizPage() {
         <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
           <div className="flex rounded-lg bg-slate-800 p-0.5 text-xs font-black">
             <button
+              type="button"
               onClick={() => setLang("ky")}
-              className={`rounded-md px-2.5 py-1 cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 cursor-pointer touch-manipulation ${
                 lang === "ky" ? "bg-amber-400 text-slate-950" : "text-slate-300"
               }`}
             >
               КЫР
             </button>
             <button
+              type="button"
               onClick={() => setLang("ru")}
-              className={`rounded-md px-2.5 py-1 cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 cursor-pointer touch-manipulation ${
                 lang === "ru" ? "bg-amber-400 text-slate-950" : "text-slate-300"
               }`}
             >
@@ -1981,29 +2017,33 @@ export default function BoxingQuizPage() {
           {screen === "arena" && (
             <>
               <button
+                type="button"
                 onClick={() => cameraPresetRef.current?.("front")}
-                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
               >
                 {t.front}
               </button>
               <button
+                type="button"
                 onClick={() => cameraPresetRef.current?.("side")}
-                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
               >
                 {t.side}
               </button>
               <button
+                type="button"
                 onClick={() => cameraPresetRef.current?.("top")}
-                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
               >
                 {t.top}
               </button>
               <button
+                type="button"
                 onClick={() => {
                   autoOrbitRef.current = !autoOrbitRef.current;
                   setAutoOrbit(autoOrbitRef.current);
                 }}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer touch-manipulation ${
                   autoOrbit ? "bg-amber-400 text-slate-950" : "bg-slate-800 hover:bg-slate-700"
                 }`}
               >
@@ -2012,14 +2052,16 @@ export default function BoxingQuizPage() {
             </>
           )}
           <button
+            type="button"
             onClick={toggleMute}
-            className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+            className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
           >
             {muted ? t.soundOff : t.soundOn}
           </button>
           <button
+            type="button"
             onClick={toggleMusic}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer touch-manipulation ${
               musicEnabled && !muted
                 ? "bg-emerald-600 text-white hover:bg-emerald-500"
                 : "bg-slate-800 text-slate-300 hover:bg-slate-700"
@@ -2028,8 +2070,9 @@ export default function BoxingQuizPage() {
             {musicEnabled && !muted ? t.musicOn : t.musicOff}
           </button>
           <button
+            type="button"
             onClick={toggleFullscreen}
-            className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+            className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-700 cursor-pointer touch-manipulation"
             title="Fullscreen"
           >
             ⛶
@@ -2038,8 +2081,8 @@ export default function BoxingQuizPage() {
       </header>
 
       {screen === "lobby" ? (
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-          <section className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-6 md:p-8 shadow-2xl">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 sm:px-4 py-6 sm:py-8">
+          <section className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 p-5 sm:p-6 md:p-8 shadow-2xl">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               <div className="max-w-2xl">
                 <div className="inline-flex items-center gap-2 rounded-full bg-amber-400/15 border border-amber-400/30 px-3 py-1 text-xs font-bold text-amber-300">
@@ -2055,8 +2098,9 @@ export default function BoxingQuizPage() {
                   {DURATION_MINUTES.map((min) => (
                     <button
                       key={min}
+                      type="button"
                       onClick={() => setDurationMinutes(min)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer transition ${
+                      className={`rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer transition touch-manipulation ${
                         durationMinutes === min
                           ? "bg-amber-400 text-slate-950"
                           : "bg-slate-800 text-slate-200 hover:bg-slate-700"
@@ -2069,8 +2113,9 @@ export default function BoxingQuizPage() {
 
                 <div className="mt-5 flex flex-wrap gap-3">
                   <button
+                    type="button"
                     onClick={() => openColorPickerForSubject(selectedSubject)}
-                    className="rounded-2xl bg-amber-400 px-6 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+                    className="rounded-2xl bg-amber-400 px-6 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 cursor-pointer touch-manipulation"
                   >
                     {t.startBtn}
                   </button>
@@ -2107,7 +2152,7 @@ export default function BoxingQuizPage() {
                   <div
                     key={subj.id}
                     onClick={() => openColorPickerForSubject(subj.id)}
-                    className="group cursor-pointer rounded-2xl border border-slate-800 bg-slate-900/80 p-4 hover:border-amber-400/60 hover:-translate-y-0.5 transition flex flex-col justify-between"
+                    className="group cursor-pointer rounded-2xl border border-slate-800 bg-slate-900/80 p-4 hover:border-amber-400/60 hover:-translate-y-0.5 transition flex flex-col justify-between touch-manipulation"
                   >
                     <div>
                       <div
@@ -2131,7 +2176,7 @@ export default function BoxingQuizPage() {
           </section>
         </main>
       ) : (
-        <div className="relative flex-1 w-full min-h-[calc(100vh-57px)] overflow-y-auto lg:overflow-hidden bg-slate-950">
+        <div className="relative flex-1 w-full min-h-[calc(100dvh-57px)] overflow-y-auto lg:overflow-hidden bg-slate-950">
           <div ref={mountRef} className="fixed lg:absolute inset-0 h-full w-full" />
 
           <div className="pointer-events-none relative z-10 flex min-h-full w-full flex-col justify-between p-2 md:p-3 pt-10 lg:pt-16">
@@ -2202,12 +2247,14 @@ export default function BoxingQuizPage() {
                 </p>
                 <div className="mt-6 flex flex-col gap-2.5">
                   <button
+                    type="button"
                     onClick={() => void startMatch(selectedSubject, durationMinutes)}
-                    className="rounded-xl bg-amber-400 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+                    className="rounded-xl bg-amber-400 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 cursor-pointer touch-manipulation"
                   >
                     {t.restart}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       clearAllTimers();
                       winnerRef.current = null;
@@ -2220,7 +2267,7 @@ export default function BoxingQuizPage() {
                       setScreen("lobby");
                       syncBgMusic(false);
                     }}
-                    className="rounded-xl bg-slate-800 py-3 text-sm font-bold text-white hover:bg-slate-700 cursor-pointer"
+                    className="rounded-xl bg-slate-800 py-3 text-sm font-bold text-white hover:bg-slate-700 cursor-pointer touch-manipulation"
                   >
                     {t.otherSubject}
                   </button>
@@ -2237,8 +2284,9 @@ export default function BoxingQuizPage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xl font-black text-amber-300">{t.colorModalTitle}</h2>
               <button
+                type="button"
                 onClick={() => setColorPickerOpen(false)}
-                className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer touch-manipulation"
               >
                 ✕
               </button>
@@ -2266,7 +2314,7 @@ export default function BoxingQuizPage() {
                         key={opt.id}
                         type="button"
                         onClick={() => handleSelectTeam1Color(opt.id)}
-                        className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-bold cursor-pointer transition ${
+                        className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-bold cursor-pointer transition touch-manipulation ${
                           active
                             ? "border-amber-300 bg-slate-800 text-white"
                             : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-600"
@@ -2302,7 +2350,7 @@ export default function BoxingQuizPage() {
                         key={opt.id}
                         type="button"
                         onClick={() => handleSelectTeam2Color(opt.id)}
-                        className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-bold cursor-pointer transition ${
+                        className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-bold cursor-pointer transition touch-manipulation ${
                           active
                             ? "border-amber-300 bg-slate-800 text-white"
                             : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-600"
@@ -2323,14 +2371,14 @@ export default function BoxingQuizPage() {
               <button
                 type="button"
                 onClick={() => setColorPickerOpen(false)}
-                className="rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-700 cursor-pointer touch-manipulation"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={() => void startMatch(pendingSubject, durationMinutes)}
-                className="rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+                className="rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300 cursor-pointer touch-manipulation"
               >
                 {t.confirmStart}
               </button>

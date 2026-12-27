@@ -41,6 +41,8 @@ const BILIM_QUIZ_IMAGE = "/bilim-quiz.png";
 
 const BILIM_BOX_IMAGE = "/bilimboks.png";
 
+const LOGO_IMAGE = "/logoooo.png";
+
 const CLASSES_SHOWCASE_IMAGE =
   "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=80";
 
@@ -65,6 +67,7 @@ type ChatMessage = {
 type RegisteredUser = {
   name: string;
   email: string;
+  avatarUrl?: string;
   provider: "google";
   permissionGranted: boolean;
   registeredAt: string;
@@ -207,32 +210,19 @@ function getRichPageBotReply(query: string, lang: "ky" | "ru"): string {
     : `Понял ваш вопрос по теме «${query}». Спросите подробнее о классах, играх или разделах платформы, и я подробно объясню.`;
 }
 
+function getUserInitial(user: RegisteredUser | null): string {
+  const source = (user?.name || user?.email || "").trim();
+  if (!source) return "К";
+  return Array.from(source)[0].toUpperCase();
+}
+
 function BilimLogoIcon({ className = "w-11 h-11" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 54" fill="none" className={className} aria-hidden="true">
-      <g stroke="#FBBF24" strokeWidth="2.4" strokeLinecap="round">
-        <line x1="32" y1="4" x2="32" y2="10" />
-        <line x1="18" y1="8" x2="21" y2="13" />
-        <line x1="46" y1="8" x2="43" y2="13" />
-        <line x1="9" y1="17" x2="14" y2="20" />
-        <line x1="55" y1="17" x2="50" y2="20" />
-      </g>
-      <path d="M21 25C21 18.9249 25.9249 14 32 14C38.0751 14 43 18.9249 43 25H21Z" fill="#F59E0B" />
-      <path
-        d="M8 26C16 24 25 26 32 31C39 26 48 24 56 26V42C48 40 39 42 32 46C25 42 16 40 8 42V26Z"
-        fill="#FFFFFF"
-        stroke="#1D4ED8"
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-      <path d="M32 31V46" stroke="#1D4ED8" strokeWidth="2.4" strokeLinecap="round" />
-      <path
-        d="M5 44C15 42 24 44 32 49C40 44 49 42 59 44"
-        stroke="#1E3A8A"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
+    <img
+      src={LOGO_IMAGE}
+      alt="Билим Булагы лого"
+      className={`${className} object-contain shrink-0`}
+    />
   );
 }
 
@@ -284,7 +274,7 @@ export default function Home() {
     },
   ]);
 
-  const { lang: contextLang, setLang: contextSetLang, toggleLang } = useLanguage();
+  const { lang: contextLang, setLang: contextSetLang } = useLanguage();
   const [lang, setLocalLang] = useState<"ky" | "ru">(contextLang);
 
   useEffect(() => {
@@ -348,10 +338,16 @@ export default function Home() {
             (authUser.user_metadata?.full_name as string | undefined) ||
             (authUser.user_metadata?.name as string | undefined) ||
             (email ? email.split("@")[0] : "Google Колдонуучу");
+          const avatarUrl =
+            (authUser.user_metadata?.avatar_url as string | undefined) ||
+            (authUser.user_metadata?.picture as string | undefined) ||
+            cachedUser?.avatarUrl ||
+            "";
 
           const userData: RegisteredUser = {
             name,
             email,
+            avatarUrl,
             provider: "google",
             permissionGranted: true,
             registeredAt: cachedUser?.registeredAt || new Date().toISOString(),
@@ -369,7 +365,7 @@ export default function Home() {
                 user_id: authUser.id,
                 email,
                 full_name: name,
-                avatar_url: (authUser.user_metadata?.avatar_url as string | undefined) || null,
+                avatar_url: avatarUrl || null,
                 is_paid: false,
               },
             ],
@@ -378,7 +374,7 @@ export default function Home() {
         } else if (cachedUser?.email && isMounted) {
           const { data: dbRow } = await supabase
             .from("катталгандар")
-            .select("email, full_name")
+            .select("email, full_name, avatar_url")
             .eq("email", cachedUser.email)
             .maybeSingle();
 
@@ -386,6 +382,7 @@ export default function Home() {
             const restored: RegisteredUser = {
               name: dbRow.full_name || cachedUser.name,
               email: dbRow.email || cachedUser.email,
+              avatarUrl: dbRow.avatar_url || cachedUser.avatarUrl || "",
               provider: "google",
               permissionGranted: true,
               registeredAt: cachedUser.registeredAt,
@@ -413,10 +410,15 @@ export default function Home() {
           (authUser.user_metadata?.full_name as string | undefined) ||
           (authUser.user_metadata?.name as string | undefined) ||
           (email ? email.split("@")[0] : "Google Колдонуучу");
+        const avatarUrl =
+          (authUser.user_metadata?.avatar_url as string | undefined) ||
+          (authUser.user_metadata?.picture as string | undefined) ||
+          "";
 
         const userData: RegisteredUser = {
           name,
           email,
+          avatarUrl,
           provider: "google",
           permissionGranted: true,
           registeredAt: new Date().toISOString(),
@@ -490,6 +492,16 @@ export default function Home() {
     if (sourceSlug) {
       sessionStorage.setItem("homeReturnTarget", sourceSlug);
     }
+  };
+
+  const handleBellClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (!registeredUser) {
+      setRegModalOpen(true);
+      return;
+    }
+    saveScrollPosition("ai");
+    window.location.href = "/ai";
   };
 
   const handleBotSend = async (e: React.FormEvent) => {
@@ -1508,10 +1520,10 @@ export default function Home() {
       {/* Шапка */}
       <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
         <div className="w-full px-2.5 sm:px-6 lg:px-10 h-12 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
-          <Link href="/" className="flex items-center gap-1.5 sm:gap-2 group min-w-0">
+          <Link href="/" className="flex items-center gap-1.5 sm:gap-2 group shrink-0">
             <BilimLogoIcon className="w-7 h-6 sm:w-11 sm:h-10 group-hover:scale-105 transition-transform shrink-0" />
-            <div className="leading-tight min-w-0">
-              <div className="text-[13px] sm:text-[19px] font-extrabold text-[#123272] tracking-tight truncate">
+            <div className="leading-tight">
+              <div className="text-[12px] sm:text-[19px] font-extrabold text-[#123272] tracking-tight whitespace-nowrap">
                 Билим Булагы
               </div>
               <div className="hidden sm:block text-[11px] font-medium text-slate-500 truncate">
@@ -1661,27 +1673,33 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setRegModalOpen(true)}
-              className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-extrabold active:scale-95 transition cursor-pointer whitespace-nowrap border ${
+              title={registeredUser ? registeredUser.name : undefined}
+              className={`px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-extrabold active:scale-95 transition cursor-pointer whitespace-nowrap border max-w-[82px] sm:max-w-none truncate ${
                 registeredUser
                   ? "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100"
                   : "bg-[#fbbf24] border-amber-400 text-slate-950 hover:bg-amber-400"
               }`}
             >
-              {registeredUser
-                ? `✓ ${registeredUser.name}`
-                : lang === "ky"
-                ? "Каттоо"
-                : "Регистрация"}
+              {registeredUser ? (
+                <>
+                  <span className="sm:hidden">✓ {registeredUser.name.split(" ")[0]}</span>
+                  <span className="hidden sm:inline">✓ {registeredUser.name}</span>
+                </>
+              ) : lang === "ky" ? (
+                "Каттоо"
+              ) : (
+                "Регистрация"
+              )}
             </button>
 
             <div
-              className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[10px] sm:text-xs font-extrabold shadow-2xs shrink-0"
+              className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[9px] sm:text-xs font-extrabold shadow-2xs shrink-0"
               title={lang === "ky" ? "Русский язык" : "Кыргыз тили"}
             >
               <button
                 type="button"
                 onClick={() => handleSelectLang("ky")}
-                className={`px-2 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
                   lang === "ky"
                     ? "bg-[#123272] text-white shadow-2xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -1692,7 +1710,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => handleSelectLang("ru")}
-                className={`px-2 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
                   lang === "ru"
                     ? "bg-[#123272] text-white shadow-2xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -1702,25 +1720,46 @@ export default function Home() {
               </button>
             </div>
 
-            <Link
-              href="/ai"
-              onClick={() => saveScrollPosition("ai")}
-              className="hidden sm:flex w-8 h-8 rounded-full bg-slate-100 border border-slate-200 items-center justify-center text-xs hover:border-blue-400 transition shrink-0"
-              title={lang === "ky" ? "Билдирүүлөр" : "Уведомления"}
+            <button
+              type="button"
+              onClick={handleBellClick}
+              disabled={!registeredUser}
+              aria-disabled={!registeredUser}
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center text-xs transition shrink-0 ${
+                registeredUser
+                  ? "bg-slate-100 border-slate-200 hover:border-blue-400 cursor-pointer"
+                  : "bg-slate-100/70 border-slate-200/70 opacity-45 cursor-not-allowed"
+              }`}
+              title={
+                registeredUser
+                  ? lang === "ky"
+                    ? "Билдирүүлөр"
+                    : "Уведомления"
+                  : lang === "ky"
+                  ? "Билдирүүлөр катталган колдонуучуларга гана"
+                  : "Уведомления только для зарегистрированных"
+              }
             >
               🔔
-            </Link>
+            </button>
+
             <Link
               href="/class/1"
               onClick={() => saveScrollPosition("class-1")}
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden border border-[#123272] bg-[#123272] text-white flex items-center justify-center hover:opacity-90 transition shrink-0"
-              title={lang === "ky" ? "Кабинет" : "Кабинет"}
+              title={registeredUser?.name || (lang === "ky" ? "Кабинет" : "Кабинет")}
             >
-              <img
-                src={BILIM_BOX_IMAGE}
-                alt="Билим Бокс"
-                className="w-full h-full object-cover"
-              />
+              {registeredUser?.avatarUrl ? (
+                <img
+                  src={registeredUser.avatarUrl}
+                  alt={registeredUser.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[11px] sm:text-xs font-extrabold leading-none">
+                  {getUserInitial(registeredUser)}
+                </span>
+              )}
             </Link>
           </div>
         </div>
