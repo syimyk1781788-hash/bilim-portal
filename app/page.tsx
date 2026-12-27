@@ -39,6 +39,8 @@ const CHEMISTRY_BRICK_IMAGE = "/chemistry-brick.png";
 
 const BILIM_QUIZ_IMAGE = "/bilim-quiz.png";
 
+const BILIM_BOX_IMAGE = "/bilimboks.png";
+
 const CLASSES_SHOWCASE_IMAGE =
   "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=80";
 
@@ -146,6 +148,13 @@ const PAGE_KNOWLEDGE_BASE: KnowledgeItem[] = [
       "«Спринт чтения» — тренажёр скорости и точности чтения (/games/reading-sprint).",
   },
   {
+    keys: ["билим бокс", "бокс", "boxing", "таймаш"],
+    bodyKy:
+      "«Билим Бокс» — эки командалык 3D бокс-викторина оюну: туура жооп бергенде атаандаштын HP азаят (/games/boxing).",
+    bodyRu:
+      "«Билим Бокс» — 3D бокс-викторина для двух команд: при верном ответе у соперника снижается HP (/games/boxing).",
+  },
+  {
     keys: ["класс", "7-класс", "11", "12", "ресурс", "программа"],
     bodyKy:
       "1–11-класстардын (анын ичинде 7-класс(11) жана 7-класс(12)) бөлүмдөрү «Издөө» сабынан кийин эле жайгашкан. Каалаган классты басып, ошол баскычка кире аласыз.",
@@ -167,8 +176,8 @@ function getRichPageBotReply(query: string, lang: "ky" | "ru"): string {
     q.includes("обзор")
   ) {
     return lang === "ky"
-      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
-      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Химический Блок-Брейкер, Спринт чтения и Bilim Quiz) и разделы материалов, тестов и AI.";
+      ? "Бул «Билим Булагы» платформасы. Баракчада 1–11-класстар (7-класс(11), 7-класс(12)), интерактивдүү оюндар (3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Билим Бокс, Bilim Quiz) жана окуу/AI бөлүмдөрү бар."
+      : "Это платформа «Билим Булагы». На странице есть 1–11 классы (7 класс(11), 7 класс(12)), интерактивные игры (включая Химический Блок-Брейкер, Спринт чтения, Билим Бокс и Bilim Quiz) и разделы материалов, тестов и AI.";
   }
 
   for (const item of PAGE_KNOWLEDGE_BASE) {
@@ -504,7 +513,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Bilim Quiz).\nСуроо: ${trimmed}`,
+          prompt: `Баракча: Билим Булагы (1-11-класстар, 3D Боз үй, Кыргызча суроо-жооп, Математика машина жарыш, Туура жана ката, 3D Сандар лабиринти, 3D География, Мамлекеттин желегин тап, Химиялык Блок Жаргыч, Окуу спринти, Билим Бокс, Bilim Quiz).\nСуроо: ${trimmed}`,
           lang,
           detailed: true,
         }),
@@ -666,6 +675,15 @@ export default function Home() {
             href: "/games/reading-sprint",
             image: "",
           },
+          {
+            slug: "boxing",
+            tag: "3D БОКС • ОЮН",
+            title: "Билим Бокс",
+            desc: "Эки командалык 3D бокс-викторина: туура жооп бергенде атаандаштын HP азаят.",
+            badge: "🥊",
+            href: "/games/boxing",
+            image: BILIM_BOX_IMAGE,
+          },
         ]
       : [
           {
@@ -749,6 +767,15 @@ export default function Home() {
             href: "/games/reading-sprint",
             image: "",
           },
+          {
+            slug: "boxing",
+            tag: "3D БОКС • ИГРА",
+            title: "Билим Бокс",
+            desc: "3D бокс-викторина для двух команд: при верном ответе у соперника снижается HP.",
+            badge: "🥊",
+            href: "/games/boxing",
+            image: BILIM_BOX_IMAGE,
+          },
         ];
 
   const heroShowcaseSlides =
@@ -771,6 +798,15 @@ export default function Home() {
             title: "Bilim Quiz",
             image: BILIM_QUIZ_IMAGE,
             href: "/games/bilim-quiz",
+          },
+          {
+            id: "slide-boxing",
+            slug: "boxing",
+            badge: "🥊",
+            category: "3D БОКС",
+            title: "Билим Бокс",
+            image: BILIM_BOX_IMAGE,
+            href: "/games/boxing",
           },
           {
             id: "slide-classes",
@@ -845,6 +881,15 @@ export default function Home() {
             title: "Bilim Quiz",
             image: BILIM_QUIZ_IMAGE,
             href: "/games/bilim-quiz",
+          },
+          {
+            id: "slide-boxing",
+            slug: "boxing",
+            badge: "🥊",
+            category: "3D БОКС",
+            title: "Билим Бокс",
+            image: BILIM_BOX_IMAGE,
+            href: "/games/boxing",
           },
           {
             id: "slide-classes",
@@ -1114,7 +1159,7 @@ export default function Home() {
   ];
 
   const dropdownGames = [
-    ...interactiveGames,
+    ...interactiveGames.slice(0, 9),
     {
       slug: "bilim-quiz",
       tag: lang === "ky" ? "ВИКТОРИНА" : "ВИКТОРИНА",
@@ -1124,6 +1169,7 @@ export default function Home() {
       href: "/games/bilim-quiz",
       image: BILIM_QUIZ_IMAGE,
     },
+    interactiveGames[9],
   ];
 
   const dropdownCategories =
@@ -1667,10 +1713,14 @@ export default function Home() {
             <Link
               href="/class/1"
               onClick={() => saveScrollPosition("class-1")}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#123272] text-white flex items-center justify-center text-[11px] sm:text-xs font-bold hover:bg-blue-800 transition shrink-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden border border-[#123272] bg-[#123272] text-white flex items-center justify-center hover:opacity-90 transition shrink-0"
               title={lang === "ky" ? "Кабинет" : "Кабинет"}
             >
-              👤
+              <img
+                src={BILIM_BOX_IMAGE}
+                alt="Билим Бокс"
+                className="w-full h-full object-cover"
+              />
             </Link>
           </div>
         </div>
