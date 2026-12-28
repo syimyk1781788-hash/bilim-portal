@@ -591,11 +591,27 @@ function isTimeExpiredSubmission(sub: QuarterSubmissionRow): boolean {
 export function normalizeGradeKey(rawGrade: string): string {
   const decoded = safeDecode(rawGrade).trim();
   if (!decoded) return "8-класс";
-  if (decoded.includes("11")) return "7-класс(11)";
-  if (decoded.includes("12")) return "7-класс(12)";
+
+  const compact = decoded.replace(/\s+/g, "").toLowerCase();
+  if (
+    compact === "7-класс(11)" ||
+    compact === "7(11)" ||
+    compact.includes("7-класс(11)")
+  ) {
+    return "7-класс(11)";
+  }
+  if (
+    compact === "7-класс(12)" ||
+    compact === "7(12)" ||
+    compact.includes("7-класс(12)")
+  ) {
+    return "7-класс(12)";
+  }
+
   const cleaned = decoded.replace(/-класс$/i, "").trim();
   return `${cleaned}-класс`;
 }
+
 
 export function normalizeSubjectKey(
   rawSubject: string,

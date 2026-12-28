@@ -329,6 +329,44 @@ function safeDecode(val: string): string {
   }
 }
 
+function compactGradeKey(val: unknown): string {
+  return safeDecode(String(val ?? ""))
+    .replace(/\s+/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+function isSpecial7_11(val: unknown): boolean {
+  const k = compactGradeKey(val);
+  return k === "7-класс(11)" || k === "7(11)" || k.includes("7-класс(11)");
+}
+
+function isSpecial7_12(val: unknown): boolean {
+  const k = compactGradeKey(val);
+  return k === "7-класс(12)" || k === "7(12)" || k.includes("7-класс(12)");
+}
+
+function matchesGradeStrict(
+  rowGrade: number | string | null | undefined,
+  currentGradeRaw: string
+): boolean {
+  if (rowGrade === null || rowGrade === undefined) return false;
+  const rowKey = compactGradeKey(rowGrade);
+  const curKey = compactGradeKey(currentGradeRaw);
+  if (!rowKey || !curKey) return false;
+
+  if (isSpecial7_11(curKey)) return isSpecial7_11(rowKey);
+  if (isSpecial7_12(curKey)) return isSpecial7_12(rowKey);
+
+  if (isSpecial7_11(rowKey) || isSpecial7_12(rowKey)) return false;
+
+  const curNum = curKey.replace(/-класс$/i, "").match(/^(\d+)/)?.[1];
+  const rowNum = rowKey.replace(/-класс$/i, "").match(/^(\d+)/)?.[1];
+  if (curNum && rowNum) return curNum === rowNum;
+
+  return rowKey === curKey;
+}
+
 function formatGradeLabel(rawGrade: string): string {
   const decoded = safeDecode(rawGrade).trim();
   if (!decoded) return "5-класс";
@@ -415,30 +453,7 @@ function isExactGradeForPresentation(
   rowGrade: number | string | null | undefined,
   currentGradeRaw: string
 ): boolean {
-  if (rowGrade === null || rowGrade === undefined) return false;
-
-  const compactCurrent = safeDecode(String(currentGradeRaw))
-    .replace(/\s+/g, "")
-    .trim();
-  const compactRow = String(rowGrade).replace(/\s+/g, "").trim();
-
-  if (!compactRow) return false;
-
-  if (compactCurrent.includes("11")) {
-    return compactRow.includes("11") && !compactRow.includes("12");
-  }
-
-  if (compactCurrent.includes("12")) {
-    return compactRow.includes("12") && !compactRow.includes("11");
-  }
-
-  if (compactRow.includes("11") || compactRow.includes("12")) {
-    return false;
-  }
-
-  const currentNum = compactCurrent.match(/^(\d+)/)?.[1];
-  const rowNum = compactRow.match(/^(\d+)/)?.[1];
-  return Boolean(currentNum && rowNum && currentNum === rowNum);
+  return matchesGradeStrict(rowGrade, currentGradeRaw);
 }
 
 function extractTopicOrderNumber(item: MaterialItem): number | null {
@@ -575,12 +590,8 @@ function PresentationAndPlanPageContent() {
         content_text?: string | null;
         file_url?: string | null;
       }>) {
-        const rowGradeStr = String(r.grade).trim();
         const matchesGrade =
-          gradeCandidates.length === 0 ||
-          gradeCandidates.some((c) => String(c) === rowGradeStr) ||
-          (rawGrade.includes("12") && rowGradeStr.includes("12")) ||
-          (rawGrade.includes("11") && rowGradeStr.includes("11"));
+          gradeCandidates.length === 0 || matchesGradeStrict(r.grade, rawGrade);
 
         if (matchesGrade) {
           const rawKind =
@@ -615,12 +626,8 @@ function PresentationAndPlanPageContent() {
           category?: string;
         }
       >) {
-        const rowGradeStr = String(r.grade).trim();
         const matchesGrade =
-          gradeCandidates.length === 0 ||
-          gradeCandidates.some((c) => String(c) === rowGradeStr) ||
-          (rawGrade.includes("12") && rowGradeStr.includes("12")) ||
-          (rawGrade.includes("11") && rowGradeStr.includes("11"));
+          gradeCandidates.length === 0 || matchesGradeStrict(r.grade, rawGrade);
 
         if (matchesGrade) {
           const rawKind =

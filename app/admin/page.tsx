@@ -27,13 +27,25 @@ const GRADES = [
 
 const SUBJECTS = [
   { code: "matematika", label: "Математика" },
+  { code: "algebra", label: "Алгебра" },
+  { code: "geometriya", label: "Геометрия" },
   { code: "kyrgyz-tili", label: "Кыргыз тили" },
   { code: "kyrgyz-adabiyaty", label: "Кыргыз адабияты" },
+  { code: "orus-tili", label: "Орус тили" },
+  { code: "orus-adabiyaty", label: "Орус адабияты" },
+  { code: "anglis-tili", label: "Англис тили" },
+  { code: "chet-tili", label: "Чет тили" },
   { code: "tarykh", label: "Тарых" },
+  { code: "adam-zhana-koom", label: "Адам жана коом" },
+  { code: "dinderdin-onuguu-taryhy", label: "Диндердин өнүгүү тарыхы" },
   { code: "biologiya", label: "Биология" },
   { code: "geografiya", label: "География" },
+  { code: "fizika", label: "Физика" },
+  { code: "fizika-astronomiya", label: "Физика. Астрономия" },
+  { code: "khimiya", label: "Химия" },
   { code: "informatika", label: "Информатика" },
-  { code: "anglis-tili", label: "Англис тили" },
+  { code: "tekhnologiya", label: "Технология" },
+  { code: "dene-tarbiya", label: "Дене тарбия" },
 ];
 
 const QUARTERS = [1, 2, 3, 4];
@@ -105,6 +117,14 @@ function getStorageSubjectFolder(rawSubject: string): string {
   if (rawSubject === "biologiya") return "biology";
   if (rawSubject === "informatika") return "informatics";
   if (rawSubject === "matematika") return "math";
+  if (rawSubject === "fizika" || rawSubject === "fizika-astronomiya")
+    return "physics";
+  if (rawSubject === "khimiya") return "chemistry";
+  if (rawSubject === "orus-tili") return "russian";
+  if (rawSubject === "orus-adabiyaty") return "russian-literature";
+  if (rawSubject === "chet-tili") return "foreign-language";
+  if (rawSubject === "dene-tarbiya") return "pe";
+  if (rawSubject === "tekhnologiya") return "technology";
   return rawSubject;
 }
 
@@ -138,7 +158,8 @@ function parseBulkTextQuestions(
   }> = [];
 
   const optionRegex = /^(?:[АаAaБбBbВвCcГгDd1-4])[.)\]:-]\s*(.+)$/;
-  const answerRegex = /^(?:жооп|ответ|туура|correct)\s*[:=-]?\s*([АаAaБбBbВвCcГгDd1-4])/i;
+  const answerRegex =
+    /^(?:жооп|ответ|туура|correct)\s*[:=-]?\s*([АаAaБбBbВвCcГгDd1-4])/i;
 
   for (let i = 0; i < blocks.length; i++) {
     const lines = blocks[i]
@@ -164,9 +185,12 @@ function parseBulkTextQuestions(
       if (ansMatch) {
         const token = ansMatch[1].toUpperCase();
         if (token === "А" || token === "A" || token === "1") correctIndex = 0;
-        else if (token === "Б" || token === "B" || token === "2") correctIndex = 1;
-        else if (token === "В" || token === "C" || token === "3") correctIndex = 2;
-        else if (token === "Г" || token === "D" || token === "4") correctIndex = 3;
+        else if (token === "Б" || token === "B" || token === "2")
+          correctIndex = 1;
+        else if (token === "В" || token === "C" || token === "3")
+          correctIndex = 2;
+        else if (token === "Г" || token === "D" || token === "4")
+          correctIndex = 3;
         continue;
       }
 
@@ -428,7 +452,12 @@ export default function AdminQuestionsPage() {
     setSuccessMsg(null);
 
     const qTrim = questionText.trim();
-    const opts = [optionA.trim(), optionB.trim(), optionC.trim(), optionD.trim()];
+    const opts = [
+      optionA.trim(),
+      optionB.trim(),
+      optionC.trim(),
+      optionD.trim(),
+    ];
 
     if (!qTrim || opts.some((o) => !o)) {
       setErrorMsg("Суроону жана 4 вариантты (А, Б, В, Г) толук жазыңыз.");
@@ -518,12 +547,15 @@ export default function AdminQuestionsPage() {
 
       for (let i = 0; i < parsed.length; i++) {
         const item = parsed[i] as BulkQuestionInput;
-        const q = typeof item?.question === "string" ? item.question.trim() : "";
+        const q =
+          typeof item?.question === "string" ? item.question.trim() : "";
         const opts = Array.isArray(item?.options)
           ? item.options.map((o) => String(o ?? "").trim())
           : [];
         const rawIdx =
-          item?.correctIndex !== undefined ? item.correctIndex : item?.correct_index;
+          item?.correctIndex !== undefined
+            ? item.correctIndex
+            : item?.correct_index;
         const cIdx = Number(rawIdx);
 
         if (
@@ -612,7 +644,9 @@ export default function AdminQuestionsPage() {
     setSuccessMsg(null);
 
     if (!diagBulkInput.trim()) {
-      setErrorMsg("Диагностикалык суроолордун тизмесин (JSON же текст) жазыңыз.");
+      setErrorMsg(
+        "Диагностикалык суроолордун тизмесин (JSON же текст) жазыңыз."
+      );
       return;
     }
 
@@ -640,12 +674,15 @@ export default function AdminQuestionsPage() {
 
       for (let i = 0; i < parsed.length; i++) {
         const item = parsed[i] as BulkQuestionInput;
-        const q = typeof item?.question === "string" ? item.question.trim() : "";
+        const q =
+          typeof item?.question === "string" ? item.question.trim() : "";
         const opts = Array.isArray(item?.options)
           ? item.options.map((o) => String(o ?? "").trim())
           : [];
         const rawIdx =
-          item?.correctIndex !== undefined ? item.correctIndex : item?.correct_index;
+          item?.correctIndex !== undefined
+            ? item.correctIndex
+            : item?.correct_index;
         const cIdx = Number(rawIdx);
         const sec = String(
           item?.section_title ?? item?.sectionTitle ?? defaultSection

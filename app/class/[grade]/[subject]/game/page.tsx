@@ -69,6 +69,23 @@ const GEOGRAPHY_GAMES_LIST: InteractiveGameItem[] = [
   },
 ];
 
+const ENGLISH_GAMES_LIST: InteractiveGameItem[] = [
+  {
+    id: "english-word-hunt",
+    icon: "🇬🇧",
+    titleKy: "English Word Hunt",
+    titleRu: "English Word Hunt",
+    descKy: "Англисче сөздөрдү кайталанбай табуу оюну (10, 20, 30 раунд, үн менен).",
+    descRu: "Игра на поиск английских слов без повторов (раунды 10, 20, 30, с озвучкой).",
+    badgeKy: "2–11-класс",
+    badgeRu: "2–11 классы",
+    accentClass:
+      "from-emerald-500/20 to-cyan-500/20 border-emerald-400/60 hover:border-emerald-300",
+    ready: true,
+    href: "/games/english-word-hunt",
+  },
+];
+
 function isChemistrySubject(subjectSlug: string): boolean {
   const s = decodeURIComponent(subjectSlug).toLowerCase().trim();
   return s.includes("chem") || s.includes("himiya") || s.includes("химия");
@@ -81,6 +98,18 @@ function isGeographySubject(subjectSlug: string): boolean {
     s.includes("geografiya") ||
     s.includes("geography") ||
     s.includes("география")
+  );
+}
+
+function isEnglishOrForeignLanguageSubject(subjectSlug: string): boolean {
+  const s = decodeURIComponent(subjectSlug).toLowerCase().trim();
+  return (
+    s.includes("chet-tili") ||
+    s.includes("чет-тили") ||
+    s.includes("anglis-tili") ||
+    s.includes("англис-тили") ||
+    s.includes("english") ||
+    s.includes("foreign")
   );
 }
 
@@ -136,11 +165,12 @@ function ClassSubjectGameContent() {
 
   const isChem = Boolean(rawSubject) && isChemistrySubject(rawSubject);
   const isGeo = Boolean(rawSubject) && isGeographySubject(rawSubject);
+  const isEnglish = Boolean(rawSubject) && isEnglishOrForeignLanguageSubject(rawSubject);
   const isMath = Boolean(rawSubject) && isMathOrAlgebraSubject(rawSubject);
   const isKyrgyzLangOrLit =
     Boolean(rawSubject) && isKyrgyzLanguageOrLiteratureSubject(rawSubject);
 
-  if (!isChem && !isGeo && !isMath && !isKyrgyzLangOrLit) {
+  if (!isChem && !isGeo && !isEnglish && !isMath && !isKyrgyzLangOrLit) {
     notFound();
   }
 
@@ -151,6 +181,10 @@ function ClassSubjectGameContent() {
   }
 
   if (isGeo && (gradeNum === null || gradeNum < 7 || gradeNum > 11)) {
+    notFound();
+  }
+
+  if (isEnglish && (gradeNum === null || gradeNum < 2 || gradeNum > 11)) {
     notFound();
   }
 
@@ -208,7 +242,7 @@ function ClassSubjectGameContent() {
           </button>
 
           <div className="min-w-0 text-xs sm:text-base font-extrabold tracking-tight flex items-center gap-1.5 sm:gap-2 truncate">
-            <span className="shrink-0">{isChem ? "🧪" : isGeo ? "🌍" : "🎮"}</span>
+            <span className="shrink-0">{isChem ? "🧪" : isGeo ? "🌍" : isEnglish ? "🇬🇧" : "🎮"}</span>
             <span className="truncate">
               {isChem
                 ? lang === "ky"
@@ -218,6 +252,10 @@ function ClassSubjectGameContent() {
                 ? lang === "ky"
                   ? `${gradeTitle} • География • Интерактивдүү оюндар`
                   : `${gradeTitle} • География • Интерактивные игры`
+                : isEnglish
+                ? lang === "ky"
+                  ? `${gradeTitle} • Англис тили • Интерактивдүү оюндар`
+                  : `${gradeTitle} • Английский язык • Интерактивные игры`
                 : lang === "ky"
                 ? `${gradeTitle} • Интерактивдүү оюндар`
                 : `${gradeTitle} • Интерактивные игры`}
@@ -248,6 +286,10 @@ function ClassSubjectGameContent() {
               ? lang === "ky"
                 ? "Сабакты кызыктуу өтүү үчүн География Ракета Дуэли 3D оюнун басыңыз."
                 : "Нажмите на игру «География: Ракетная дуэль 3D» для проведения урока."
+              : isEnglish
+              ? lang === "ky"
+                ? "Сабакты кызыктуу өтүү үчүн English Word Hunt оюнун басыңыз."
+                : "Нажмите на игру «English Word Hunt» для проведения урока."
               : lang === "ky"
               ? "Сабакты кызыктуу өтүү үчүн интерактивдүү оюндардын бирин басыңыз."
               : "Нажмите на одну из интерактивных игр для проведения урока."}
@@ -304,6 +346,48 @@ function ClassSubjectGameContent() {
                 type="button"
                 disabled={!game.ready}
                 onClick={() => game.ready && game.href && router.push(game.href)}
+                className={`text-left rounded-2xl bg-gradient-to-br ${game.accentClass} border-2 p-5 transition shadow-lg flex flex-col justify-between gap-4 ${
+                  game.ready
+                    ? "cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]"
+                    : "opacity-60 cursor-not-allowed"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-slate-900/90 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                    {game.icon}
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold">
+                    {lang === "ky" ? game.badgeKy : game.badgeRu}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-white">
+                    {lang === "ky" ? game.titleKy : game.titleRu}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+                    {lang === "ky" ? game.descKy : game.descRu}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex items-center justify-between text-xs sm:text-sm font-extrabold text-emerald-300">
+                  <span>{lang === "ky" ? "Оюнду ачуу →" : "Открыть игру →"}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : isEnglish ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {ENGLISH_GAMES_LIST.map((game) => (
+              <button
+                key={game.id}
+                type="button"
+                disabled={!game.ready}
+                onClick={() =>
+                  game.ready &&
+                  game.href &&
+                  router.push(`${game.href}?grade=${gradeNum}`)
+                }
                 className={`text-left rounded-2xl bg-gradient-to-br ${game.accentClass} border-2 p-5 transition shadow-lg flex flex-col justify-between gap-4 ${
                   game.ready
                     ? "cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]"
